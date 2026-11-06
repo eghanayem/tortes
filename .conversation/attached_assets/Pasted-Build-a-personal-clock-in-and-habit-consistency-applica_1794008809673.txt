@@ -1,0 +1,163 @@
+Build a personal clock-in and habit-consistency application.
+
+PRODUCT PURPOSE
+Help me consistently do activities I care about and understand my
+behavior over time.
+
+The foundation is a clock-in system.
+Habit tracking builds on those sessions.
+Distraction blocking is an optional future accountability feature,
+not the primary purpose.
+
+This is an independent application. Do not integrate with Habits First.
+
+CORE EXPERIENCE
+1. Create an activity such as Reading, Studying, or Personal Project.
+2. Select an activity and clock in.
+3. Show the active activity, start time, and elapsed duration.
+4. Clock out and save the session.
+5. Review and correct session history.
+
+Only one session can be active at a time.
+Refreshing or reopening must preserve the active session and history.
+Support manually adding a forgotten session.
+
+HABITS
+Allow creating a daily duration-based habit linked to an activity.
+
+Example:
+Activity: Reading
+Habit: Read for 20 minutes each day
+
+Multiple sessions on the same day contribute toward the same daily goal.
+Two sessions of 8 and 15 minutes produce 23 minutes of progress and one
+daily completion, not two completions.
+
+Activities can exist without habits.
+Tracking an activity must not require making a recurring commitment.
+
+PERSISTENT HISTORY
+Preserve:
+- individual sessions,
+- daily habit progress,
+- whether the goal was met,
+- when the goal was reached,
+- total actual duration, including time beyond the goal.
+
+Habit history must remain after the day ends.
+Completing a habit is a lasting achievement, not just a temporary
+condition for unlocking an app.
+
+If sessions are edited, recompute affected progress and completion status
+so the history stays consistent. Do not create duplicate completions.
+
+MAIN VIEWS
+1. Today:
+   active timer, activities, scheduled habits, and today's progress.
+
+2. Sessions:
+   saved sessions with activity, start, end, duration, notes, and editing.
+
+3. Habits:
+   each habit's calendar, completed-day count, weekly completion rate,
+   and actual tracked time over time.
+
+For the initial daily habits, calculate consistency using elapsed
+scheduled days, not future days.
+
+Prioritize historical consistency over streaks.
+Do not treat one missed day as erasing previous progress.
+
+FUTURE BLOCKING MODEL
+Eventually users can optionally require habit completion before accessing
+selected distracting apps or websites across iPhone and Windows.
+
+Keep habit completion separate from access/unlock state.
+Spending or expiring an unlock must never erase habit history.
+
+Do not implement or claim real device blocking, Screen Time access,
+or automatic device tracking in this prototype.
+
+BUILD PRIORITY
+First make this workflow work end to end:
+create activity -> clock in -> clock out -> update habit progress ->
+reach goal -> save completion -> inspect history.
+
+Use a clean, practical interface. Prioritize correct records and a usable
+timer over elaborate charts, gamification, or integrations.
+
+ADDITIONAL CORE PURPOSE: WORKLOAD PLANNING
+
+The clock-in system must be useful independently of habits and blocking.
+I also want to understand actual schoolwork time by class and compare
+it with a flexible weekly planning budget.
+
+DISTINGUISH THESE CONCEPTS
+- Sessions: actual recorded work.
+- Budgets: planned time allocations.
+- Habits: recurring goals and completion history.
+
+A session can contribute to an activity total, a group budget, and
+habit progress without counting as multiple amounts of elapsed work.
+
+ACTIVITY GROUPS
+Allow activities to belong to a group such as Schoolwork.
+Show totals by activity and by group.
+Do not include unrelated activities in the Schoolwork budget.
+
+BUDGETS
+Support a configurable weekly target range for a group.
+Example configuration: 48–50 focused schoolwork hours.
+
+Show:
+- actual focused time,
+- time remaining to the lower bound,
+- time remaining to the upper bound,
+- below-range, within-range, or above-range status.
+
+Remaining time must not display as a negative number.
+Above-range time remains recorded and is not presented as failure.
+
+Budgets are planning references, not mandatory quotas.
+Do not imply that users should invent work to fill unused time.
+
+Optional activity allocations are estimates, not independent minimums.
+Always record work under the activity actually performed.
+Unused budget is not completed work.
+
+SESSION BEHAVIOR
+Add a Switch Activity action that ends the current session and starts
+the next at the same timestamp, without overlap.
+
+Support optional task descriptions and notes.
+
+When a session crosses a day or week boundary, allocate its duration
+to the correct reporting periods while preserving the original session.
+
+Corrections must update totals, budget progress, and habit progress.
+
+FOCUSED WORK
+Breaks do not count.
+Thinking, planning, and being stuck may still count.
+Do not judge effort from visible output, clicks, or keyboard activity.
+Allow obligations to be recorded separately and excluded from
+focused-work totals.
+
+HISTORY
+Preserve archived activities and their sessions.
+For historical averages, distinguish completed weeks from the current
+partial week.
+Include zero-work weeks only during the activity's tracked active period.
+Label the number of weeks used in an average.
+
+PRIORITIES
+Build the reliable clock, history, weekly totals, and configurable
+budget before elaborate habit charts or blocking previews.
+
+FUTURE ONLY
+Grades, Canvas/PrairieLearn integrations, automatic website-based
+tracking, and actual device blocking are not part of tonight's build.
+
+DESIGN PRINCIPLE
+Time is information for planning, not a score of personal worth.
+There are no penalties for breaks, missed targets, or corrected timers.

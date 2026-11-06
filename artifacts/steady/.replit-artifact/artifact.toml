@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Steady — Time, thoughtfully tracked"
+description = "A personal clock-in, weekly workload planning, and daily habit consistency application. Time is information, not a score."
+version = "1.0.0"
+id = "artifacts/steady"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 22479
+
+[services.development]
+run = "pnpm --filter @workspace/steady run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/steady", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/steady/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "22479"
+BASE_PATH = "/"

@@ -1,36 +1,364 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Steady personal time tracking API
 servers:
   - url: /api
-    description: Base API path
-tags:
-  - name: health
-    description: Health operations
 paths:
   /healthz:
     get:
       operationId: healthCheck
-      tags: [health]
-      summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/HealthStatus"
+              schema: { $ref: "#/components/schemas/HealthStatus" }
+  /steady/state:
+    get:
+      operationId: getTrackerState
+      parameters:
+        - { name: timezone, in: query, schema: { type: string }, required: false }
+        - { name: week, in: query, schema: { type: string }, required: false, description: ISO local Monday date for selected week }
+      responses:
+        "200":
+          description: Complete persisted records and derived reporting
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrackerState" }
+  /steady/activities:
+    post:
+      operationId: createActivity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActivityInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/activities/{id}:
+    patch:
+      operationId: updateActivity
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActivityUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/groups:
+    post:
+      operationId: createGroup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GroupInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/groups/{id}:
+    patch:
+      operationId: updateGroup
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GroupInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/habits:
+    post:
+      operationId: createHabit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HabitInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/habits/{id}:
+    patch:
+      operationId: updateHabit
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HabitUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/sessions:
+    post:
+      operationId: createSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SessionInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/sessions/{id}:
+    patch:
+      operationId: updateSession
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SessionInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+    delete:
+      operationId: deleteSession
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/timer/start:
+    post:
+      operationId: startTimer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TimerInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/timer/stop:
+    post:
+      operationId: stopTimer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TimerStopInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/timer/switch:
+    post:
+      operationId: switchTimer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TimerInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
 components:
+  responses:
+    Saved:
+      description: Saved successfully; refetch tracker state
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/SaveResult" }
   schemas:
     HealthStatus:
       type: object
+      required: [status]
       properties:
-        status:
-          type: string
-      required:
-        - status
-
+        status: { type: string }
+    SaveResult:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+    ActivityInput:
+      type: object
+      required: [name, color, kind]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        color: { type: string }
+        groupId: { type: [string, "null"] }
+        kind: { type: string, enum: [focused, obligation] }
+        allocationHours: { type: [number, "null"], minimum: 0 }
+    ActivityUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        color: { type: string }
+        groupId: { type: [string, "null"] }
+        kind: { type: string, enum: [focused, obligation] }
+        allocationHours: { type: [number, "null"], minimum: 0 }
+        archived: { type: boolean }
+    Activity:
+      allOf:
+        - { $ref: "#/components/schemas/ActivityInput" }
+        - type: object
+          required: [id, createdAt, archivedAt]
+          properties:
+            id: { type: string }
+            createdAt: { type: string }
+            archivedAt: { type: [string, "null"] }
+    GroupInput:
+      type: object
+      required: [name, color, lowerHours, upperHours]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        color: { type: string }
+        lowerHours: { type: number, minimum: 0, maximum: 168 }
+        upperHours: { type: number, minimum: 0, maximum: 168 }
+    Group:
+      allOf:
+        - { $ref: "#/components/schemas/GroupInput" }
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string }
+    HabitInput:
+      type: object
+      required: [name, activityId, goalMinutes, startDate]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        activityId: { type: string }
+        goalMinutes: { type: number, minimum: 1, maximum: 1440 }
+        startDate: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+    HabitUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        archived: { type: boolean }
+    Habit:
+      allOf:
+        - { $ref: "#/components/schemas/HabitInput" }
+        - type: object
+          required: [id, archivedAt]
+          properties:
+            id: { type: string }
+            archivedAt: { type: [string, "null"] }
+    SessionInput:
+      type: object
+      required: [activityId, start, end, task, notes]
+      properties:
+        activityId: { type: string }
+        start: { type: string }
+        end: { type: string }
+        task: { type: string, maxLength: 500 }
+        notes: { type: string, maxLength: 5000 }
+    Session:
+      type: object
+      required: [id, activityId, start, end, task, notes, kind, groupId]
+      properties:
+        id: { type: string }
+        activityId: { type: string }
+        start: { type: string }
+        end: { type: [string, "null"] }
+        task: { type: string }
+        notes: { type: string }
+        kind: { type: string, enum: [focused, obligation] }
+        groupId: { type: [string, "null"] }
+    TimerInput:
+      type: object
+      required: [activityId]
+      properties:
+        activityId: { type: string }
+        task: { type: string, maxLength: 500 }
+        notes: { type: string, maxLength: 5000 }
+        expectedActiveId: { type: [string, "null"] }
+    TimerStopInput:
+      type: object
+      required: [expectedActiveId]
+      properties:
+        expectedActiveId: { type: string }
+        notes: { type: string, maxLength: 5000 }
+    DayTotal:
+      type: object
+      required: [date, focusedSeconds, obligationSeconds]
+      properties:
+        date: { type: string }
+        focusedSeconds: { type: number }
+        obligationSeconds: { type: number }
+    ActivityTotal:
+      type: object
+      required: [activityId, todaySeconds, weekSeconds, totalSeconds, completedWeekAverageSeconds, completedWeekCount]
+      properties:
+        activityId: { type: string }
+        todaySeconds: { type: number }
+        weekSeconds: { type: number }
+        totalSeconds: { type: number }
+        completedWeekAverageSeconds: { type: number }
+        completedWeekCount: { type: integer }
+    BudgetProgress:
+      type: object
+      required: [groupId, actualSeconds, remainingLowerSeconds, remainingUpperSeconds, status]
+      properties:
+        groupId: { type: string }
+        actualSeconds: { type: number }
+        remainingLowerSeconds: { type: number }
+        remainingUpperSeconds: { type: number }
+        status: { type: string, enum: [below-range, within-range, above-range] }
+    HabitDay:
+      type: object
+      required: [date, seconds, completed, reachedAt]
+      properties:
+        date: { type: string }
+        seconds: { type: number }
+        completed: { type: boolean }
+        reachedAt: { type: [string, "null"] }
+    HabitProgress:
+      type: object
+      required: [habitId, todaySeconds, completedDays, scheduledDays, consistencyRate, weeklyCompletionRate, totalSeconds, days]
+      properties:
+        habitId: { type: string }
+        todaySeconds: { type: number }
+        completedDays: { type: integer }
+        scheduledDays: { type: integer }
+        consistencyRate: { type: number }
+        weeklyCompletionRate: { type: number }
+        totalSeconds: { type: number }
+        days:
+          type: array
+          items: { $ref: "#/components/schemas/HabitDay" }
+    WeekTotal:
+      type: object
+      required: [weekStart, focusedSeconds, partial]
+      properties:
+        weekStart: { type: string }
+        focusedSeconds: { type: number }
+        partial: { type: boolean }
+    TrackerState:
+      type: object
+      required: [timezone, today, weekStart, weekEnd, generatedAt, activities, groups, habits, sessions, activeSession, dayTotals, activityTotals, budgets, habitProgress, weekHistory]
+      properties:
+        timezone: { type: string }
+        today: { type: string }
+        weekStart: { type: string }
+        weekEnd: { type: string }
+        generatedAt: { type: string }
+        activities:
+          type: array
+          items: { $ref: "#/components/schemas/Activity" }
+        groups:
+          type: array
+          items: { $ref: "#/components/schemas/Group" }
+        habits:
+          type: array
+          items: { $ref: "#/components/schemas/Habit" }
+        sessions:
+          type: array
+          items: { $ref: "#/components/schemas/Session" }
+        activeSession:
+          oneOf:
+            - { $ref: "#/components/schemas/Session" }
+            - { type: "null" }
+        dayTotals:
+          type: array
+          items: { $ref: "#/components/schemas/DayTotal" }
+        activityTotals:
+          type: array
+          items: { $ref: "#/components/schemas/ActivityTotal" }
+        budgets:
+          type: array
+          items: { $ref: "#/components/schemas/BudgetProgress" }
+        habitProgress:
+          type: array
+          items: { $ref: "#/components/schemas/HabitProgress" }
+        weekHistory:
+          type: array
+          items: { $ref: "#/components/schemas/WeekTotal" }

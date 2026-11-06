@@ -1,0 +1,236 @@
+import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
+import { createHash, randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { db, trackerWorkspaces } from "@workspace/db";
+import {
+  GetTrackerStateQueryParams, GetTrackerStateResponse,
+  CreateActivityBody, UpdateActivityBody, UpdateActivityParams,
+  CreateGroupBody, UpdateGroupBody, UpdateGroupParams,
+  CreateHabitBody, UpdateHabitBody, UpdateHabitParams,
+  CreateSessionBody, UpdateSessionBody, UpdateSessionParams, DeleteSessionParams,
+  StartTimerBody, StopTimerBody, SwitchTimerBody, CreateActivityResponse,
+} from "@workspace/api-zod";
+import {
+  type Records, type Session, initialRecords, activityById, validateGroup, activeSession,
+  validateSessionTimes, assertNoOverlap, checkName, checkColor, requireValue, TrackerError,
+} from "../lib/tracker-records";
+import { report } from "../lib/tracker-report";
+import { dayKey, validDay, validTimezone } from "../lib/tracker-time";
+
+const router: IRouter = Router();
+const COOKIE = "steady_workspace";
+
+function workspaceKey(req: Request, res: Response): string {
+  const existing = req.headers.cookie?.split(";").map(s => s.trim())
+    .find(s => s.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
+  const token = existing && /^[0-9a-f-]{36}$/i.test(existing) ? existing : randomUUID();
+  if (token !== existing) {
+    res.cookie(COOKIE, token, {
+      httpOnly: true, secure: true, sameSite: "none", partitioned: true,
+      path: "/api/steady", maxAge: 365 * 86400000,
+    });
+  }
+  return createHash("sha256").update(token).digest("hex");
+}
+
+async function withRecords<T>(req: Request, res: Response, fn: (records: Records) => T, timezone = "UTC"): Promise<T> {
+  const id = workspaceKey(req, res);
+  return db.transaction(async tx => {
+    await tx.insert(trackerWorkspaces).values({ id, records: initialRecords(timezone) }).onConflictDoNothing();
+    const [workspace] = await tx.select().from(trackerWorkspaces).where(eq(trackerWorkspaces.id, id)).for("update");
+    requireValue(workspace, "Workspace could not be loaded.", 500);
+    const records = workspace.records as Records;
+    const result = fn(records);
+    await tx.update(trackerWorkspaces).set({ records, updatedAt: new Date() }).where(eq(trackerWorkspaces.id, id));
+    return result;
+  });
+}
+
+router.use("/steady", (req, res, next) => {
+  res.setHeader("Cache-Control", "no-store, private");
+  if (["POST", "PATCH"].includes(req.method) && !req.is("application/json")) {
+    res.status(415).json({ error: "Send JSON for changes to your records." }); return;
+  }
+  next();
+});
+
+router.get("/steady/state", async (req, res): Promise<void> => {
+  const query = GetTrackerStateQueryParams.parse(req.query);
+  const timezone = query.timezone ?? "UTC";
+  requireValue(validTimezone(timezone), "Invalid reporting timezone.");
+  requireValue(!query.week || validDay(query.week), "Choose a valid week.");
+  const snapshot = await withRecords(req, res, records => {
+    records.timezone = timezone;
+    return report(records, query.week);
+  }, timezone);
+  res.json(GetTrackerStateResponse.parse(snapshot));
+});
+
+// All writes run under the same row lock, and update the materialized daily
+// achievement history in the transaction that corrects the original records.
+function mutate<T>(method: "post" | "patch", path: string, schema: { parse: (input: unknown) => T },
+  fn: (records: Records, input: T, req: Request) => void): void {
+  router[method](path, async (req, res): Promise<void> => {
+    const input = schema.parse(req.body);
+    await withRecords(req, res, records => {
+      fn(records, input, req);
+      report(records);
+    });
+    res.json(CreateActivityResponse.parse({ ok: true }));
+  });
+}
+
+mutate("post", "/steady/activities", CreateActivityBody, (records, input) => {
+  validateGroup(records, input.groupId);
+  const now = new Date().toISOString(), id = randomUUID();
+  records.activities.push({
+    ...input, id, name: checkName(input.name), color: checkColor(input.color),
+    groupId: input.groupId ?? null, allocationHours: input.allocationHours ?? null, createdAt: now, archivedAt: null,
+  });
+  records.activePeriods[id] = [{ start: now, end: null }];
+});
+
+mutate("patch", "/steady/activities/:id", UpdateActivityBody, (records, input, req) => {
+  const { id } = UpdateActivityParams.parse(req.params);
+  const activity = activityById(records, id, true);
+  if (input.groupId !== undefined) validateGroup(records, input.groupId);
+  if (input.name !== undefined) activity.name = checkName(input.name);
+  if (input.color !== undefined) activity.color = checkColor(input.color);
+  if (input.groupId !== undefined) activity.groupId = input.groupId;
+  if (input.kind !== undefined) activity.kind = input.kind;
+  if (input.allocationHours !== undefined) activity.allocationHours = input.allocationHours;
+  const now = new Date().toISOString();
+  if (input.archived && !activity.archivedAt) {
+    requireValue(activeSession(records)?.activityId !== id, "Clock out before archiving this activity.");
+    activity.archivedAt = now;
+    const periods = records.activePeriods[id] ??= [{ start: activity.createdAt, end: null }];
+    if (periods.at(-1)) periods.at(-1)!.end = now;
+  } else if (input.archived === false && activity.archivedAt) {
+    activity.archivedAt = null;
+    (records.activePeriods[id] ??= []).push({ start: now, end: null });
+  }
+});
+
+mutate("post", "/steady/groups", CreateGroupBody, (records, input) => {
+  requireValue(input.upperHours >= input.lowerHours, "Upper planning bound must be at least the lower bound.");
+  records.groups.push({ ...input, id: randomUUID(), name: checkName(input.name), color: checkColor(input.color) });
+});
+
+mutate("patch", "/steady/groups/:id", UpdateGroupBody, (records, input, req) => {
+  const { id } = UpdateGroupParams.parse(req.params);
+  const group = records.groups.find(g => g.id === id);
+  requireValue(group, "Group not found.", 404);
+  requireValue(input.upperHours >= input.lowerHours, "Upper planning bound must be at least the lower bound.");
+  Object.assign(group, input, { name: checkName(input.name), color: checkColor(input.color) });
+});
+
+mutate("post", "/steady/habits", CreateHabitBody, (records, input) => {
+  activityById(records, input.activityId);
+  requireValue(validDay(input.startDate), "Choose a valid start date.");
+  requireValue(input.startDate >= "2000-01-01", "Habit start must be in 2000 or later.");
+  const id = randomUUID();
+  records.habits.push({ ...input, id, name: checkName(input.name), archivedAt: null });
+  (records.habitPeriods ??= {})[id] = [{ start: input.startDate, end: null }];
+});
+
+mutate("patch", "/steady/habits/:id", UpdateHabitBody, (records, input, req) => {
+  const { id } = UpdateHabitParams.parse(req.params);
+  const habit = records.habits.find(h => h.id === id);
+  requireValue(habit, "Habit not found.", 404);
+  if (input.name !== undefined) habit.name = checkName(input.name);
+  const today = dayKey(Date.now(), records.timezone);
+  const periods = (records.habitPeriods ??= {})[id] ??= [{ start: habit.startDate, end: null }];
+  if (input.archived === true && !habit.archivedAt) {
+    habit.archivedAt = new Date().toISOString();
+    if (periods.at(-1)) periods.at(-1)!.end = today;
+  }
+  if (input.archived === false && habit.archivedAt) {
+    habit.archivedAt = null;
+    periods.push({ start: today > habit.startDate ? today : habit.startDate, end: null });
+  }
+});
+
+mutate("post", "/steady/sessions", CreateSessionBody, (records, input) => {
+  const activity = activityById(records, input.activityId, true);
+  validateSessionTimes(records, input.start, input.end);
+  records.sessions.push({
+    ...input, id: randomUUID(), start: new Date(input.start).toISOString(), end: new Date(input.end).toISOString(),
+    kind: activity.kind, groupId: activity.groupId ?? null,
+  });
+});
+
+mutate("patch", "/steady/sessions/:id", UpdateSessionBody, (records, input, req) => {
+  const { id } = UpdateSessionParams.parse(req.params);
+  const session = records.sessions.find(s => s.id === id);
+  requireValue(session, "Session not found.", 404);
+  requireValue(session.end, "Clock out before editing the active session.");
+  const activity = activityById(records, input.activityId, true);
+  validateSessionTimes(records, input.start, input.end, id);
+  // Keep the historical focused/obligation and group classification unless
+  // the correction explicitly assigns the work to a different activity.
+  const sameActivity = session.activityId === activity.id;
+  Object.assign(session, input, {
+    start: new Date(input.start).toISOString(), end: new Date(input.end).toISOString(),
+    kind: sameActivity ? session.kind : activity.kind,
+    groupId: sameActivity ? session.groupId : activity.groupId ?? null,
+  });
+});
+
+router.delete("/steady/sessions/:id", async (req, res): Promise<void> => {
+  const { id } = DeleteSessionParams.parse(req.params);
+  await withRecords(req, res, records => {
+    const session = records.sessions.find(s => s.id === id);
+    requireValue(session, "Session not found.", 404);
+    requireValue(session.end, "Clock out before deleting this session.");
+    records.sessions = records.sessions.filter(s => s.id !== id);
+    report(records);
+  });
+  res.json(CreateActivityResponse.parse({ ok: true }));
+});
+
+function beginSession(records: Records, activityId: string, now: string, task = "", notes = ""): void {
+  const activity = activityById(records, activityId);
+  records.sessions.push({
+    id: randomUUID(), activityId, start: now, end: null, task, notes,
+    kind: activity.kind, groupId: activity.groupId ?? null,
+  });
+}
+
+mutate("post", "/steady/timer/start", StartTimerBody, (records, input) => {
+  requireValue(!activeSession(records), "A session is already running. Switch activities or clock out first.", 409);
+  const now = new Date().toISOString();
+  assertNoOverlap(records, Date.parse(now), Infinity);
+  beginSession(records, input.activityId, now, input.task, input.notes);
+});
+
+mutate("post", "/steady/timer/stop", StopTimerBody, (records, input) => {
+  const session = activeSession(records);
+  requireValue(session && session.id === input.expectedActiveId,
+    "The active session changed in another tab. Refresh before clocking out.", 409);
+  session.end = new Date().toISOString();
+  if (input.notes !== undefined) session.notes = input.notes;
+});
+
+mutate("post", "/steady/timer/switch", SwitchTimerBody, (records, input) => {
+  const session = activeSession(records);
+  requireValue(session && session.id === input.expectedActiveId,
+    "The active session changed in another tab. Refresh before switching.", 409);
+  requireValue(session.activityId !== input.activityId, "Choose a different activity to switch to.");
+  activityById(records, input.activityId);
+  const now = new Date().toISOString();
+  session.end = now;
+  beginSession(records, input.activityId, now, input.task, input.notes);
+});
+
+router.use((error: unknown, req: Request, res: Response, _next: NextFunction) => {
+  if (error instanceof TrackerError) {
+    res.status(error.status).json({ error: error.message }); return;
+  }
+  if (error instanceof Error && error.name === "ZodError") {
+    res.status(400).json({ error: "Check the form fields and try again.", details: error.message }); return;
+  }
+  req.log.error({ err: error }, "Tracker request failed");
+  res.status(500).json({ error: "Your records could not be saved. Please try again." });
+});
+
+export default router;

@@ -1,0 +1,92 @@
+import { useEffect, type ReactNode } from 'react';
+import { Link, useLocation } from 'wouter';
+import { CalendarCheck2, CalendarRange, Clock3, Layers, ListChecks, Settings2 } from 'lucide-react';
+import { fmtClock, getBaseTitle, useTracker } from '@/lib/steady';
+import { useNow } from '@/components/steady/bits';
+import { cn } from '@/lib/utils';
+
+const NAV = [
+  { href: '/', label: 'Today', icon: Clock3 },
+  { href: '/sessions', label: 'Sessions', icon: ListChecks },
+  { href: '/habits', label: 'Habits', icon: CalendarCheck2 },
+  { href: '/planning', label: 'Planning', icon: CalendarRange },
+  { href: '/activities', label: 'Activities', icon: Layers },
+  { href: '/settings', label: 'Settings', icon: Settings2 },
+];
+
+function ActiveChip() {
+  const { data } = useTracker();
+  const active = data?.activeSession ?? null;
+  const now = useNow(!!active);
+  const [location] = useLocation();
+  const activity = active ? data?.activities.find((a) => a.id === active.activityId) : undefined;
+  const elapsed = active ? (now - new Date(active.start).getTime()) / 1000 : 0;
+
+  useEffect(() => {
+    document.title = active
+      ? `${fmtClock(elapsed)} · ${activity?.name ?? 'Clocked in'} · Steady`
+      : getBaseTitle();
+  }, [active, elapsed, activity?.name, location]);
+
+  if (!active) {
+    return (
+      <p className="text-xs leading-relaxed text-sidebar-foreground/55">
+        Not clocked in. Breaks are simply time off the clock.
+      </p>
+    );
+  }
+  return (
+    <Link href="/" className="block rounded-xl bg-sidebar-accent p-3" data-testid="link-active-timer">
+      <div className="flex items-center gap-2 text-xs text-sidebar-foreground/70">
+        <span className="relative flex size-2">
+          <span className="breathe absolute inset-0 rounded-full bg-sidebar-primary" />
+          <span className="relative size-2 rounded-full bg-sidebar-primary" />
+        </span>
+        {activity?.name ?? 'Clocked in'}
+      </div>
+      <div className="mt-1 font-mono text-xl tabular text-sidebar-foreground">{fmtClock(elapsed)}</div>
+    </Link>
+  );
+}
+
+export function Shell({ children }: { children: ReactNode }) {
+  const [location] = useLocation();
+  return (
+    <div className="min-h-[100dvh] md:grid md:grid-cols-[232px_1fr]">
+      <aside className="sticky top-0 z-30 bg-sidebar text-sidebar-foreground md:h-[100dvh] md:border-r md:border-sidebar-border">
+        <div className="flex items-center justify-between px-5 py-4 md:block md:px-6 md:py-8">
+          <Link href="/" className="flex items-baseline gap-2" data-testid="link-home">
+            <span className="font-display text-2xl font-medium tracking-tight">Steady</span>
+            <span className="size-1.5 rounded-full bg-sidebar-primary" />
+          </Link>
+          <p className="mt-1 hidden text-xs text-sidebar-foreground/55 md:block">your time, without the verdict</p>
+        </div>
+        <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:px-3 md:pb-0">
+          {NAV.map(({ href, label, icon: Icon }) => {
+            const active = href === '/' ? location === '/' : location.startsWith(href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                data-testid={`link-nav-${label.toLowerCase()}`}
+                className={cn(
+                  'flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
+                  active
+                    ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                    : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground',
+                )}
+              >
+                <Icon className={cn('size-4', active && 'text-sidebar-primary')} />
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="absolute bottom-6 left-3 right-3 hidden md:block">
+          <ActiveChip />
+        </div>
+      </aside>
+      <main className="mx-auto w-full max-w-6xl px-4 py-8 md:px-10 md:py-12">{children}</main>
+    </div>
+  );
+}
