@@ -3,10 +3,11 @@ import { Link, useLocation } from 'wouter';
 import { Archive, CalendarClock, CalendarRange, Clock3, FolderTree, ListChecks, Settings2, Sparkles } from 'lucide-react';
 import { fmtClock, getBaseTitle, useTracker } from '@/lib/steady';
 import { useNow } from '@/components/steady/bits';
+import { AccountChip } from '@/components/steady/account-chip';
 import { cn } from '@/lib/utils';
 
 const NAV = [
-  { href: '/', label: 'Today', icon: Clock3 },
+  { href: '/today', label: 'Today', icon: Clock3 },
   { href: '/sessions', label: 'Sessions', icon: ListChecks },
   { href: '/jobs', label: 'Jobs', icon: FolderTree },
   { href: '/planning', label: 'Planning', icon: CalendarRange },
@@ -38,7 +39,7 @@ function ActiveChip() {
     );
   }
   return (
-    <Link href="/" className="block rounded-xl bg-sidebar-accent p-3" data-testid="link-active-timer">
+    <Link href="/today" className="block rounded-xl bg-sidebar-accent p-3" data-testid="link-active-timer">
       <div className="flex items-center gap-2 text-xs text-sidebar-foreground/70">
         <span className="relative flex size-2">
           <span className="breathe absolute inset-0 rounded-full bg-sidebar-primary" />
@@ -57,7 +58,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="min-h-[100dvh] md:grid md:grid-cols-[232px_1fr]">
       <aside className="sticky top-0 z-30 bg-sidebar text-sidebar-foreground md:h-[100dvh] md:border-r md:border-sidebar-border">
         <div className="flex items-center justify-between px-5 py-4 md:block md:px-6 md:py-8">
-          <Link href="/" className="flex items-baseline gap-2" data-testid="link-home">
+          <Link href="/today" className="flex items-baseline gap-2" data-testid="link-home">
             <span className="font-display text-2xl font-medium tracking-tight">Steady</span>
             <span className="size-1.5 rounded-full bg-sidebar-primary" />
           </Link>
@@ -65,7 +66,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
         <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:px-3 md:pb-0">
           {NAV.map(({ href, label, icon: Icon }) => {
-            const active = href === '/' ? location === '/' : location.startsWith(href);
+            const active = location.startsWith(href);
             return (
               <Link
                 key={href}
@@ -84,9 +85,11 @@ export function Shell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <div className="absolute bottom-6 left-3 right-3 hidden md:block">
+        <div className="absolute bottom-6 left-3 right-3 hidden space-y-3 md:block">
           <ActiveChip />
+          <AccountChip />
         </div>
+        <div className="px-3 pb-3 md:hidden"><AccountChip compact /></div>
       </aside>
       <main className="mx-auto w-full max-w-6xl px-4 py-8 md:px-10 md:py-12">{children}</main>
     </div>

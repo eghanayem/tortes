@@ -6,6 +6,119 @@ info:
 servers:
   - url: /api
 paths:
+  /steady/account:
+    get:
+      operationId: getAccountStatus
+      responses:
+        "200":
+          description: Account and optional unclaimed browser history
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountStatus" }
+  /steady/account/claim:
+    post:
+      operationId: claimBrowserHistory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HistoryClaimInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/calendar:
+    get:
+      operationId: getCalendarStatus
+      responses:
+        "200":
+          description: Private calendar publishing settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CalendarStatus" }
+    patch:
+      operationId: updateCalendarSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CalendarSettingsInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/calendar/google/authorize:
+    post:
+      operationId: authorizeGoogleCalendar
+      responses:
+        "200":
+          description: Separate per-user OAuth consent URL
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CalendarLink" }
+  /steady/calendar/google/callback:
+    get:
+      operationId: googleCalendarCallback
+      parameters:
+        - { name: state, in: query, required: true, schema: { type: string } }
+        - { name: code, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+      responses:
+        "302": { description: Return to settings without exposing credentials }
+  /steady/calendar/calendars:
+    get:
+      operationId: listWritableCalendars
+      responses:
+        "200":
+          description: Writable calendars authorized by this user
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/WritableCalendar" }
+  /steady/calendar/disconnect:
+    post:
+      operationId: disconnectGoogleCalendar
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/calendar/sync:
+    post:
+      operationId: syncCalendar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CalendarSyncInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/calendar/export:
+    get:
+      operationId: exportCalendar
+      responses:
+        "200":
+          description: Completed sessions as an iCalendar snapshot
+          content:
+            text/calendar:
+              schema: { type: string }
+  /steady/calendar/feed:
+    get:
+      operationId: calendarFeed
+      parameters:
+        - { name: token, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Private read-only iCalendar subscription
+          content:
+            text/calendar:
+              schema: { type: string }
+    post:
+      operationId: rotateCalendarFeed
+      responses:
+        "200":
+          description: New private link, shown only once
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CalendarLink" }
+    delete:
+      operationId: revokeCalendarFeed
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
   /healthz:
     get:
       operationId: healthCheck
@@ -269,6 +382,56 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/SaveResult" }
   schemas:
+    HistoryClaimInput:
+      type: object
+      required: [expectedSourceVersion]
+      properties:
+        expectedSourceVersion: { type: string, minLength: 64, maxLength: 64 }
+    AccountStatus:
+      type: object
+      required: [claimUsed, accountPopulated, browserJobs, browserSessions, sourceVersion]
+      properties:
+        claimUsed: { type: boolean }
+        accountPopulated: { type: boolean }
+        browserJobs: { type: integer }
+        browserSessions: { type: integer }
+        sourceVersion: { type: [string, "null"] }
+    CalendarSettingsInput:
+      type: object
+      properties:
+        mode: { type: string, enum: [automatic, manual] }
+        calendarId: { type: string, minLength: 1, maxLength: 1024 }
+    CalendarSyncInput:
+      type: object
+      properties:
+        since: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$', description: Explicitly include historical sessions from this date in UTC }
+    CalendarLink:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string }
+    WritableCalendar:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    CalendarStatus:
+      type: object
+      required: [configured, connected, needsReauth, mode, calendarId, calendarName, publishFrom, pending, errors, lastSyncedAt, lastError, feedEnabled]
+      properties:
+        configured: { type: boolean }
+        connected: { type: boolean }
+        needsReauth: { type: boolean }
+        mode: { type: string, enum: [automatic, manual] }
+        calendarId: { type: [string, "null"] }
+        calendarName: { type: [string, "null"] }
+        publishFrom: { type: [string, "null"] }
+        pending: { type: integer }
+        errors: { type: integer }
+        lastSyncedAt: { type: [string, "null"] }
+        lastError: { type: [string, "null"] }
+        feedEnabled: { type: boolean }
     SessionNote:
       type: object
       required: [id, phase, text]

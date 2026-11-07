@@ -1,0 +1,129 @@
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import type { Records, SessionRecord } from "./tracker-records";
+import { migrateRecordNotes } from "./session-notes";
+
+export type GoogleEvent = {
+  summary: string; description: string; start: { dateTime: string }; end: { dateTime: string };
+  visibility: "private"; transparency: "transparent"; reminders: { useDefault: false };
+  extendedProperties: { private: { steadySession: string; steadyOwner: string } };
+};
+export type Delivery = { body: GoogleEvent | null; hash: string; attempts: number; nextAt: number; error?: string };
+export type Mapping = { eventId: string; generation: number; hash: string | null };
+export type CalendarState = {
+  mode: "automatic" | "manual"; refresh?: string; access?: string; accessExpires?: number;
+  needsReauth: boolean; ready: boolean; destination?: { id: string; name: string };
+  publishFrom?: string; excluded: string[]; mappings: Record<string, Mapping>;
+  queue: Record<string, Delivery>; lastSyncedAt?: string; lastError?: string;
+  oauth?: { hash: string; verifier: string; expires: number; sessionId: string; redirect: string };
+};
+export const initialCalendar = (): CalendarState => ({
+  mode: "manual", needsReauth: false, ready: false, excluded: [], mappings: {}, queue: {},
+});
+export const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+function key() {
+  if (!process.env.SESSION_SECRET) throw new Error("Calendar encryption is not configured");
+  return createHash("sha256").update(`steady-calendar-v1:${process.env.SESSION_SECRET}`).digest();
+}
+export function seal(value: string, owner: string): string {
+  const iv = randomBytes(12), cipher = createCipheriv("aes-256-gcm", key(), iv);
+  cipher.setAAD(Buffer.from(owner));
+  const ciphertext = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString("base64url");
+}
+export function unseal(value: string, owner: string): string {
+  const bytes = Buffer.from(value, "base64url");
+  const decipher = createDecipheriv("aes-256-gcm", key(), bytes.subarray(0, 12));
+  decipher.setAAD(Buffer.from(owner)); decipher.setAuthTag(bytes.subarray(12, 28));
+  return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString("utf8");
+}
+export function sessionTitle(records: Records, session: SessionRecord): string {
+  const name = records.jobs?.find(j => j.id === session.activityId)?.name
+    ?? records.activities.find(j => j.id === session.activityId)?.name ?? "Deleted job";
+  return session.task.trim() ? `${name}: ${session.task.trim()}` : name;
+}
+export function sessionDescription(session: SessionRecord): string {
+  const sections = (["before", "during", "after", "legacy"] as const).map(phase => {
+    const entries = session.noteEntries?.filter(n => n.phase === phase) ?? [];
+    if (phase === "legacy" && !entries.length) return null;
+    const heading = phase === "legacy" ? "Legacy notes (previously combined)"
+      : phase[0].toUpperCase() + phase.slice(1);
+    return `${heading}\n${entries.length ? entries.map(n => n.text).join("\n\n") : "(No notes)"}`;
+  }).filter(Boolean);
+  return sections.join("\n\n");
+}
+export function eventBody(owner: string, records: Records, session: SessionRecord, now = Date.now()): GoogleEvent {
+  const provisional = Math.max(Date.parse(session.start) + 30 * 60000,
+    (Math.floor(now / (15 * 60000)) + 2) * 15 * 60000);
+  const description = sessionDescription(session) + (!session.end
+    ? "\n\nIn progress — the end is a provisional calendar display only. Steady records actual elapsed time and replaces this end when you clock out." : "");
+  return {
+    summary: sessionTitle(records, session),
+    // Google descriptions can render HTML. Notes remain literal text.
+    description: description.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"),
+    start: { dateTime: session.start }, end: { dateTime: session.end ?? new Date(provisional).toISOString() },
+    visibility: "private", transparency: "transparent", reminders: { useDefault: false },
+    extendedProperties: { private: { steadySession: session.id, steadyOwner: hash(owner) } },
+  };
+}
+export const bodyHash = (body: GoogleEvent) => hash(JSON.stringify([
+  body.summary, body.description, body.start.dateTime, body.end.dateTime,
+  body.visibility, body.transparency, body.reminders.useDefault,
+  body.extendedProperties.private.steadySession, body.extendedProperties.private.steadyOwner,
+]));
+export function desiredChanges(owner: string, state: CalendarState, records: Records, now = Date.now()): Record<string, Delivery> {
+  const changes: Record<string, Delivery> = {};
+  if (!state.destination || !state.ready) return changes;
+  const excluded = new Set(state.excluded), ids = new Set(records.sessions.map(s => s.id));
+  for (const session of records.sessions) {
+    if (excluded.has(session.id) && session.start < (state.publishFrom ?? "") && !state.mappings[session.id]) continue;
+    const body = eventBody(owner, records, session, now), digest = bodyHash(body);
+    if (state.mappings[session.id]?.hash !== digest)
+      changes[session.id] = { body, hash: digest, attempts: 0, nextAt: now };
+  }
+  for (const id of Object.keys(state.mappings)) if (!ids.has(id))
+    changes[id] = { body: null, hash: "deleted", attempts: 0, nextAt: now };
+  return changes;
+}
+export function enqueue(owner: string, state: CalendarState, records: Records, now = Date.now()): void {
+  const changes = desiredChanges(owner, state, records, now);
+  // The latest automatic state supersedes unsent changes. Manual queues are
+  // immutable snapshots of a deliberate Sync now request, including deletions.
+  for (const id of Object.keys(state.queue)) if (!changes[id]) delete state.queue[id];
+  for (const [id, next] of Object.entries(changes)) {
+    const old = state.queue[id];
+    state.queue[id] = old?.hash === next.hash ? old : next;
+  }
+}
+export function mappedEventId(owner: string, calendar: string, session: string, generation = 0): string {
+  // Hex is a subset of Google's base32hex alphabet. Persisted generations allow
+  // replacing externally deleted/tombstoned events without retry duplicates.
+  return `s${hash(JSON.stringify([owner, calendar, session, generation]))}`;
+}
+export function normalizeNotes(records: Records): Records { migrateRecordNotes(records); return records; }
+
+const icsText = (text: string) => text.replace(/\\/g, "\\\\").replace(/\r\n|\r|\n/g, "\\n")
+  .replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "");
+export function foldLine(line: string): string {
+  const lines: string[] = []; let current = "", bytes = 0;
+  for (const char of line) {
+    const size = Buffer.byteLength(char, "utf8");
+    if (bytes + size > 75) { lines.push(current); current = " "; bytes = 1; }
+    current += char; bytes += size;
+  }
+  lines.push(current); return lines.join("\r\n");
+}
+const icsDate = (iso: string) => new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+export function renderIcs(owner: string, records: Records, modified: Date): string {
+  normalizeNotes(records);
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Steady//Personal sessions//EN",
+    "CALSCALE:GREGORIAN", "X-WR-CALNAME:Steady sessions", "REFRESH-INTERVAL;VALUE=DURATION:PT1H"];
+  const sessions = records.sessions.filter(s => s.end).sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
+  for (const session of sessions) {
+    lines.push("BEGIN:VEVENT", `UID:${session.id}.${hash(owner).slice(0, 20)}@steady`,
+      `DTSTAMP:${icsDate(modified.toISOString())}`, `LAST-MODIFIED:${icsDate(modified.toISOString())}`,
+      `DTSTART:${icsDate(session.start)}`, `DTEND:${icsDate(session.end!)}`,
+      `SUMMARY:${icsText(sessionTitle(records, session))}`, `DESCRIPTION:${icsText(sessionDescription(session))}`,
+      "CLASS:PRIVATE", "TRANSP:TRANSPARENT", "END:VEVENT");
+  }
+  lines.push("END:VCALENDAR"); return lines.map(foldLine).join("\r\n") + "\r\n";
+}

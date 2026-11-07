@@ -240,7 +240,7 @@ export default function SessionsPage() {
             <AlertDialogTitle className="font-display text-2xl font-medium">Delete this session?</AlertDialogTitle>
             <AlertDialogDescription>
               {toDelete && `${byId.get(toDelete.activityId)?.name ?? 'Session'}, ${fmtTime(toDelete.start)} – ${toDelete.end ? fmtTime(toDelete.end) : ''}. `}
-              It will be removed from totals, goals and planning. This can’t be undone.
+              It will be removed from totals, goals and planning. If it was published to Google Calendar, that event is removed at the next automatic or manual sync, and subscribed feeds drop it when the calendar app next refreshes. This can’t be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

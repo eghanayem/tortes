@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ConflictNotice, NoteListEditor, NotesView, cleanNotes, isConflict, notesKey, validateNotes } from '@/components/steady/notes';
 import { JobDialog, JobSelect, Memberships, StatusPill } from '@/components/steady/job-bits';
+import { HistoryOffer } from '@/components/steady/history-offer';
 import { Dot, ErrorPage, FormError, LoadingPage, PageHeader, Panel, useNow } from '@/components/steady/bits';
 import { describeGoal, errMsg, goalWindowNoun, isTrackable, fmtClock, fmtDay, fmtDur, fmtTime, jobTree, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
 import { cn } from '@/lib/utils';
@@ -272,6 +273,7 @@ export default function TodayPage() {
       <PageHeader eyebrow={fmtDay(data.today, { weekday: 'long', month: 'long', day: 'numeric' })} title="Today">
         {rows.length > 0 && <Button variant="outline" onClick={() => setCreateOpen(true)} data-testid="button-new-job-today"><Plus /> New job</Button>}
       </PageHeader>
+      <HistoryOffer className="mb-5" />
       <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
         <TimerPanel data={data} onCreate={() => setCreateOpen(true)} onDirtyChange={setDuringDirty} />
 

@@ -25,16 +25,24 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AccountStatus,
   ActivityInput,
   ActivityUpdate,
+  CalendarFeedParams,
+  CalendarLink,
+  CalendarSettingsInput,
+  CalendarStatus,
+  CalendarSyncInput,
   CheckinInput,
   GetTrackerStateParams,
   GoalInput,
   GoalUpdate,
+  GoogleCalendarCallbackParams,
   GroupInput,
   HabitInput,
   HabitUpdate,
   HealthStatus,
+  HistoryClaimInput,
   JobInput,
   JobUpdate,
   PreferencesInput,
@@ -45,7 +53,8 @@ import type {
   SessionNotesInput,
   TimerInput,
   TimerStopInput,
-  TrackerState
+  TrackerState,
+  WritableCalendar
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -74,6 +83,1108 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetAccountStatusUrl = () => {
+
+
+
+
+  return `/api/steady/account`
+}
+
+export const getAccountStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<AccountStatus> => {
+
+  return customFetch<AccountStatus>(getGetAccountStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAccountStatusQueryKey = () => {
+    return [
+    `/api/steady/account`
+    ] as const;
+    }
+
+
+export const getGetAccountStatusQueryOptions = <TData = Awaited<ReturnType<typeof getAccountStatus>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAccountStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAccountStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAccountStatus>>> = ({ signal }) => getAccountStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAccountStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAccountStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getAccountStatus>>>
+export type GetAccountStatusQueryError = ErrorType<unknown>
+
+
+export function useGetAccountStatus<TData = Awaited<ReturnType<typeof getAccountStatus>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAccountStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAccountStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getAccountStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAccountStatus<TData = Awaited<ReturnType<typeof getAccountStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAccountStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAccountStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getAccountStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAccountStatus<TData = Awaited<ReturnType<typeof getAccountStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAccountStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAccountStatus<TData = Awaited<ReturnType<typeof getAccountStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAccountStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAccountStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getClaimBrowserHistoryUrl = () => {
+
+
+
+
+  return `/api/steady/account/claim`
+}
+
+export const claimBrowserHistory = async (historyClaimInput: HistoryClaimInput, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SavedResponse>(getClaimBrowserHistoryUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(historyClaimInput)
+  }
+);}
+
+
+
+
+
+export const getClaimBrowserHistoryMutationKey = () => ['claimBrowserHistory'] as const;
+
+export const getClaimBrowserHistoryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof claimBrowserHistory>>, TError,ClaimBrowserHistoryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof claimBrowserHistory>>, TError,ClaimBrowserHistoryMutationVariables, TContext> => {
+
+const mutationKey = getClaimBrowserHistoryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof claimBrowserHistory>>, ClaimBrowserHistoryMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  claimBrowserHistory(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ClaimBrowserHistoryMutationResult = NonNullable<Awaited<ReturnType<typeof claimBrowserHistory>>>
+    export type ClaimBrowserHistoryMutationBody = BodyType<HistoryClaimInput>
+    export type ClaimBrowserHistoryMutationError = ErrorType<unknown>
+    export type ClaimBrowserHistoryMutationVariables = {data: BodyType<HistoryClaimInput>}
+
+    export const useClaimBrowserHistory = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof claimBrowserHistory>>, TError,ClaimBrowserHistoryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof claimBrowserHistory>>,
+        TError,
+        ClaimBrowserHistoryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getClaimBrowserHistoryMutationOptions(options), queryClient);
+    }
+
+export const getGetCalendarStatusUrl = () => {
+
+
+
+
+  return `/api/steady/calendar`
+}
+
+export const getCalendarStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<CalendarStatus> => {
+
+  return customFetch<CalendarStatus>(getGetCalendarStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCalendarStatusQueryKey = () => {
+    return [
+    `/api/steady/calendar`
+    ] as const;
+    }
+
+
+export const getGetCalendarStatusQueryOptions = <TData = Awaited<ReturnType<typeof getCalendarStatus>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCalendarStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCalendarStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCalendarStatus>>> = ({ signal }) => getCalendarStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCalendarStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCalendarStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getCalendarStatus>>>
+export type GetCalendarStatusQueryError = ErrorType<unknown>
+
+
+export function useGetCalendarStatus<TData = Awaited<ReturnType<typeof getCalendarStatus>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCalendarStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCalendarStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getCalendarStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCalendarStatus<TData = Awaited<ReturnType<typeof getCalendarStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCalendarStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCalendarStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getCalendarStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCalendarStatus<TData = Awaited<ReturnType<typeof getCalendarStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCalendarStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetCalendarStatus<TData = Awaited<ReturnType<typeof getCalendarStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCalendarStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetCalendarStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateCalendarSettingsUrl = () => {
+
+
+
+
+  return `/api/steady/calendar`
+}
+
+export const updateCalendarSettings = async (calendarSettingsInput: CalendarSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SavedResponse>(getUpdateCalendarSettingsUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(calendarSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateCalendarSettingsMutationKey = () => ['updateCalendarSettings'] as const;
+
+export const getUpdateCalendarSettingsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCalendarSettings>>, TError,UpdateCalendarSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateCalendarSettings>>, TError,UpdateCalendarSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateCalendarSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateCalendarSettings>>, UpdateCalendarSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateCalendarSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateCalendarSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateCalendarSettings>>>
+    export type UpdateCalendarSettingsMutationBody = BodyType<CalendarSettingsInput>
+    export type UpdateCalendarSettingsMutationError = ErrorType<unknown>
+    export type UpdateCalendarSettingsMutationVariables = {data: BodyType<CalendarSettingsInput>}
+
+    export const useUpdateCalendarSettings = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCalendarSettings>>, TError,UpdateCalendarSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateCalendarSettings>>,
+        TError,
+        UpdateCalendarSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateCalendarSettingsMutationOptions(options), queryClient);
+    }
+
+export const getAuthorizeGoogleCalendarUrl = () => {
+
+
+
+
+  return `/api/steady/calendar/google/authorize`
+}
+
+export const authorizeGoogleCalendar = async ( options?: Parameters<typeof customFetch>[1]): Promise<CalendarLink> => {
+
+  return customFetch<CalendarLink>(getAuthorizeGoogleCalendarUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getAuthorizeGoogleCalendarMutationKey = () => ['authorizeGoogleCalendar'] as const;
+
+export const getAuthorizeGoogleCalendarMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof authorizeGoogleCalendar>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof authorizeGoogleCalendar>>, TError,void, TContext> => {
+
+const mutationKey = getAuthorizeGoogleCalendarMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof authorizeGoogleCalendar>>, void> = () => {
+
+
+          return  authorizeGoogleCalendar(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AuthorizeGoogleCalendarMutationResult = NonNullable<Awaited<ReturnType<typeof authorizeGoogleCalendar>>>
+
+    export type AuthorizeGoogleCalendarMutationError = ErrorType<unknown>
+
+
+    export const useAuthorizeGoogleCalendar = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof authorizeGoogleCalendar>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof authorizeGoogleCalendar>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getAuthorizeGoogleCalendarMutationOptions(options), queryClient);
+    }
+
+export const getGoogleCalendarCallbackUrl = (params: GoogleCalendarCallbackParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/steady/calendar/google/callback?${stringifiedParams}` : `/api/steady/calendar/google/callback`
+}
+
+export const googleCalendarCallback = async (params: GoogleCalendarCallbackParams, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
+
+  return customFetch<unknown>(getGoogleCalendarCallbackUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGoogleCalendarCallbackQueryKey = (params?: GoogleCalendarCallbackParams,) => {
+    return [
+    `/api/steady/calendar/google/callback`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGoogleCalendarCallbackQueryOptions = <TData = Awaited<ReturnType<typeof googleCalendarCallback>>, TError = ErrorType<void>>(params: GoogleCalendarCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof googleCalendarCallback>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGoogleCalendarCallbackQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof googleCalendarCallback>>> = ({ signal }) => googleCalendarCallback(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof googleCalendarCallback>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GoogleCalendarCallbackQueryResult = NonNullable<Awaited<ReturnType<typeof googleCalendarCallback>>>
+export type GoogleCalendarCallbackQueryError = ErrorType<void>
+
+
+export function useGoogleCalendarCallback<TData = Awaited<ReturnType<typeof googleCalendarCallback>>, TError = ErrorType<void>>(
+ params: GoogleCalendarCallbackParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof googleCalendarCallback>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof googleCalendarCallback>>,
+          TError,
+          Awaited<ReturnType<typeof googleCalendarCallback>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGoogleCalendarCallback<TData = Awaited<ReturnType<typeof googleCalendarCallback>>, TError = ErrorType<void>>(
+ params: GoogleCalendarCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof googleCalendarCallback>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof googleCalendarCallback>>,
+          TError,
+          Awaited<ReturnType<typeof googleCalendarCallback>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGoogleCalendarCallback<TData = Awaited<ReturnType<typeof googleCalendarCallback>>, TError = ErrorType<void>>(
+ params: GoogleCalendarCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof googleCalendarCallback>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGoogleCalendarCallback<TData = Awaited<ReturnType<typeof googleCalendarCallback>>, TError = ErrorType<void>>(
+ params: GoogleCalendarCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof googleCalendarCallback>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGoogleCalendarCallbackQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListWritableCalendarsUrl = () => {
+
+
+
+
+  return `/api/steady/calendar/calendars`
+}
+
+export const listWritableCalendars = async ( options?: Parameters<typeof customFetch>[1]): Promise<WritableCalendar[]> => {
+
+  return customFetch<WritableCalendar[]>(getListWritableCalendarsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListWritableCalendarsQueryKey = () => {
+    return [
+    `/api/steady/calendar/calendars`
+    ] as const;
+    }
+
+
+export const getListWritableCalendarsQueryOptions = <TData = Awaited<ReturnType<typeof listWritableCalendars>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWritableCalendars>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListWritableCalendarsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listWritableCalendars>>> = ({ signal }) => listWritableCalendars({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listWritableCalendars>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListWritableCalendarsQueryResult = NonNullable<Awaited<ReturnType<typeof listWritableCalendars>>>
+export type ListWritableCalendarsQueryError = ErrorType<unknown>
+
+
+export function useListWritableCalendars<TData = Awaited<ReturnType<typeof listWritableCalendars>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWritableCalendars>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listWritableCalendars>>,
+          TError,
+          Awaited<ReturnType<typeof listWritableCalendars>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListWritableCalendars<TData = Awaited<ReturnType<typeof listWritableCalendars>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWritableCalendars>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listWritableCalendars>>,
+          TError,
+          Awaited<ReturnType<typeof listWritableCalendars>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListWritableCalendars<TData = Awaited<ReturnType<typeof listWritableCalendars>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWritableCalendars>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListWritableCalendars<TData = Awaited<ReturnType<typeof listWritableCalendars>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWritableCalendars>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListWritableCalendarsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDisconnectGoogleCalendarUrl = () => {
+
+
+
+
+  return `/api/steady/calendar/disconnect`
+}
+
+export const disconnectGoogleCalendar = async ( options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+  return customFetch<SavedResponse>(getDisconnectGoogleCalendarUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getDisconnectGoogleCalendarMutationKey = () => ['disconnectGoogleCalendar'] as const;
+
+export const getDisconnectGoogleCalendarMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disconnectGoogleCalendar>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof disconnectGoogleCalendar>>, TError,void, TContext> => {
+
+const mutationKey = getDisconnectGoogleCalendarMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof disconnectGoogleCalendar>>, void> = () => {
+
+
+          return  disconnectGoogleCalendar(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DisconnectGoogleCalendarMutationResult = NonNullable<Awaited<ReturnType<typeof disconnectGoogleCalendar>>>
+
+    export type DisconnectGoogleCalendarMutationError = ErrorType<unknown>
+
+
+    export const useDisconnectGoogleCalendar = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disconnectGoogleCalendar>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof disconnectGoogleCalendar>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getDisconnectGoogleCalendarMutationOptions(options), queryClient);
+    }
+
+export const getSyncCalendarUrl = () => {
+
+
+
+
+  return `/api/steady/calendar/sync`
+}
+
+export const syncCalendar = async (calendarSyncInput: CalendarSyncInput, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SavedResponse>(getSyncCalendarUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(calendarSyncInput)
+  }
+);}
+
+
+
+
+
+export const getSyncCalendarMutationKey = () => ['syncCalendar'] as const;
+
+export const getSyncCalendarMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncCalendar>>, TError,SyncCalendarMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof syncCalendar>>, TError,SyncCalendarMutationVariables, TContext> => {
+
+const mutationKey = getSyncCalendarMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof syncCalendar>>, SyncCalendarMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  syncCalendar(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SyncCalendarMutationResult = NonNullable<Awaited<ReturnType<typeof syncCalendar>>>
+    export type SyncCalendarMutationBody = BodyType<CalendarSyncInput>
+    export type SyncCalendarMutationError = ErrorType<unknown>
+    export type SyncCalendarMutationVariables = {data: BodyType<CalendarSyncInput>}
+
+    export const useSyncCalendar = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncCalendar>>, TError,SyncCalendarMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof syncCalendar>>,
+        TError,
+        SyncCalendarMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSyncCalendarMutationOptions(options), queryClient);
+    }
+
+export const getExportCalendarUrl = () => {
+
+
+
+
+  return `/api/steady/calendar/export`
+}
+
+export const exportCalendar = async ( options?: Parameters<typeof customFetch>[1]): Promise<string> => {
+
+  return customFetch<string>(getExportCalendarUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getExportCalendarQueryKey = () => {
+    return [
+    `/api/steady/calendar/export`
+    ] as const;
+    }
+
+
+export const getExportCalendarQueryOptions = <TData = Awaited<ReturnType<typeof exportCalendar>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportCalendar>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getExportCalendarQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof exportCalendar>>> = ({ signal }) => exportCalendar({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof exportCalendar>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ExportCalendarQueryResult = NonNullable<Awaited<ReturnType<typeof exportCalendar>>>
+export type ExportCalendarQueryError = ErrorType<unknown>
+
+
+export function useExportCalendar<TData = Awaited<ReturnType<typeof exportCalendar>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportCalendar>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportCalendar>>,
+          TError,
+          Awaited<ReturnType<typeof exportCalendar>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useExportCalendar<TData = Awaited<ReturnType<typeof exportCalendar>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportCalendar>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportCalendar>>,
+          TError,
+          Awaited<ReturnType<typeof exportCalendar>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useExportCalendar<TData = Awaited<ReturnType<typeof exportCalendar>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportCalendar>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useExportCalendar<TData = Awaited<ReturnType<typeof exportCalendar>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportCalendar>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getExportCalendarQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCalendarFeedUrl = (params: CalendarFeedParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/steady/calendar/feed?${stringifiedParams}` : `/api/steady/calendar/feed`
+}
+
+export const calendarFeed = async (params: CalendarFeedParams, options?: Parameters<typeof customFetch>[1]): Promise<string> => {
+
+  return customFetch<string>(getCalendarFeedUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getCalendarFeedQueryKey = (params?: CalendarFeedParams,) => {
+    return [
+    `/api/steady/calendar/feed`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getCalendarFeedQueryOptions = <TData = Awaited<ReturnType<typeof calendarFeed>>, TError = ErrorType<unknown>>(params: CalendarFeedParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof calendarFeed>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCalendarFeedQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof calendarFeed>>> = ({ signal }) => calendarFeed(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof calendarFeed>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type CalendarFeedQueryResult = NonNullable<Awaited<ReturnType<typeof calendarFeed>>>
+export type CalendarFeedQueryError = ErrorType<unknown>
+
+
+export function useCalendarFeed<TData = Awaited<ReturnType<typeof calendarFeed>>, TError = ErrorType<unknown>>(
+ params: CalendarFeedParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof calendarFeed>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof calendarFeed>>,
+          TError,
+          Awaited<ReturnType<typeof calendarFeed>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useCalendarFeed<TData = Awaited<ReturnType<typeof calendarFeed>>, TError = ErrorType<unknown>>(
+ params: CalendarFeedParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof calendarFeed>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof calendarFeed>>,
+          TError,
+          Awaited<ReturnType<typeof calendarFeed>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useCalendarFeed<TData = Awaited<ReturnType<typeof calendarFeed>>, TError = ErrorType<unknown>>(
+ params: CalendarFeedParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof calendarFeed>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useCalendarFeed<TData = Awaited<ReturnType<typeof calendarFeed>>, TError = ErrorType<unknown>>(
+ params: CalendarFeedParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof calendarFeed>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getCalendarFeedQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRotateCalendarFeedUrl = () => {
+
+
+
+
+  return `/api/steady/calendar/feed`
+}
+
+export const rotateCalendarFeed = async ( options?: Parameters<typeof customFetch>[1]): Promise<CalendarLink> => {
+
+  return customFetch<CalendarLink>(getRotateCalendarFeedUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRotateCalendarFeedMutationKey = () => ['rotateCalendarFeed'] as const;
+
+export const getRotateCalendarFeedMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rotateCalendarFeed>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof rotateCalendarFeed>>, TError,void, TContext> => {
+
+const mutationKey = getRotateCalendarFeedMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rotateCalendarFeed>>, void> = () => {
+
+
+          return  rotateCalendarFeed(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RotateCalendarFeedMutationResult = NonNullable<Awaited<ReturnType<typeof rotateCalendarFeed>>>
+
+    export type RotateCalendarFeedMutationError = ErrorType<unknown>
+
+
+    export const useRotateCalendarFeed = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rotateCalendarFeed>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof rotateCalendarFeed>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRotateCalendarFeedMutationOptions(options), queryClient);
+    }
+
+export const getRevokeCalendarFeedUrl = () => {
+
+
+
+
+  return `/api/steady/calendar/feed`
+}
+
+export const revokeCalendarFeed = async ( options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+  return customFetch<SavedResponse>(getRevokeCalendarFeedUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRevokeCalendarFeedMutationKey = () => ['revokeCalendarFeed'] as const;
+
+export const getRevokeCalendarFeedMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeCalendarFeed>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeCalendarFeed>>, TError,void, TContext> => {
+
+const mutationKey = getRevokeCalendarFeedMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeCalendarFeed>>, void> = () => {
+
+
+          return  revokeCalendarFeed(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeCalendarFeedMutationResult = NonNullable<Awaited<ReturnType<typeof revokeCalendarFeed>>>
+
+    export type RevokeCalendarFeedMutationError = ErrorType<unknown>
+
+
+    export const useRevokeCalendarFeed = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeCalendarFeed>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof revokeCalendarFeed>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRevokeCalendarFeedMutationOptions(options), queryClient);
+    }
 
 export const getHealthCheckUrl = () => {
 

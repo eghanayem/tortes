@@ -1,5 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@layer theme, base, clerk, components, utilities;
 @import 'tailwindcss';
+@import '@clerk/themes/shadcn.css';
 @import 'tw-animate-css';
 @plugin "@tailwindcss/typography";
 
@@ -443,3 +445,10 @@ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 @keyframes breathe{0%,100%{transform:scale(1);opacity:.55}50%{transform:scale(1.9);opacity:0}}
 .breathe{animation:breathe 2.4s ease-in-out infinite}
 .grow-x{transform-origin:left;transition:transform .7s cubic-bezier(.2,.7,.2,1)}
+
+.cl-formFieldInput::placeholder{color:hsl(200 10% 55%);opacity:1}
+.cl-formButtonPrimary:hover{background:hsl(188 42% 22%)}
+.cl-socialButtonsBlockButton:hover{background:hsl(36 32% 92%)}
+.cl-footerActionLink:hover{color:hsl(16 55% 30%)}
+@keyframes drift{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.drift{animation:drift 6s ease-in-out infinite}

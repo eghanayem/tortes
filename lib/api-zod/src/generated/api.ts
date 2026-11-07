@@ -8,6 +8,117 @@
 import * as zod from 'zod';
 
 
+export const GetAccountStatusResponse = zod.object({
+  "claimUsed": zod.boolean(),
+  "accountPopulated": zod.boolean(),
+  "browserJobs": zod.number().int(),
+  "browserSessions": zod.number().int(),
+  "sourceVersion": zod.string().nullable()
+})
+
+
+export const claimBrowserHistoryBodyExpectedSourceVersionMin = 64;
+export const claimBrowserHistoryBodyExpectedSourceVersionMax = 64;
+
+
+
+export const ClaimBrowserHistoryBody = zod.object({
+  "expectedSourceVersion": zod.string().min(claimBrowserHistoryBodyExpectedSourceVersionMin).max(claimBrowserHistoryBodyExpectedSourceVersionMax)
+})
+
+export const ClaimBrowserHistoryResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const GetCalendarStatusResponse = zod.object({
+  "configured": zod.boolean(),
+  "connected": zod.boolean(),
+  "needsReauth": zod.boolean(),
+  "mode": zod.enum(['automatic', 'manual']),
+  "calendarId": zod.string().nullable(),
+  "calendarName": zod.string().nullable(),
+  "publishFrom": zod.string().nullable(),
+  "pending": zod.number().int(),
+  "errors": zod.number().int(),
+  "lastSyncedAt": zod.string().nullable(),
+  "lastError": zod.string().nullable(),
+  "feedEnabled": zod.boolean()
+})
+
+
+export const updateCalendarSettingsBodyCalendarIdMax = 1024;
+
+
+
+export const UpdateCalendarSettingsBody = zod.object({
+  "mode": zod.enum(['automatic', 'manual']).optional(),
+  "calendarId": zod.string().min(1).max(updateCalendarSettingsBodyCalendarIdMax).optional()
+})
+
+export const UpdateCalendarSettingsResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const AuthorizeGoogleCalendarResponse = zod.object({
+  "url": zod.string()
+})
+
+
+export const GoogleCalendarCallbackQueryParams = zod.object({
+  "state": zod.coerce.string(),
+  "code": zod.coerce.string().optional(),
+  "error": zod.coerce.string().optional()
+})
+
+export const GoogleCalendarCallbackResponse = zod.void()
+
+
+export const ListWritableCalendarsResponseItem = zod.object({
+  "id": zod.string(),
+  "name": zod.string()
+})
+export const ListWritableCalendarsResponse = zod.array(ListWritableCalendarsResponseItem)
+
+
+export const DisconnectGoogleCalendarResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const syncCalendarBodySinceRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const SyncCalendarBody = zod.object({
+  "since": zod.string().regex(syncCalendarBodySinceRegExp).optional().describe('Explicitly include historical sessions from this date in UTC')
+})
+
+export const SyncCalendarResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const ExportCalendarResponse = zod.unknown()
+
+
+export const CalendarFeedQueryParams = zod.object({
+  "token": zod.coerce.string()
+})
+
+export const CalendarFeedResponse = zod.unknown()
+
+
+export const RotateCalendarFeedResponse = zod.object({
+  "url": zod.string()
+})
+
+
+export const RevokeCalendarFeedResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
 export const HealthCheckResponse = zod.object({
   "status": zod.string()
 })

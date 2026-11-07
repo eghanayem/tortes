@@ -5,6 +5,85 @@
  * Steady personal time tracking API
  * OpenAPI spec version: 0.1.0
  */
+export interface HistoryClaimInput {
+  /**
+     * @minLength 64
+     * @maxLength 64
+     */
+  expectedSourceVersion: string;
+}
+
+export interface AccountStatus {
+  claimUsed: boolean;
+  accountPopulated: boolean;
+  browserJobs: number;
+  browserSessions: number;
+  /** @nullable */
+  sourceVersion: string | null;
+}
+
+export type CalendarSettingsInputMode = typeof CalendarSettingsInputMode[keyof typeof CalendarSettingsInputMode];
+
+
+export const CalendarSettingsInputMode = {
+  automatic: 'automatic',
+  manual: 'manual',
+} as const;
+
+export interface CalendarSettingsInput {
+  mode?: CalendarSettingsInputMode;
+  /**
+     * @minLength 1
+     * @maxLength 1024
+     */
+  calendarId?: string;
+}
+
+export interface CalendarSyncInput {
+  /**
+     * Explicitly include historical sessions from this date in UTC
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  since?: string;
+}
+
+export interface CalendarLink {
+  url: string;
+}
+
+export interface WritableCalendar {
+  id: string;
+  name: string;
+}
+
+export type CalendarStatusMode = typeof CalendarStatusMode[keyof typeof CalendarStatusMode];
+
+
+export const CalendarStatusMode = {
+  automatic: 'automatic',
+  manual: 'manual',
+} as const;
+
+export interface CalendarStatus {
+  configured: boolean;
+  connected: boolean;
+  needsReauth: boolean;
+  mode: CalendarStatusMode;
+  /** @nullable */
+  calendarId: string | null;
+  /** @nullable */
+  calendarName: string | null;
+  /** @nullable */
+  publishFrom: string | null;
+  pending: number;
+  errors: number;
+  /** @nullable */
+  lastSyncedAt: string | null;
+  /** @nullable */
+  lastError: string | null;
+  feedEnabled: boolean;
+}
+
 export type SessionNotePhase = typeof SessionNotePhase[keyof typeof SessionNotePhase];
 
 
@@ -716,6 +795,16 @@ export interface GoalUpdate {
  * Saved successfully; refetch tracker state
  */
 export type SavedResponse = SaveResult;
+
+export type GoogleCalendarCallbackParams = {
+state: string;
+code?: string;
+error?: string;
+};
+
+export type CalendarFeedParams = {
+token: string;
+};
 
 export type GetTrackerStateParams = {
 timezone?: string;

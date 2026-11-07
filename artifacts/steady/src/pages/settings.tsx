@@ -1,12 +1,16 @@
+import { useUser } from '@clerk/react';
+import { HistoryOffer } from '@/components/steady/history-offer';
+import { GoogleCalendarPanel, PortabilityPanel } from '@/components/steady/calendar-panel';
 import { ErrorPage, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { browserTimezone, WEEKDAYS, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
 
 export default function SettingsPage() {
-  usePageMeta('Settings', 'How Steady stores your records in this browser and which timezone it uses.');
+  usePageMeta('Settings', 'Your Steady account, calendar publishing, exports, reporting week and timezone.');
   const tracker = useTracker();
   const actions = useSteadyActions();
   const notify = useNotify();
+  const { user } = useUser();
   if (!tracker.data) return tracker.error ? <ErrorPage error={tracker.error} onRetry={() => void tracker.refetch()} /> : <LoadingPage />;
   const weekStartsOn = tracker.data.weekStartsOn ?? 0;
   return (
@@ -31,14 +35,16 @@ export default function SettingsPage() {
           <p className="mt-2 font-mono text-lg" data-testid="text-timezone">{browserTimezone}</p>
           <p className="mt-2 text-sm text-muted-foreground">Days, weeks, months and checkbox dates are calculated in this zone. Weeks use your selected start day. Sessions that cross midnight or a week boundary are split automatically.</p>
         </Panel>
-        <Panel title="Where your records live">
-          <ul className="space-y-2 text-sm text-muted-foreground">
-            <li>There is no account. Your records are tied to this browser by a cookie the server sets.</li>
-            <li>Another browser, device or private window starts with a separate, empty record.</li>
-            <li>Clearing this site’s cookies will disconnect you from your records.</li>
-            <li>Steady doesn’t sync across devices, block apps or connect to other services.</li>
+        <Panel title="Account">
+          <p className="text-sm">Signed in as <span className="font-medium" data-testid="text-settings-email">{user?.primaryEmailAddress?.emailAddress ?? user?.fullName ?? 'you'}</span>.</p>
+          <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
+            <li>Your records belong to this account and follow you to any device where you sign in.</li>
+            <li>Signing out hides them on this device; nothing is deleted.</li>
           </ul>
+          <div className="mt-4"><HistoryOffer alwaysExplain /></div>
         </Panel>
+        <GoogleCalendarPanel />
+        <PortabilityPanel />
         <Panel title="How time is counted">
           <ul className="space-y-2 text-sm text-muted-foreground">
             <li>Clock in starts a timer; clock out saves the session. To take a break, clock out. Breaks aren’t counted.</li>
@@ -59,6 +65,7 @@ export default function SettingsPage() {
             <li>Sessions are labelled by where they came from: timer, entered by hand, or scheduled. Schedules record planned blocks after they end; they don’t detect anything on your devices.</li>
             <li>Archived jobs keep their history and take no new work. Permanent deletion in the archive removes the job’s own sessions, goals, check-ins and schedules; sub-jobs are kept and detached.</li>
             <li>Weekly averages only use completed weeks; the current week is shown on its own.</li>
+            <li>Steady never imports from calendars. Google publishing and the private feed are one-way copies of your sessions.</li>
           </ul>
         </Panel>
       </div>

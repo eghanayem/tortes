@@ -1,0 +1,204 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { initialRecords, type SessionRecord } from "./tracker-records";
+import { assertClaim, digest, accountWorkspaceId } from "./account-identity";
+import {
+  initialCalendar, eventBody, bodyHash, desiredChanges, enqueue, mappedEventId,
+  renderIcs, foldLine, seal, unseal, type CalendarState,
+} from "./calendar-model";
+import { deliverOne } from "./calendar-worker";
+import { publishEvent, authorizationUrl, GOOGLE_SCOPES, GoogleFailure, type EventTransport } from "./google-calendar";
+import { privateRequestAllowed } from "./request-policy";
+
+const notes = [
+  { id: "b", phase: "before" as const, text: "Before intention" },
+  { id: "d", phase: "during" as const, text: "During discovery" },
+  { id: "a", phase: "after" as const, text: "After reflection" },
+  { id: "l", phase: "legacy" as const, text: "Legacy provenance" },
+];
+const session = (): SessionRecord => ({
+  id: "session-a", activityId: "job", start: "2026-11-01T10:00:00.000Z", end: "2026-11-01T11:00:00.000Z",
+  task: "Problem set", notes: "", noteEntries: structuredClone(notes),
+  kind: "focused", groupId: null, source: "manual",
+});
+function records() {
+  const result = initialRecords("America/Chicago");
+  result.jobs = [{ id: "job", name: "Math", color: "#123456", kind: "focused",
+    createdAt: "2026-01-01T00:00:00Z", archivedAt: null, parentId: null, goalMode: "all" }];
+  result.sessions = [session()]; return result;
+}
+const ready = (): CalendarState => ({ ...initialCalendar(), refresh: "sealed-placeholder", ready: true,
+  destination: { id: "my/calendar@example", name: "My own calendar" }, publishFrom: "2026-10-01T00:00:00Z" });
+const now = Date.parse("2026-11-01T10:15:00Z");
+const response = (status = 200) => new Response(null, { status });
+
+test("titles and descriptions contain the exact job label and distinct note phases", () => {
+  const r = records(), body = eventBody("owner", r, r.sessions[0], now);
+  assert.equal(body.summary, "Math: Problem set");
+  for (const heading of ["Before", "During", "After", "Legacy notes (previously combined)"]) assert.ok(body.description.includes(heading));
+  for (const n of notes) assert.ok(body.description.includes(n.text));
+  r.sessions[0].task = "  ";
+  assert.equal(eventBody("owner", r, r.sessions[0], now).summary, "Math");
+  r.sessions[0].noteEntries![0].text = "<script>&";
+  assert.ok(eventBody("owner", r, r.sessions[0], now).description.includes("&lt;script&gt;&amp;"));
+});
+test("active provisional display ends never modify session times and clock-out publishes actual end", () => {
+  const r = records(); r.sessions[0].end = null;
+  const before = structuredClone(r.sessions[0]);
+  const active = eventBody("owner", r, r.sessions[0], now);
+  assert.ok(Date.parse(active.end.dateTime) >= now + 15 * 60000);
+  assert.ok(active.description.includes("provisional"));
+  assert.deepEqual(r.sessions[0], before);
+  r.sessions[0].end = "2026-11-01T10:17:39.567Z";
+  assert.equal(eventBody("owner", r, r.sessions[0], now).end.dateTime, r.sessions[0].end);
+});
+test("history is opt-in, while new manual records with old dates remain publishable", () => {
+  const r = records(), state = ready();
+  state.publishFrom = "2026-11-07T00:00:00Z"; state.excluded = ["session-a"];
+  assert.equal(Object.keys(desiredChanges("o", state, r, now)).length, 0);
+  r.sessions.push({ ...session(), id: "new-manual" });
+  assert.deepEqual(Object.keys(desiredChanges("o", state, r, now)), ["new-manual"]);
+  state.publishFrom = "2026-11-01T00:00:00Z";
+  assert.equal(Object.keys(desiredChanges("o", state, r, now)).length, 2);
+});
+test("one session produces one mapping even with shared parents, job renames and notes edits queue updates", () => {
+  const r = records(), state = ready();
+  r.sessions[0].jobPath = ["Classes", "Coding", "Classes"];
+  enqueue("o", state, r, now); assert.equal(Object.keys(state.queue).length, 1);
+  const first = state.queue["session-a"];
+  state.mappings["session-a"] = { eventId: "mapped", generation: 0, hash: first.hash };
+  enqueue("o", state, r, now); assert.equal(Object.keys(state.queue).length, 0);
+  r.jobs![0].name = "Renamed";
+  enqueue("o", state, r, now); assert.equal(Object.keys(state.queue).length, 1);
+  assert.equal(state.queue["session-a"].body!.summary, "Renamed: Problem set");
+});
+test("archive alone retains events, erasing a session queues the mapped deletion", () => {
+  const r = records(), state = ready();
+  state.mappings["session-a"] = { eventId: "mapped", generation: 0, hash: bodyHash(eventBody("o", r, r.sessions[0], now)) };
+  r.jobs![0].archivedAt = "2026-11-01T12:00:00Z";
+  assert.deepEqual(desiredChanges("o", state, r, now), {});
+  r.sessions = [];
+  assert.equal(desiredChanges("o", state, r, now)["session-a"].body, null);
+});
+test("repeat automatic reconciliation preserves retry backoff for unchanged work", () => {
+  const r = records(), state = ready();
+  enqueue("o", state, r, now); state.queue["session-a"].attempts = 4; state.queue["session-a"].nextAt = now + 99999;
+  enqueue("o", state, r, now + 10);
+  assert.equal(state.queue["session-a"].attempts, 4);
+  assert.equal(state.queue["session-a"].nextAt, now + 99999);
+});
+test("Google payload hashes ignore JSONB object-key ordering", () => {
+  const r = records(), body = eventBody("o", r, r.sessions[0], now);
+  const reordered = Object.fromEntries(Object.entries(body).reverse()) as typeof body;
+  assert.equal(bodyHash(body), bodyHash(reordered));
+});
+test("manual queued payload is a snapshot until another explicit enqueue", () => {
+  const r = records(), state = ready(); enqueue("o", state, r, now);
+  r.sessions[0].task = "Later edit";
+  assert.equal(state.queue["session-a"].body!.summary, "Math: Problem set");
+  enqueue("o", state, r, now); assert.equal(state.queue["session-a"].body!.summary, "Math: Later edit");
+});
+test("ambiguous insert retries use deterministic IDs, handling409 with patch instead of another event", async () => {
+  const r = records(), state = ready(), inserted = new Set<string>(), ids: string[] = [];
+  enqueue("o", state, r, now);
+  const call: EventTransport = async (_path, method, body) => {
+    if (method === "POST") {
+      const id = (body as { id: string }).id; ids.push(id);
+      if (inserted.has(id)) return response(409);
+      inserted.add(id); throw new GoogleFailure(503); // provider saved, response lost
+    }
+    return response();
+  };
+  await deliverOne("o", state, call, now);
+  assert.equal(state.queue["session-a"].attempts, 1);
+  await deliverOne("o", state, call, now + 20001);
+  assert.equal(Object.keys(state.queue).length, 0); assert.equal(inserted.size, 1); assert.equal(ids[0], ids[1]);
+});
+test("published mapped events update in place and external tombstones receive one replacement generation", async () => {
+  const r = records(), state = ready(); enqueue("o", state, r, now);
+  state.mappings["session-a"] = { eventId: mappedEventId("o", state.destination!.id, "session-a"), generation: 0, hash: "old" };
+  const methods: string[] = [];
+  await deliverOne("o", state, async (_path, method) => { methods.push(method); return response(method === "PATCH" ? 410 : 200); }, now);
+  assert.deepEqual(methods, ["PATCH", "POST"]); assert.equal(state.mappings["session-a"].generation, 1);
+  enqueue("o", state, r, now); assert.equal(Object.keys(state.queue).length, 0);
+});
+test("deletion retries treat missing external events as success", async () => {
+  const r = records(), state = ready(); r.sessions = [];
+  state.mappings["session-a"] = { eventId: "mapped", generation: 0, hash: "old" };
+  enqueue("o", state, r, now);
+  await deliverOne("o", state, async (_p, method) => { assert.equal(method, "DELETE"); return response(404); }, now);
+  assert.equal(Object.keys(state.mappings).length, 0); assert.equal(Object.keys(state.queue).length, 0);
+});
+test("revoked authorization pauses retries and never changes Steady records", async () => {
+  const r = records(), prior = structuredClone(r), state = ready(); enqueue("o", state, r, now);
+  await deliverOne("o", state, async () => { throw new GoogleFailure(401, true); }, now);
+  assert.equal(state.needsReauth, true);
+  assert.equal(await deliverOne("o", state, async () => { throw new Error("must not call"); }, now + 50000), false);
+  assert.deepEqual(r, prior);
+});
+test("disconnected calendars cannot deliver pending writes", async () => {
+  const r = records(), state = ready(); enqueue("o", state, r, now); delete state.refresh;
+  assert.equal(await deliverOne("o", state, async () => { throw new Error("must not call"); }, now), false);
+});
+test("event IDs isolate users, calendars and replacement generations", () => {
+  const ids = [mappedEventId("a", "c", "s"), mappedEventId("b", "c", "s"), mappedEventId("a", "d", "s"), mappedEventId("a", "c", "s", 1)];
+  assert.equal(new Set(ids).size, 4); for (const id of ids) assert.match(id, /^[0-9a-v]{5,1024}$/);
+});
+test("ics is UTC, escaped, CRLF terminated, phase-complete and stable across edits", () => {
+  const r = records(); r.jobs![0].name = "A,B;C\\D"; r.sessions[0].noteEntries![0].text = "line1\r\nline2";
+  const first = renderIcs("owner", r, new Date("2026-11-07T12:00:00Z"));
+  assert.ok(first.includes("SUMMARY:A\\,B\\;C\\\\D: Problem set\r\n"));
+  assert.ok(first.includes("DTSTART:20261101T100000Z\r\n")); assert.ok(first.includes("line1\\nline2"));
+  assert.ok(first.endsWith("END:VCALENDAR\r\n")); assert.equal(first.replace(/\r\n/g, "").includes("\n"), false);
+  const uid = first.match(/^UID:.*$/m)![0];
+  r.sessions[0].task = "Edited"; assert.ok(renderIcs("owner", r, new Date()).includes(uid));
+  assert.notEqual(renderIcs("someone-else", r, new Date()).match(/^UID:.*$/m)![0], uid);
+});
+test("ics omits live timers, reflects deletion, never duplicates shared-parent work", () => {
+  const r = records(); r.sessions[0].jobPath = ["a", "b", "a"];
+  assert.equal((renderIcs("o", r, new Date()).match(/BEGIN:VEVENT/g) ?? []).length, 1);
+  r.sessions[0].end = null; assert.equal(renderIcs("o", r, new Date()).includes("BEGIN:VEVENT"), false);
+  r.sessions = []; assert.equal(renderIcs("o", r, new Date()).includes("BEGIN:VEVENT"), false);
+});
+test("folding respects75 UTF8 octets including continuation spaces and round trips Unicode", () => {
+  const text = `DESCRIPTION:${"你好🙂é".repeat(80)}`, folded = foldLine(text);
+  for (const line of folded.split("\r\n")) assert.ok(Buffer.byteLength(line) <= 75);
+  assert.equal(folded.replace(/\r\n /g, ""), text);
+});
+test("refresh-token encryption is randomized, authenticated and bound to its owner", () => {
+  const first = seal("test-token-not-a-real-credential", "a"), second = seal("test-token-not-a-real-credential", "a");
+  assert.notEqual(first, second); assert.equal(unseal(first, "a"), "test-token-not-a-real-credential");
+  assert.throws(() => unseal(first, "b"));
+  const bytes = Buffer.from(first, "base64url"); bytes[30] ^= 1; assert.throws(() => unseal(bytes.toString("base64url"), "a"));
+});
+test("OAuth requests separate scoped offline calendar consent with PKCE and state", () => {
+  const url = new URL(authorizationUrl("test-state", "https://example.test/callback", "test-challenge"));
+  assert.equal(url.origin, "https://accounts.google.com");
+  assert.equal(url.searchParams.get("access_type"), "offline");
+  assert.equal(url.searchParams.get("prompt"), "consent"); assert.equal(url.searchParams.get("state"), "test-state");
+  assert.equal(url.searchParams.get("code_challenge_method"), "S256");
+  assert.deepEqual(url.searchParams.get("scope")!.split(" "), GOOGLE_SCOPES);
+});
+test("claims reject populated/previously-claimed accounts, changed sources and already-owned sources", () => {
+  const source = { records: records(), ownerId: null }, version = digest(JSON.stringify(source.records));
+  const target = { records: initialRecords("UTC"), historyClaimedAt: null };
+  assert.doesNotThrow(() => assertClaim(target, source, version));
+  assert.throws(() => assertClaim({ ...target, records: records() }, source, version), /already has records/);
+  assert.throws(() => assertClaim({ ...target, historyClaimedAt: new Date() }, source, version), /already used/);
+  assert.throws(() => assertClaim(target, source, "stale"), /changed/);
+  assert.throws(() => assertClaim(target, { ...source, ownerId: "someone" }, version), /no longer/);
+  assert.throws(() => assertClaim(target, undefined, version), /no longer/);
+});
+test("account keys cannot collide with legacy cookie workspaces and never accept client workspace ids", () => {
+  assert.notEqual(accountWorkspaceId("a"), accountWorkspaceId("b"));
+  assert.match(accountWorkspaceId("a"), /^account:[0-9a-f]{64}$/);
+});
+test("credentialed cross-origin reads and writes cannot expose private records", () => {
+  for (const method of ["GET", "POST", "PATCH", "DELETE"]) {
+    assert.equal(privateRequestAllowed({ expectedOrigin: "https://app.test", origin: "https://evil.test", method, path: "/state" }), false);
+    assert.equal(privateRequestAllowed({ expectedOrigin: "https://app.test", site: "cross-site", method, path: "/state" }), false);
+    assert.equal(privateRequestAllowed({ expectedOrigin: "https://app.test", origin: "https://app.test", method, path: "/state" }), true);
+  }
+  assert.equal(privateRequestAllowed({ expectedOrigin: "https://app.test", site: "cross-site", method: "GET", path: "/calendar/google/callback" }), true);
+  assert.equal(privateRequestAllowed({ expectedOrigin: "https://app.test", site: "cross-site", method: "POST", path: "/calendar/google/callback" }), false);
+});

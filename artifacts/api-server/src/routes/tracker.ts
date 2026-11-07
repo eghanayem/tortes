@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, trackerWorkspaces } from "@workspace/db";
 import {
@@ -23,27 +23,13 @@ import { installScheduleRoutes } from "./schedules";
 import { materializeSchedules } from "../lib/scheduled-sessions";
 import { initializeWeekPreference, setWeekPreference } from "../lib/week-preferences";
 import { appendAfterNotes, clockInNotes, migrateNotes, migrateRecordNotes, notesProjection, replaceSessionNotes, validateNotes, type Note } from "../lib/session-notes";
+import { accountWorkspaceId, ownerOf } from "../lib/account-identity";
 
 const router: IRouter = Router();
-const COOKIE = "steady_workspace";
-
-function workspaceKey(req: Request, res: Response): string {
-  const existing = req.headers.cookie?.split(";").map(s => s.trim())
-    .find(s => s.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
-  const token = existing && /^[0-9a-f-]{36}$/i.test(existing) ? existing : randomUUID();
-  if (token !== existing) {
-    res.cookie(COOKIE, token, {
-      httpOnly: true, secure: true, sameSite: "none", partitioned: true,
-      path: "/api/steady", maxAge: 365 * 86400000,
-    });
-  }
-  return createHash("sha256").update(token).digest("hex");
-}
-
 async function withRecords<T>(req: Request, res: Response, fn: (records: Records) => T, timezone = "UTC"): Promise<T> {
-  const id = workspaceKey(req, res);
+  const ownerId = ownerOf(req), id = accountWorkspaceId(ownerId);
   return db.transaction(async tx => {
-    await tx.insert(trackerWorkspaces).values({ id, records: initialRecords(timezone) }).onConflictDoNothing();
+    await tx.insert(trackerWorkspaces).values({ id, ownerId, records: initialRecords(timezone) }).onConflictDoNothing();
     const [workspace] = await tx.select().from(trackerWorkspaces).where(eq(trackerWorkspaces.id, id)).for("update");
     requireValue(workspace, "Workspace could not be loaded.", 500);
     const records = workspace.records as Records;
