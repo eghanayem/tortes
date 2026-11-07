@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Search, Trash2, X } from 'lucide-react';
-import type { Goal, GoalInput, GoalTarget, Job, JobReportStatus, RecurrenceUnit } from '@workspace/api-client-react';
+import type { DateEligibility, Goal, GoalInput, GoalTarget, GoalUpdate, Job, JobReportStatus, RecurrenceUnit } from '@workspace/api-client-react';
+import { EligibilityEditor } from '@/components/steady/eligibility-editor';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -9,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ColorPicker, Dot, FieldLabel, FormError } from '@/components/steady/bits';
 import {
-  SWATCHES, UNIT_LABEL, combineLocal, describeFrequency, descendantIds, errMsg, fmtEvery, goalCadence, hasActiveChildren,
+  ALL_DAYS, SWATCHES, UNIT_LABEL, describeEligibility, isAllDays, combineLocal, describeFrequency, descendantIds, errMsg, fmtEvery, goalCadence, hasActiveChildren,
   isTrackable, jobTree, parentsOf, splitLocal, useNotify, useSteadyActions,
 } from '@/lib/steady';
 import { cn } from '@/lib/utils';
@@ -85,7 +86,9 @@ export function Memberships({ job, jobs, className }: { job: Job; jobs: Job[]; c
 
 /* ---------- job dialog ---------- */
 
-type JobDraft = { name: string; color: string; kind: Job['kind']; parentIds: string[]; trackDirect: boolean };
+type JobDraft = { name: string; color: string; kind: Job['kind']; parentIds: string[]; trackDirect: boolean; eligibility: DateEligibility };
+const ruleKey = (r: DateEligibility | null | undefined) => (r ? JSON.stringify([[...r.weekdays].sort(), [...r.excludedMonthDays].sort((a, b) => a - b), [...r.excludedYearDates].sort()]) : 'inherit');
+const sameRule = (a: DateEligibility | null | undefined, b: DateEligibility | null | undefined) => ruleKey(a) === ruleKey(b);
 
 export function JobDialog({
   open, onOpenChange, job, jobs, defaultParentId, onCreated,
@@ -96,8 +99,8 @@ export function JobDialog({
   const notify = useNotify();
   const init = (): JobDraft =>
     job
-      ? { name: job.name, color: job.color, kind: job.kind, parentIds: parentsOf(job), trackDirect: job.trackDirect !== false }
-      : { name: '', color: SWATCHES[jobs.length % SWATCHES.length], kind: 'focused', parentIds: defaultParentId ? [defaultParentId] : [], trackDirect: true };
+      ? { name: job.name, color: job.color, kind: job.kind, parentIds: parentsOf(job), trackDirect: job.trackDirect !== false, eligibility: job.eligibility ?? ALL_DAYS }
+      : { name: '', color: SWATCHES[jobs.length % SWATCHES.length], kind: 'focused', parentIds: defaultParentId ? [defaultParentId] : [], trackDirect: true, eligibility: ALL_DAYS };
   const [d, setD] = useState<JobDraft>(init);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -117,6 +120,9 @@ export function JobDialog({
   const original = job ? parentsOf(job) : [];
   const parentsChanged = !!job && (original.length !== d.parentIds.length || original.some((p) => !d.parentIds.includes(p)));
 
+  const ruleChanged = !!job && !sameRule(job.eligibility ?? ALL_DAYS, d.eligibility);
+  const childCount = job ? jobs.filter((j) => parentsOf(j).includes(job.id)).length : 0;
+
   const toggleParent = (id: string) =>
     setD((x) => ({ ...x, parentIds: x.parentIds.includes(id) ? x.parentIds.filter((p) => p !== id) : [...x.parentIds, id] }));
 
@@ -125,7 +131,7 @@ export function JobDialog({
     if (!name) return setError('Give the job a name.');
     if (name.length > 100) return setError('Keep the name under 100 characters.');
     const data = {
-      name, color: d.color, kind: d.kind,
+      name, eligibility: d.eligibility, color: d.color, kind: d.kind,
       parentId: d.parentIds[0] ?? null, parentIds: d.parentIds,
       trackDirect: showTrackDirect ? d.trackDirect : job ? job.trackDirect !== false : true,
       goalMode: job?.goalMode ?? 'all',
@@ -211,6 +217,15 @@ export function JobDialog({
           )}
 
           <div>
+            <FieldLabel>Days its goals count on</FieldLabel>
+            <EligibilityEditor value={d.eligibility} onChange={(v) => setD({ ...d, eligibility: v })} idBase="job" />
+            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+              The default for this job’s own goals only. Sub-jobs and parents keep their own rules{childCount > 0 ? `, including its ${childCount} sub-job${childCount === 1 ? '' : 's'}` : ''}. Excluded days affect goal credit only; time you track on them is always recorded and counted in totals, and schedules keep running.
+            </p>
+            {ruleChanged && <p className="mt-1 text-xs text-accent-foreground" data-testid="text-job-rule-recalc">Saving recalculates past goal results for every goal that inherits this rule. Sessions and check-ins already saved stay exactly as they are.</p>}
+          </div>
+
+          <div>
             <FieldLabel>Kind</FieldLabel>
             <div className="grid grid-cols-2 gap-2">
               {(['focused', 'obligation'] as const).map((k) => (
@@ -244,6 +259,7 @@ type Cadence = 'day' | 'week' | 'month' | 'custom';
 type GoalDraft = {
   name: string; kind: Goal['kind']; cadence: Cadence; count: string; unit: RecurrenceUnit; anchorDate: string; anchorTime: string;
   startsOn: string; selected: boolean; targets: TargetRow[]; daysRequired: string; qualifyingMinutes: string;
+  ruleMode: 'inherit' | 'own'; eligibility: DateEligibility;
 };
 
 const toRow = (t: GoalTarget): TargetRow =>
@@ -263,6 +279,7 @@ export function GoalDialog({
     const base: GoalDraft = {
       name: '', kind: 'duration', cadence: 'week', count: '1', unit: 'week', anchorDate: today, anchorTime: '00:00',
       startsOn: today, selected: true, targets: [{ value: '', unit: 'hours', role: 'minimum' }], daysRequired: '1', qualifyingMinutes: '',
+      ruleMode: 'inherit', eligibility: job.eligibility ?? ALL_DAYS,
     };
     if (!goal) return base;
     const a = goal.recurrence ? splitLocal(goal.recurrence.anchor) : null;
@@ -272,6 +289,7 @@ export function GoalDialog({
       anchorDate: a?.date ?? goal.startsOn, anchorTime: a?.time ?? '00:00',
       startsOn: goal.startsOn, selected: goal.selected, targets: (goal.targets ?? []).map(toRow),
       daysRequired: String(goal.daysRequired ?? 1), qualifyingMinutes: goal.qualifyingMinutes != null ? String(goal.qualifyingMinutes) : '',
+      ruleMode: goal.eligibility ? 'own' : 'inherit', eligibility: goal.eligibility ?? job.eligibility ?? ALL_DAYS,
     };
   };
   const [d, setD] = useState<GoalDraft>(init);
@@ -290,6 +308,12 @@ export function GoalDialog({
   const windowDays = isCustom ? (Number.isFinite(countN) ? countN * UNIT_DAYS[d.unit] : 0) : d.cadence === 'day' ? 1 : d.cadence === 'week' ? 7 : 31;
   const daysN = Number(d.daysRequired);
   const customPreview = isCustom && Number.isInteger(countN) && countN >= 1 ? fmtEvery({ count: countN, unit: d.unit, anchor: '' }) : null;
+
+  const archivedGoal = !!goal?.archivedAt;
+  const ruleOut: DateEligibility | null = d.ruleMode === 'inherit' ? null : d.eligibility;
+  const effective = ruleOut ?? job.eligibility ?? ALL_DAYS;
+  const ruleChanged = !!goal && !sameRule(goal.eligibility ?? null, ruleOut);
+  const startChanged = !!goal && d.startsOn !== goal.startsOn;
 
   const submit = () => {
     const name = d.name.trim();
@@ -319,11 +343,17 @@ export function GoalDialog({
       onError: (e: unknown) => setError(errMsg(e)),
     };
     if (goal) {
-      actions.updateGoal.mutate({ id: goal.id, data: { name, targets, selected: d.selected } }, handlers);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.startsOn)) return setError('Pick a start date.');
+      if (d.startsOn < '2000-01-01') return setError('Goals can’t start before the year 2000.');
+      const upd: GoalUpdate = { name };
+      if (!archivedGoal) { upd.targets = targets; upd.selected = d.selected; }
+      if (startChanged) upd.startsOn = d.startsOn;
+      if (ruleChanged) upd.eligibility = ruleOut;
+      actions.updateGoal.mutate({ id: goal.id, data: upd }, handlers);
       return;
     }
 
-    const data: GoalInput = { jobId: job.id, name, kind: d.kind, period: 'week', targets, selected: d.selected, startsOn: d.startsOn };
+    const data: GoalInput = { jobId: job.id, name, kind: d.kind, period: 'week', targets, selected: d.selected, startsOn: d.startsOn, eligibility: ruleOut };
     if (isCustom) {
       if (!Number.isInteger(countN) || countN < 1 || countN > 10000) return setError('Repeat every 1 to 10,000 units, in whole numbers.');
       const anchor = combineLocal(d.anchorDate, d.anchorTime);
@@ -355,7 +385,9 @@ export function GoalDialog({
           <DialogTitle className="font-display text-2xl font-medium">{goal ? 'Edit goal' : `New goal for ${job.name}`}</DialogTitle>
           <DialogDescription>
             {goal
-              ? 'Type, cadence, start and day rules stay fixed so history keeps its meaning. Target changes apply to the current and future windows; finished windows keep the targets they were judged by.'
+              ? archivedGoal
+                ? 'This goal is archived. You can still correct its name, start date and allowed days so its history reads truthfully.'
+                : 'Type and cadence stay fixed so history keeps its meaning. Target changes apply to the current and future windows; finished windows keep the targets they were judged by. Start date and allowed days can be corrected.'
               : 'Goals describe what you’d like, not what you owe. Each goal is judged in its own window.'}
           </DialogDescription>
         </DialogHeader>
@@ -445,7 +477,39 @@ export function GoalDialog({
             </>
           )}
 
-          {isDuration && (
+          {goal && (
+            <div>
+              <FieldLabel htmlFor="goal-edit-start">Counts from</FieldLabel>
+              <Input id="goal-edit-start" type="date" min="2000-01-01" value={d.startsOn} onChange={(e) => setD({ ...d, startsOn: e.target.value })} data-testid="input-goal-edit-start" />
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                {goal.recurrence
+                  ? <>Windows stay on the same grid, anchored at {new Date(goal.recurrence.anchor).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}. Moving the start earlier or later only changes which windows are judged; the anchor never moves.</>
+                  : 'Move it earlier to include past periods, or later to stop judging periods before it.'}
+              </p>
+              {startChanged && <p className="mt-1 text-xs text-accent-foreground" data-testid="text-goal-start-recalc">Saving recalculates which past periods are judged. Sessions and check-ins already saved are kept, even outside the new range.</p>}
+            </div>
+          )}
+
+          <div>
+            <FieldLabel>Days this goal counts on</FieldLabel>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Allowed days source">
+              {(['inherit', 'own'] as const).map((m) => (
+                <button type="button" key={m} role="radio" aria-checked={d.ruleMode === m} onClick={() => setD({ ...d, ruleMode: m })} data-testid={`button-rulemode-${m}`}
+                  className={cn('rounded-xl border px-3 py-2 text-left text-sm transition-colors', d.ruleMode === m ? 'border-primary bg-primary/5' : 'border-input hover:bg-muted')}>
+                  <span className="font-medium">{m === 'inherit' ? `Same as ${job.name}` : 'Its own days'}</span>
+                  <span className="block text-xs text-muted-foreground">{m === 'inherit' ? 'Follows the job’s setting, including later changes' : 'Overrides the job’s setting completely'}</span>
+                </button>
+              ))}
+            </div>
+            {d.ruleMode === 'own' && <div className="mt-2"><EligibilityEditor value={d.eligibility} onChange={(v) => setD({ ...d, eligibility: v })} idBase="goal" /></div>}
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground" data-testid="text-goal-effective-rule">
+              Effective rule: <span className="font-medium text-foreground">{describeEligibility(effective)}</span>{d.ruleMode === 'inherit' && isAllDays(job.eligibility) ? ' (the job allows every day)' : ''}.
+              {' '}Weekly and monthly targets stay whole, to be met on the allowed dates. Excluded days never change tracked time.
+            </p>
+            {ruleChanged && <p className="mt-1 text-xs text-accent-foreground" data-testid="text-goal-rule-recalc">Saving recalculates this goal’s past results under the new rule. Sessions and existing check-ins stay recorded.</p>}
+          </div>
+
+          {isDuration && !archivedGoal && (
             <div>
               <FieldLabel>Targets</FieldLabel>
               <ul className="space-y-2">
@@ -476,13 +540,13 @@ export function GoalDialog({
               </p>
             </div>
           )}
-          <label className="flex items-start gap-3 rounded-xl bg-muted/50 p-3 text-sm">
+          {!archivedGoal && <label className="flex items-start gap-3 rounded-xl bg-muted/50 p-3 text-sm">
             <Switch checked={d.selected} onCheckedChange={(v) => setD({ ...d, selected: v })} data-testid="switch-goal-selected" />
             <span>
               <span className="font-medium">Count toward this job’s status</span>
               <span className="block text-xs text-muted-foreground">Each counted goal is required. Leave this off to watch a goal without it affecting the job’s status.</span>
             </span>
-          </label>
+          </label>}
           <FormError message={error} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} data-testid="button-cancel-goal">Cancel</Button>

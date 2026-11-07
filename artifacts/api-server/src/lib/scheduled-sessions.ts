@@ -6,6 +6,7 @@ import { canTrackJob, sessionJobPath, sessionJobEdges, migrateJobs, syncJobActiv
 import { occurrence } from "./recurrence";
 import { logger } from "./logger";
 import { migrateRecordNotes, notesProjection } from "./session-notes";
+import { scheduleCutoff } from "./schedule-ending";
 
 // The cursor is advanced in the same locked transaction as every generated
 // session. Deleted/corrected generated sessions are never regenerated.
@@ -13,6 +14,9 @@ export function materializeSchedules(records: Records, now = Date.now()): void {
   migrateRecordNotes(records);
   for (const schedule of records.schedules ?? []) {
     if (!schedule.enabled) continue;
+    const cutoff = scheduleCutoff(schedule);
+    schedule.exhausted = Date.parse(schedule.nextStart) > cutoff;
+    if (schedule.exhausted) continue;
     try { canTrackJob(records, schedule.jobId); }
     catch {
       schedule.enabled = false;
@@ -24,6 +28,7 @@ export function materializeSchedules(records: Records, now = Date.now()): void {
     let iterations = 0;
     while (iterations++ < 10000) {
       const start = occurrence(schedule.every, index, schedule.timezone);
+      if (start > cutoff) break;
       const end = start + schedule.durationMinutes * 60000;
       if (end > now) break;
       const id = createHash("sha256").update(`${schedule.id}:${index}`).digest("hex");
@@ -49,6 +54,7 @@ export function materializeSchedules(records: Records, now = Date.now()): void {
     }
     (records.scheduleCursors ??= {})[schedule.id] = index;
     schedule.nextStart = new Date(occurrence(schedule.every, index, schedule.timezone)).toISOString();
+    schedule.exhausted = Date.parse(schedule.nextStart) > cutoff;
   }
 }
 
@@ -60,7 +66,7 @@ export async function processScheduledWorkspaces(): Promise<void> {
     // Only workspaces with enabled schedules. The per-workspace row lock also
     // coordinates multiple server instances and interactive manual corrections.
     const workspaces = await db.select({ id: trackerWorkspaces.id }).from(trackerWorkspaces)
-      .where(sql`jsonb_path_exists(${trackerWorkspaces.records}, '$.schedules[*] ? (@.enabled == true)')`);
+      .where(sql`jsonb_path_exists(${trackerWorkspaces.records}, '$.schedules[*] ? (@.enabled == true && (!(exists(@.exhausted)) || @.exhausted == false))')`);
     for (const { id } of workspaces) {
       await db.transaction(async tx => {
         const [workspace] = await tx.select().from(trackerWorkspaces).where(eq(trackerWorkspaces.id, id)).for("update");

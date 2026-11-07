@@ -23,6 +23,17 @@ export interface ScheduleInput {
   durationMinutes: number;
   every: Recurrence;
   timezone: string;
+  /**
+     * Inclusive final local date; mutually exclusive with endsAt
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  endsOn?: string | null;
+  /**
+     * Inclusive final occurrence-start instant; mutually exclusive with endsOn
+     * @nullable
+     */
+  endsAt?: string | null;
   /** @maxLength 5000 */
   notes: string;
   /** @maxItems 100 */

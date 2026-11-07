@@ -101,6 +101,7 @@ export function AllocationNotes() {
       <li>Everything is on a week basis. Goals on other cadences are prorated to a week: a 4h monthly target becomes about 55m a week, a target every 3 weeks is divided by 3.</li>
       <li>A parent’s actual time counts each session once, even when it reaches the parent through several sub-jobs.</li>
       <li>A shared sub-job can appear in more than one row, so rows may overlap. Shares are each compared with the parent’s total; they are not slices that must add up to 100%.</li>
+      <li data-testid="text-eligibility-planning">Allowed days shape the plan, never the record. A daily goal on a day its rules exclude contributes no planning reference for that day. Weekly and monthly goals keep their full target, to be met on the dates that remain allowed; it is never quietly reduced. Excluded days still show every minute you actually tracked.</li>
       <li>Difference is actual share minus planned share in percentage points. When there is no plan or no time to compare against, it shows as unavailable rather than zero.</li>
     </ul>
   );

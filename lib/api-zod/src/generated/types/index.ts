@@ -24,6 +24,7 @@ export * from './calendarStatusMode';
 export * from './calendarSyncInput';
 export * from './checkin';
 export * from './checkinInput';
+export * from './dateEligibility';
 export * from './dayTotal';
 export * from './getTrackerStateParams';
 export * from './goal';

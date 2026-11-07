@@ -163,6 +163,18 @@ export const getTrackerStateResponseActiveSessionOneNotesRevisionMin = 0;
 
 export const getTrackerStateResponseJobsItemOneNameMax = 100;
 
+export const getTrackerStateResponseJobsItemOneEligibilityWeekdaysItemMin = 0;
+export const getTrackerStateResponseJobsItemOneEligibilityWeekdaysItemMax = 6;
+
+export const getTrackerStateResponseJobsItemOneEligibilityWeekdaysMax = 7;
+
+export const getTrackerStateResponseJobsItemOneEligibilityExcludedMonthDaysItemMax = 31;
+
+export const getTrackerStateResponseJobsItemOneEligibilityExcludedMonthDaysMax = 31;
+
+export const getTrackerStateResponseJobsItemOneEligibilityExcludedYearDatesItemRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const getTrackerStateResponseJobsItemOneEligibilityExcludedYearDatesMax = 366;
+
 export const getTrackerStateResponseGoalsItemOneNameMax = 100;
 
 export const getTrackerStateResponseGoalsItemOneRecurrenceCountMax = 10000;
@@ -178,6 +190,18 @@ export const getTrackerStateResponseGoalsItemOneTargetsItemMinutesMax = 5256000;
 export const getTrackerStateResponseGoalsItemOneTargetsMax = 4;
 
 export const getTrackerStateResponseGoalsItemOneStartsOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getTrackerStateResponseGoalsItemOneEligibilityOneWeekdaysItemMin = 0;
+export const getTrackerStateResponseGoalsItemOneEligibilityOneWeekdaysItemMax = 6;
+
+export const getTrackerStateResponseGoalsItemOneEligibilityOneWeekdaysMax = 7;
+
+export const getTrackerStateResponseGoalsItemOneEligibilityOneExcludedMonthDaysItemMax = 31;
+
+export const getTrackerStateResponseGoalsItemOneEligibilityOneExcludedMonthDaysMax = 31;
+
+export const getTrackerStateResponseGoalsItemOneEligibilityOneExcludedYearDatesItemRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const getTrackerStateResponseGoalsItemOneEligibilityOneExcludedYearDatesMax = 366;
+
 export const getTrackerStateResponseCheckinsItemOneDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const getTrackerStateResponseSchedulesItemOneNameMax = 100;
 
@@ -186,6 +210,7 @@ export const getTrackerStateResponseSchedulesItemOneDurationMinutesMax = 525600;
 
 export const getTrackerStateResponseSchedulesItemOneEveryCountMax = 10000;
 
+export const getTrackerStateResponseSchedulesItemOneEndsOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const getTrackerStateResponseSchedulesItemOneNotesMax = 5000;
 
 export const getTrackerStateResponseSchedulesItemOneNoteEntriesItemIdMax = 100;
@@ -316,6 +341,11 @@ export const GetTrackerStateResponse = zod.object({
   "parentId": zod.string().nullable(),
   "parentIds": zod.array(zod.string()).optional(),
   "trackDirect": zod.boolean().optional(),
+  "eligibility": zod.object({
+  "weekdays": zod.array(zod.number().int().min(getTrackerStateResponseJobsItemOneEligibilityWeekdaysItemMin).max(getTrackerStateResponseJobsItemOneEligibilityWeekdaysItemMax)).max(getTrackerStateResponseJobsItemOneEligibilityWeekdaysMax),
+  "excludedMonthDays": zod.array(zod.number().int().min(1).max(getTrackerStateResponseJobsItemOneEligibilityExcludedMonthDaysItemMax)).max(getTrackerStateResponseJobsItemOneEligibilityExcludedMonthDaysMax),
+  "excludedYearDates": zod.array(zod.string().regex(getTrackerStateResponseJobsItemOneEligibilityExcludedYearDatesItemRegExp)).max(getTrackerStateResponseJobsItemOneEligibilityExcludedYearDatesMax)
+}).optional(),
   "goalMode": zod.enum(['any', 'all'])
 }).and(zod.object({
   "id": zod.string(),
@@ -339,7 +369,12 @@ export const GetTrackerStateResponse = zod.object({
   "role": zod.enum(['minimum', 'maximum', 'reference'])
 })).max(getTrackerStateResponseGoalsItemOneTargetsMax),
   "selected": zod.boolean(),
-  "startsOn": zod.string().regex(getTrackerStateResponseGoalsItemOneStartsOnRegExp)
+  "startsOn": zod.string().regex(getTrackerStateResponseGoalsItemOneStartsOnRegExp),
+  "eligibility": zod.union([zod.object({
+  "weekdays": zod.array(zod.number().int().min(getTrackerStateResponseGoalsItemOneEligibilityOneWeekdaysItemMin).max(getTrackerStateResponseGoalsItemOneEligibilityOneWeekdaysItemMax)).max(getTrackerStateResponseGoalsItemOneEligibilityOneWeekdaysMax),
+  "excludedMonthDays": zod.array(zod.number().int().min(1).max(getTrackerStateResponseGoalsItemOneEligibilityOneExcludedMonthDaysItemMax)).max(getTrackerStateResponseGoalsItemOneEligibilityOneExcludedMonthDaysMax),
+  "excludedYearDates": zod.array(zod.string().regex(getTrackerStateResponseGoalsItemOneEligibilityOneExcludedYearDatesItemRegExp)).max(getTrackerStateResponseGoalsItemOneEligibilityOneExcludedYearDatesMax)
+}),zod.null()]).optional()
 }).and(zod.object({
   "id": zod.string(),
   "archivedAt": zod.string().nullable()
@@ -458,6 +493,8 @@ export const GetTrackerStateResponse = zod.object({
   "anchor": zod.string()
 }),
   "timezone": zod.string(),
+  "endsOn": zod.string().regex(getTrackerStateResponseSchedulesItemOneEndsOnRegExp).nullish().describe('Inclusive final local date; mutually exclusive with endsAt'),
+  "endsAt": zod.string().nullish().describe('Inclusive final occurrence-start instant; mutually exclusive with endsOn'),
   "notes": zod.string().max(getTrackerStateResponseSchedulesItemOneNotesMax),
   "noteEntries": zod.array(zod.object({
   "id": zod.string().min(1).max(getTrackerStateResponseSchedulesItemOneNoteEntriesItemIdMax),
@@ -467,6 +504,7 @@ export const GetTrackerStateResponse = zod.object({
 }).and(zod.object({
   "id": zod.string(),
   "enabled": zod.boolean(),
+  "exhausted": zod.boolean().optional(),
   "nextStart": zod.string(),
   "skipped": zod.number().int(),
   "lastIssue": zod.string().nullable()
@@ -818,6 +856,18 @@ export const SwitchTimerResponse = zod.object({
 
 export const createJobBodyNameMax = 100;
 
+export const createJobBodyEligibilityWeekdaysItemMin = 0;
+export const createJobBodyEligibilityWeekdaysItemMax = 6;
+
+export const createJobBodyEligibilityWeekdaysMax = 7;
+
+export const createJobBodyEligibilityExcludedMonthDaysItemMax = 31;
+
+export const createJobBodyEligibilityExcludedMonthDaysMax = 31;
+
+export const createJobBodyEligibilityExcludedYearDatesItemRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const createJobBodyEligibilityExcludedYearDatesMax = 366;
+
 
 
 export const CreateJobBody = zod.object({
@@ -827,6 +877,11 @@ export const CreateJobBody = zod.object({
   "parentId": zod.string().nullable(),
   "parentIds": zod.array(zod.string()).optional(),
   "trackDirect": zod.boolean().optional(),
+  "eligibility": zod.object({
+  "weekdays": zod.array(zod.number().int().min(createJobBodyEligibilityWeekdaysItemMin).max(createJobBodyEligibilityWeekdaysItemMax)).max(createJobBodyEligibilityWeekdaysMax),
+  "excludedMonthDays": zod.array(zod.number().int().min(1).max(createJobBodyEligibilityExcludedMonthDaysItemMax)).max(createJobBodyEligibilityExcludedMonthDaysMax),
+  "excludedYearDates": zod.array(zod.string().regex(createJobBodyEligibilityExcludedYearDatesItemRegExp)).max(createJobBodyEligibilityExcludedYearDatesMax)
+}).optional(),
   "goalMode": zod.enum(['any', 'all'])
 })
 
@@ -850,6 +905,18 @@ export const UpdateJobParams = zod.object({
 
 export const updateJobBodyNameMax = 100;
 
+export const updateJobBodyEligibilityWeekdaysItemMin = 0;
+export const updateJobBodyEligibilityWeekdaysItemMax = 6;
+
+export const updateJobBodyEligibilityWeekdaysMax = 7;
+
+export const updateJobBodyEligibilityExcludedMonthDaysItemMax = 31;
+
+export const updateJobBodyEligibilityExcludedMonthDaysMax = 31;
+
+export const updateJobBodyEligibilityExcludedYearDatesItemRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const updateJobBodyEligibilityExcludedYearDatesMax = 366;
+
 
 
 export const UpdateJobBody = zod.object({
@@ -859,6 +926,11 @@ export const UpdateJobBody = zod.object({
   "parentId": zod.string().nullish(),
   "parentIds": zod.array(zod.string()).optional(),
   "trackDirect": zod.boolean().optional(),
+  "eligibility": zod.object({
+  "weekdays": zod.array(zod.number().int().min(updateJobBodyEligibilityWeekdaysItemMin).max(updateJobBodyEligibilityWeekdaysItemMax)).max(updateJobBodyEligibilityWeekdaysMax),
+  "excludedMonthDays": zod.array(zod.number().int().min(1).max(updateJobBodyEligibilityExcludedMonthDaysItemMax)).max(updateJobBodyEligibilityExcludedMonthDaysMax),
+  "excludedYearDates": zod.array(zod.string().regex(updateJobBodyEligibilityExcludedYearDatesItemRegExp)).max(updateJobBodyEligibilityExcludedYearDatesMax)
+}).optional(),
   "goalMode": zod.enum(['any', 'all']).optional(),
   "archived": zod.boolean().optional()
 })
@@ -883,6 +955,18 @@ export const createGoalBodyTargetsItemMinutesMax = 5256000;
 export const createGoalBodyTargetsMax = 4;
 
 export const createGoalBodyStartsOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const createGoalBodyEligibilityOneWeekdaysItemMin = 0;
+export const createGoalBodyEligibilityOneWeekdaysItemMax = 6;
+
+export const createGoalBodyEligibilityOneWeekdaysMax = 7;
+
+export const createGoalBodyEligibilityOneExcludedMonthDaysItemMax = 31;
+
+export const createGoalBodyEligibilityOneExcludedMonthDaysMax = 31;
+
+export const createGoalBodyEligibilityOneExcludedYearDatesItemRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const createGoalBodyEligibilityOneExcludedYearDatesMax = 366;
+
 
 
 export const CreateGoalBody = zod.object({
@@ -902,10 +986,24 @@ export const CreateGoalBody = zod.object({
   "role": zod.enum(['minimum', 'maximum', 'reference'])
 })).max(createGoalBodyTargetsMax),
   "selected": zod.boolean(),
-  "startsOn": zod.string().regex(createGoalBodyStartsOnRegExp)
+  "startsOn": zod.string().regex(createGoalBodyStartsOnRegExp),
+  "eligibility": zod.union([zod.object({
+  "weekdays": zod.array(zod.number().int().min(createGoalBodyEligibilityOneWeekdaysItemMin).max(createGoalBodyEligibilityOneWeekdaysItemMax)).max(createGoalBodyEligibilityOneWeekdaysMax),
+  "excludedMonthDays": zod.array(zod.number().int().min(1).max(createGoalBodyEligibilityOneExcludedMonthDaysItemMax)).max(createGoalBodyEligibilityOneExcludedMonthDaysMax),
+  "excludedYearDates": zod.array(zod.string().regex(createGoalBodyEligibilityOneExcludedYearDatesItemRegExp)).max(createGoalBodyEligibilityOneExcludedYearDatesMax)
+}),zod.null()]).optional()
 })
 
 export const CreateGoalResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const DeleteGoalParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DeleteGoalResponse = zod.object({
   "ok": zod.boolean()
 })
 
@@ -921,6 +1019,19 @@ export const updateGoalBodyTargetsItemMinutesMax = 5256000;
 
 export const updateGoalBodyTargetsMax = 4;
 
+export const updateGoalBodyStartsOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const updateGoalBodyEligibilityOneWeekdaysItemMin = 0;
+export const updateGoalBodyEligibilityOneWeekdaysItemMax = 6;
+
+export const updateGoalBodyEligibilityOneWeekdaysMax = 7;
+
+export const updateGoalBodyEligibilityOneExcludedMonthDaysItemMax = 31;
+
+export const updateGoalBodyEligibilityOneExcludedMonthDaysMax = 31;
+
+export const updateGoalBodyEligibilityOneExcludedYearDatesItemRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const updateGoalBodyEligibilityOneExcludedYearDatesMax = 366;
+
 
 
 export const UpdateGoalBody = zod.object({
@@ -930,7 +1041,13 @@ export const UpdateGoalBody = zod.object({
   "role": zod.enum(['minimum', 'maximum', 'reference'])
 })).max(updateGoalBodyTargetsMax).optional(),
   "selected": zod.boolean().optional(),
-  "archived": zod.boolean().optional()
+  "archived": zod.boolean().optional(),
+  "startsOn": zod.string().regex(updateGoalBodyStartsOnRegExp).optional(),
+  "eligibility": zod.union([zod.object({
+  "weekdays": zod.array(zod.number().int().min(updateGoalBodyEligibilityOneWeekdaysItemMin).max(updateGoalBodyEligibilityOneWeekdaysItemMax)).max(updateGoalBodyEligibilityOneWeekdaysMax),
+  "excludedMonthDays": zod.array(zod.number().int().min(1).max(updateGoalBodyEligibilityOneExcludedMonthDaysItemMax)).max(updateGoalBodyEligibilityOneExcludedMonthDaysMax),
+  "excludedYearDates": zod.array(zod.string().regex(updateGoalBodyEligibilityOneExcludedYearDatesItemRegExp)).max(updateGoalBodyEligibilityOneExcludedYearDatesMax)
+}),zod.null()]).optional()
 })
 
 export const UpdateGoalResponse = zod.object({
@@ -959,6 +1076,7 @@ export const createScheduleBodyDurationMinutesMax = 525600;
 
 export const createScheduleBodyEveryCountMax = 10000;
 
+export const createScheduleBodyEndsOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const createScheduleBodyNotesMax = 5000;
 
 export const createScheduleBodyNoteEntriesItemIdMax = 100;
@@ -980,6 +1098,8 @@ export const CreateScheduleBody = zod.object({
   "anchor": zod.string()
 }),
   "timezone": zod.string(),
+  "endsOn": zod.string().regex(createScheduleBodyEndsOnRegExp).nullish().describe('Inclusive final local date; mutually exclusive with endsAt'),
+  "endsAt": zod.string().nullish().describe('Inclusive final occurrence-start instant; mutually exclusive with endsOn'),
   "notes": zod.string().max(createScheduleBodyNotesMax),
   "noteEntries": zod.array(zod.object({
   "id": zod.string().min(1).max(createScheduleBodyNoteEntriesItemIdMax),
@@ -999,6 +1119,7 @@ export const UpdateScheduleParams = zod.object({
 
 export const updateScheduleBodyNameMax = 100;
 
+export const updateScheduleBodyEndsOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const updateScheduleBodyNotesMax = 5000;
 
 export const updateScheduleBodyNoteEntriesItemIdMax = 100;
@@ -1012,6 +1133,8 @@ export const updateScheduleBodyNoteEntriesMax = 100;
 export const UpdateScheduleBody = zod.object({
   "enabled": zod.boolean().optional(),
   "name": zod.string().min(1).max(updateScheduleBodyNameMax).optional(),
+  "endsOn": zod.string().regex(updateScheduleBodyEndsOnRegExp).nullish(),
+  "endsAt": zod.string().nullish(),
   "notes": zod.string().max(updateScheduleBodyNotesMax).optional(),
   "noteEntries": zod.array(zod.object({
   "id": zod.string().min(1).max(updateScheduleBodyNoteEntriesItemIdMax),

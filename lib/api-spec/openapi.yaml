@@ -325,6 +325,12 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Saved" }
   /steady/goals/{id}:
+    delete:
+      operationId: deleteGoal
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
     patch:
       operationId: updateGoal
       parameters:
@@ -544,6 +550,8 @@ components:
         durationMinutes: { type: number, exclusiveMinimum: 0, maximum: 525600 }
         every: { $ref: "#/components/schemas/Recurrence" }
         timezone: { type: string }
+        endsOn: { type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$', description: Inclusive final local date; mutually exclusive with endsAt }
+        endsAt: { type: [string, "null"], description: Inclusive final occurrence-start instant; mutually exclusive with endsOn }
         notes: { type: string, maxLength: 5000 }
         noteEntries:
           type: array
@@ -554,6 +562,8 @@ components:
       properties:
         enabled: { type: boolean }
         name: { type: string, minLength: 1, maxLength: 100 }
+        endsOn: { type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$' }
+        endsAt: { type: [string, "null"] }
         notes: { type: string, maxLength: 5000 }
         noteEntries:
           type: array
@@ -567,6 +577,7 @@ components:
           properties:
             id: { type: string }
             enabled: { type: boolean }
+            exhausted: { type: boolean }
             nextStart: { type: string }
             skipped: { type: integer }
             lastIssue: { type: [string, "null"] }
@@ -739,6 +750,25 @@ components:
         schedules:
           type: array
           items: { $ref: "#/components/schemas/Schedule" }
+    DateEligibility:
+      type: object
+      required: [weekdays, excludedMonthDays, excludedYearDates]
+      properties:
+        weekdays:
+          type: array
+          maxItems: 7
+          uniqueItems: true
+          items: { type: integer, minimum: 0, maximum: 6 }
+        excludedMonthDays:
+          type: array
+          maxItems: 31
+          uniqueItems: true
+          items: { type: integer, minimum: 1, maximum: 31 }
+        excludedYearDates:
+          type: array
+          maxItems: 366
+          uniqueItems: true
+          items: { type: string, pattern: '^\d{2}-\d{2}$' }
     JobInput:
       type: object
       required: [name, color, kind, parentId, goalMode]
@@ -752,6 +782,7 @@ components:
           uniqueItems: true
           items: { type: string }
         trackDirect: { type: boolean }
+        eligibility: { $ref: "#/components/schemas/DateEligibility" }
         goalMode: { type: string, enum: [any, all] }
     JobUpdate:
       type: object
@@ -765,6 +796,7 @@ components:
           uniqueItems: true
           items: { type: string }
         trackDirect: { type: boolean }
+        eligibility: { $ref: "#/components/schemas/DateEligibility" }
         goalMode: { type: string, enum: [any, all] }
         archived: { type: boolean }
     Job:
@@ -799,6 +831,10 @@ components:
           items: { $ref: "#/components/schemas/GoalTarget" }
         selected: { type: boolean }
         startsOn: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+        eligibility:
+          anyOf:
+            - { $ref: "#/components/schemas/DateEligibility" }
+            - { type: "null" }
     GoalUpdate:
       type: object
       properties:
@@ -809,6 +845,11 @@ components:
           items: { $ref: "#/components/schemas/GoalTarget" }
         selected: { type: boolean }
         archived: { type: boolean }
+        startsOn: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+        eligibility:
+          anyOf:
+            - { $ref: "#/components/schemas/DateEligibility" }
+            - { type: "null" }
     Goal:
       allOf:
         - { $ref: "#/components/schemas/GoalInput" }

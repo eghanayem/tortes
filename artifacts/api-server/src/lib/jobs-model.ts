@@ -242,3 +242,28 @@ export function saveGoalVersion(records: Records, goal: Goal): void {
 export function validateGoalStart(day: string): void {
   requireValue(validDay(day) && day >= "2000-01-01", "Choose a valid start date in 2000 or later.");
 }
+
+// Correcting the initial boundary preserves later archive/restore gaps and all
+// historical target revisions. An empty initial interval may be restored by a
+// later correction; never discard it just because the new start is after it.
+export function correctGoalStart(records: Records, goal: Goal, startsOn: string): void {
+  validateGoalStart(startsOn);
+  if (startsOn === goal.startsOn) return;
+  const periods = (records.goalPeriods ??= {})[goal.id] ??= [{
+    start: goal.startsOn, end: goal.archivedAt ? dayKey(goal.archivedAt, records.timezone) : null,
+  }];
+  if (periods[0]) periods[0].start = startsOn;
+  goal.startsOn = startsOn;
+}
+
+export function eraseGoal(records: Records, id: string): void {
+  const goal = goalById(records, id);
+  requireValue(goal.archivedAt, "Archive this goal before permanently deleting it.");
+  records.goals = records.goals!.filter(g => g.id !== id);
+  records.checkins = records.checkins?.filter(c => c.goalId !== id);
+  delete records.goalVersions?.[id]; delete records.goalPeriods?.[id];
+  delete records.habitHistory[id]; delete records.habitPeriods[id];
+  records.habits = records.habits.filter(h => h.id !== id);
+  if (records.legacyBeforeJobs)
+    records.legacyBeforeJobs.habits = records.legacyBeforeJobs.habits.filter(h => h.id !== id);
+}

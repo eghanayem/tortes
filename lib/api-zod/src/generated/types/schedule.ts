@@ -10,6 +10,7 @@ import type { ScheduleInput } from './scheduleInput';
 export type Schedule = ScheduleInput & ({
   id: string;
   enabled: boolean;
+  exhausted?: boolean;
   nextStart: string;
   skipped: number;
   /** @nullable */

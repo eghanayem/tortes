@@ -281,6 +281,17 @@ export interface ScheduleInput {
   durationMinutes: number;
   every: Recurrence;
   timezone: string;
+  /**
+     * Inclusive final local date; mutually exclusive with endsAt
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  endsOn?: string | null;
+  /**
+     * Inclusive final occurrence-start instant; mutually exclusive with endsOn
+     * @nullable
+     */
+  endsAt?: string | null;
   /** @maxLength 5000 */
   notes: string;
   /** @maxItems 100 */
@@ -294,6 +305,13 @@ export interface ScheduleUpdate {
      * @maxLength 100
      */
   name?: string;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  endsOn?: string | null;
+  /** @nullable */
+  endsAt?: string | null;
   /** @maxLength 5000 */
   notes?: string;
   /** @maxItems 100 */
@@ -303,6 +321,7 @@ export interface ScheduleUpdate {
 export type Schedule = ScheduleInput & ({
   id: string;
   enabled: boolean;
+  exhausted?: boolean;
   nextStart: string;
   skipped: number;
   /** @nullable */
@@ -449,6 +468,26 @@ export const JobInputKind = {
   obligation: 'obligation',
 } as const;
 
+export interface DateEligibility {
+  /**
+     * @maxItems 7
+     * @items.minimum 0
+     * @items.maximum 6
+     */
+  weekdays: number[];
+  /**
+     * @maxItems 31
+     * @items.minimum 1
+     * @items.maximum 31
+     */
+  excludedMonthDays: number[];
+  /**
+     * @maxItems 366
+     * @items.pattern ^\d{2}-\d{2}$
+     */
+  excludedYearDates: string[];
+}
+
 export type JobInputGoalMode = typeof JobInputGoalMode[keyof typeof JobInputGoalMode];
 
 
@@ -469,6 +508,7 @@ export interface JobInput {
   parentId: string | null;
   parentIds?: string[];
   trackDirect?: boolean;
+  eligibility?: DateEligibility;
   goalMode: JobInputGoalMode;
 }
 
@@ -539,6 +579,7 @@ export interface GoalInput {
   selected: boolean;
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
   startsOn: string;
+  eligibility?: DateEligibility | null;
 }
 
 export type Goal = GoalInput & ({
@@ -775,6 +816,7 @@ export interface JobUpdate {
   parentId?: string | null;
   parentIds?: string[];
   trackDirect?: boolean;
+  eligibility?: DateEligibility;
   goalMode?: JobUpdateGoalMode;
   archived?: boolean;
 }
@@ -789,6 +831,9 @@ export interface GoalUpdate {
   targets?: GoalTarget[];
   selected?: boolean;
   archived?: boolean;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  startsOn?: string;
+  eligibility?: DateEligibility | null;
 }
 
 /**

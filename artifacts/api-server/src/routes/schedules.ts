@@ -5,6 +5,7 @@ import { canTrackJob } from "../lib/jobs-model";
 import { requireValue, checkName } from "../lib/tracker-records";
 import { occurrence, recurrenceIndex, validateRecurrence } from "../lib/recurrence";
 import { migrateNotes, setScheduleNotes } from "../lib/session-notes";
+import { scheduleCutoff, validateScheduleEnding } from "../lib/schedule-ending";
 
 export function installScheduleRoutes(mutate: MutationRegistrar): void {
   mutate("post", "/steady/schedules", CreateScheduleBody, (records, input) => {
@@ -12,12 +13,13 @@ export function installScheduleRoutes(mutate: MutationRegistrar): void {
     validateRecurrence(input.every, input.timezone);
     requireValue(Number.isFinite(Date.parse(input.start)), "Choose a valid schedule start.");
     requireValue(Date.parse(input.start) === Date.parse(input.every.anchor), "The recurrence anchor must equal the schedule start.");
+    validateScheduleEnding(input);
     requireValue(input.durationMinutes > 0 && Number.isFinite(input.durationMinutes), "Enter a positive session duration.");
     requireValue(input.durationMinutes * 60000 <= occurrence(input.every, 1, input.timezone) - Date.parse(input.start),
       "Scheduled duration cannot be longer than its repeat interval.");
     const id = randomUUID();
     const schedule = {
-      ...input, name: checkName(input.name), id, enabled: true, nextStart: input.start, skipped: 0, lastIssue: null,
+      ...input, name: checkName(input.name), id, enabled: true, exhausted: false, nextStart: input.start, skipped: 0, lastIssue: null,
     };
     migrateNotes(schedule, id);
     setScheduleNotes(schedule, schedule.noteEntries!);
@@ -28,6 +30,12 @@ export function installScheduleRoutes(mutate: MutationRegistrar): void {
     const id = UpdateScheduleParams.parse(req.params).id;
     const schedule = records.schedules?.find(s => s.id === id);
     requireValue(schedule, "Schedule not found.", 404);
+    const ending = { ...schedule,
+      endsOn: input.endsOn !== undefined ? input.endsOn : schedule.endsOn,
+      endsAt: input.endsAt !== undefined ? input.endsAt : schedule.endsAt };
+    validateScheduleEnding(ending);
+    schedule.endsOn = ending.endsOn; schedule.endsAt = ending.endsAt;
+    schedule.exhausted = Date.parse(schedule.nextStart) > scheduleCutoff(schedule);
     if (input.name !== undefined) schedule.name = checkName(input.name);
     if (input.noteEntries !== undefined) setScheduleNotes(schedule, input.noteEntries);
     else if (input.notes !== undefined) {
@@ -41,6 +49,7 @@ export function installScheduleRoutes(mutate: MutationRegistrar): void {
           recurrenceIndex(schedule.every, Date.now(), schedule.timezone) + 1);
         (records.scheduleCursors ??= {})[id] = index;
         schedule.nextStart = new Date(occurrence(schedule.every, index, schedule.timezone)).toISOString();
+        schedule.exhausted = Date.parse(schedule.nextStart) > scheduleCutoff(schedule);
       }
       schedule.enabled = input.enabled;
     }

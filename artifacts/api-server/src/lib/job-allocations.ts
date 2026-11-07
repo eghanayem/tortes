@@ -1,7 +1,8 @@
 import type { Records, Snapshot } from "./tracker-records";
 import { parentIds, type Job, type Goal, jobPath } from "./jobs-model";
-import { addDays, dayKey, eachDay, midnight, overlap } from "./tracker-time";
+import { addDays, dayKey, eachDay, midnight, overlap, startOfWeek } from "./tracker-time";
 import { goalWindow } from "./recurrence";
+import { eligibleDate, eligibleSeconds, goalEligibility } from "./date-eligibility";
 
 // This is a planning comparison, not a conversion of different recurrence
 // requirements into equivalent achievements. Calendar windows are prorated
@@ -13,16 +14,29 @@ export function allocationReports(records: Records, week: string, now: number):
   const ownPlans = new Map<string, number | null>();
   function goalPlan(goal: Goal): number | null {
     if (goal.kind !== "duration") return null;
+    const rules = goalEligibility(records, goal);
     let window = goalWindow(goal, from, records.timezone, records), total = 0, present = false;
     while (window.start < to) {
       const date = dayKey(Math.min(window.end - 1, to - 1), records.timezone);
-      const version = [...(records.goalVersions?.[goal.id] ?? [])].reverse()
-        .find(v => v.effectiveOn <= date) ?? goal;
+      const versions = records.goalVersions?.[goal.id] ?? [];
+      const version = [...versions].reverse().find(v => v.effectiveOn <= date) ?? versions[0] ?? goal;
       const target = version.targets.find(t => t.role === "minimum") ??
         version.targets.find(t => t.role === "reference") ?? version.targets.find(t => t.role === "maximum");
       if (version.selected && target) {
+        let nominalStart = window.start, nominalEnd = window.end;
+        if (window.partial && !goal.recurrence && goal.period === "week") {
+          const firstDay = dayKey(window.start, records.timezone);
+          const revision = [...(records.weekStartHistory ?? [])].reverse().find(v => v.effectiveOn <= firstDay);
+          const nominalDay = startOfWeek(firstDay, revision?.day ?? records.weekStartsOn ?? 0);
+          nominalStart = midnight(nominalDay, records.timezone);
+          nominalEnd = midnight(addDays(nominalDay, 7), records.timezone);
+        }
+        // Redistribute the full target over eligible dates, not over excluded
+        // dates. A five-day weekly calendar still plans the full weekly target.
+        const eligibleWindow = eligibleSeconds(nominalStart, nominalEnd, records.timezone, rules);
         const active = eachDay(dayKey(Math.max(from, window.start), records.timezone),
           dayKey(Math.min(to, window.end) - 1, records.timezone)).reduce((n, day) => {
+          if (!eligibleDate(day, rules)) return n;
           const periods = records.goalPeriods?.[goal.id] ?? [{ start: goal.startsOn,
             end: goal.archivedAt ? dayKey(goal.archivedAt, records.timezone) : null }];
           if (day < goal.startsOn || !periods.some(p => day >= p.start && (!p.end || day <= p.end))) return n;
@@ -36,7 +50,7 @@ export function allocationReports(records: Records, week: string, now: number):
           return n + overlap(window.start, window.end,
             Math.max(from, midnight(day, records.timezone)), Math.min(to, midnight(addDays(day, 1), records.timezone)));
         }, 0);
-        if (active > 0) { total += target.minutes * 60 * active / (window.nominalSeconds ?? ((window.end - window.start) / 1000)); present = true; }
+        if (active > 0 && eligibleWindow > 0) { total += target.minutes * 60 * active / eligibleWindow; present = true; }
       }
       window = goalWindow(goal, window.end, records.timezone, records);
     }

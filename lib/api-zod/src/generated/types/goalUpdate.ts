@@ -5,6 +5,7 @@
  * Steady personal time tracking API
  * OpenAPI spec version: 0.1.0
  */
+import type { DateEligibility } from './dateEligibility';
 import type { GoalTarget } from './goalTarget';
 
 export interface GoalUpdate {
@@ -17,4 +18,7 @@ export interface GoalUpdate {
   targets?: GoalTarget[];
   selected?: boolean;
   archived?: boolean;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  startsOn?: string;
+  eligibility?: DateEligibility | null;
 }

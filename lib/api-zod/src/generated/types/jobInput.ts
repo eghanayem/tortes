@@ -5,6 +5,7 @@
  * Steady personal time tracking API
  * OpenAPI spec version: 0.1.0
  */
+import type { DateEligibility } from './dateEligibility';
 import type { JobInputGoalMode } from './jobInputGoalMode';
 import type { JobInputKind } from './jobInputKind';
 
@@ -20,5 +21,6 @@ export interface JobInput {
   parentId: string | null;
   parentIds?: string[];
   trackDirect?: boolean;
+  eligibility?: DateEligibility;
   goalMode: JobInputGoalMode;
 }

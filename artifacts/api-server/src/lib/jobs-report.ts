@@ -3,6 +3,7 @@ import { type Goal, type GoalStatus, type GoalPeriodResult, jobPath, parentIds }
 import { dayKey, startOfWeek, addDays, midnight, eachDay, overlap } from "./tracker-time";
 import { goalWindow, occurrence, recurrenceIndex } from "./recurrence";
 import { allocationReports } from "./job-allocations";
+import { goalEligibleOn } from "./date-eligibility";
 
 export function periodBounds(date: string, period: Goal["period"], weekStartsOn = 0): [string, string] {
   if (period === "day") return [date, addDays(date, 1)];
@@ -67,7 +68,7 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
   const versionAt = (goal: Goal, from: string, to: string, asOf: string) => {
     const versions = records.goalVersions?.[goal.id] ?? [];
     return [...versions].reverse().find(v => v.effectiveOn < to && v.effectiveOn <= asOf) ??
-      { effectiveOn: from, targets: goal.targets, selected: goal.selected };
+      versions[0] ?? { effectiveOn: from, targets: goal.targets, selected: goal.selected };
   };
   const evaluative = (goal: Goal, targets: Goal["targets"]) =>
     goal.kind === "checkbox" || targets.some(t => t.role !== "reference");
@@ -88,7 +89,7 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
     const { targets } = versionAt(goal, from, to, asOfDay);
     const firstDay = dayKey(start, records.timezone), lastDay = dayKey(end - 1, records.timezone);
     const dates = eachDay(firstDay, dayKey(Math.min(end, cutoff) - 1, records.timezone))
-      .filter(d => activeGoalOn(goal, d));
+      .filter(d => activeGoalOn(goal, d) && goalEligibleOn(records, goal, d));
     const sessions = associated.get(goal.jobId) ?? [];
     const chunks: { start: number; end: number; date: string }[] = [];
     for (const date of dates) for (const session of sessions) {
@@ -100,6 +101,7 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
     const seconds = chunks.reduce((n, c) => n + (c.end - c.start) / 1000, 0);
     const completedCheckins = checkins.filter(c => c.goalId === goal.id && c.completed &&
       c.date >= firstDay && c.date <= lastDay && c.date <= asOfDay && activeGoalOn(goal, c.date) &&
+      goalEligibleOn(records, goal, c.date) &&
       (!goal.recurrence || !["minute", "hour"].includes(goal.recurrence.unit) ||
         (!!c.completedAt && Date.parse(c.completedAt) >= start && Date.parse(c.completedAt) < end)));
     const qualifiedDays = new Set(completedCheckins.map(c => c.date));
@@ -117,7 +119,7 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
     const scheduled = dates.length > 0 && (!goal.recurrence || start >= Date.parse(goal.recurrence.anchor));
     // Closed partial starting/archived periods are visible but unscored, rather
     // than counted as failures against a full week's/month's requirement.
-    const fullSchedule = !window.partial && eachDay(firstDay, lastDay).every(d =>
+    const fullSchedule = !window.partial && eachDay(firstDay, lastDay).filter(d => goalEligibleOn(records, goal, d)).every(d =>
       activeGoalOn(goal, d) && activeJobOn(goal.jobId, d));
     if (!scheduled || (closed && !fullSchedule)) status = "inactive";
     else if (!evaluative(goal, targets)) status = "reference";
@@ -176,7 +178,8 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
       let window = goalWindow(goal, goal.recurrence ? Date.parse(goal.recurrence.anchor) : bound(goal.startsOn), records.timezone, records);
       if (goal.recurrence) {
         const currentIndex = recurrenceIndex(goal.recurrence, now, records.timezone);
-        window = goalWindow(goal, occurrence(goal.recurrence, Math.max(0, currentIndex - 4999), records.timezone), records.timezone, records);
+        const firstIndex = recurrenceIndex(goal.recurrence, bound(goal.startsOn), records.timezone);
+        window = goalWindow(goal, occurrence(goal.recurrence, Math.max(0, firstIndex, currentIndex - 4999), records.timezone), records.timezone, records);
       }
       while (window.start <= now) {
         history.push(evaluate(goal, new Date(Math.min(window.end, now + 1) - 1).toISOString()));
@@ -223,7 +226,7 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
     const days = eachDay(first, last < today ? last : today).map(date => {
       const dailyGoals = jobGoals.filter(g => {
         const window = goalWindow(g, bound(date), records.timezone, records);
-        return activeGoalOn(g, date) && versionAt(g, window.from, window.to, date).selected;
+        return activeGoalOn(g, date) && goalEligibleOn(records, g, date) && versionAt(g, window.from, window.to, date).selected;
       });
       return {
         date, seconds: duration(sessions, date, addDays(date, 1)),
@@ -279,7 +282,8 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
         "not treated as equivalent daily requirements. Current and partial starting/archived periods, references and unselected goals are unscored. " +
         "Rankings need at least 4 recent reviews. Improvement compares the last 28 days with the preceding 28 days, " +
         "requires at least 4 reviews in each window, and is measured in percentage points. " +
-        "Daily status is a snapshot using each goal's period-to-date, not another completion. " +
+         "Excluded dates contribute no goal credit and are not missed reviews; actual work remains in time totals. " +
+         "Daily status is a snapshot using each goal's period-to-date, not another completion. " +
         "For custom intervals, history and ranking samples use up to the latest 5,000 native periods per goal. " +
         "Allocation plans prorate other cadences over the displayed week; those references are not equivalent completion requirements. " +
         "Shared sub-jobs can overlap allocation rows, so their percentages need not sum to 100%.",

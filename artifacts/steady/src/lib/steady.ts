@@ -6,6 +6,7 @@ import {
   useCreateJob,
   useCreateSchedule,
   useCreateSession,
+  useDeleteGoal,
   useDeleteJob,
   useDeleteSchedule,
   useDeleteSession,
@@ -20,6 +21,7 @@ import {
   useUpdateSession,
   useUpdateSessionNotes,
   useUpdatePreferences,
+  type DateEligibility,
   type Goal,
   type GoalTarget,
   type Job,
@@ -68,6 +70,7 @@ export function useSteadyActions() {
     deleteSchedule: useDeleteSchedule(opts),
     createGoal: useCreateGoal(opts),
     updateGoal: useUpdateGoal(opts),
+    deleteGoal: useDeleteGoal(opts),
     setCheckin: useSetGoalCheckin(opts),
     createSession: useCreateSession(opts),
     updateSession: useUpdateSession(opts),
@@ -389,4 +392,90 @@ export function combineLocal(date: string, time: string): string | null {
 export function splitLocal(iso: string | Date): { date: string; time: string } {
   const v = toLocalInput(iso);
   return { date: v.slice(0, 10), time: v.slice(11, 16) };
+}
+
+/* ---------- date eligibility ---------- */
+
+export const ALL_DAYS: DateEligibility = { weekdays: [0, 1, 2, 3, 4, 5, 6], excludedMonthDays: [], excludedYearDates: [] };
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+export function isAllDays(r: DateEligibility | null | undefined): boolean {
+  return !r || (r.weekdays.length === 7 && r.excludedMonthDays.length === 0 && r.excludedYearDates.length === 0);
+}
+
+/** The rule that actually applies to a goal: its own override, else its job's, else every day. */
+export function effectiveEligibility(goal: Goal, job: Job | undefined): DateEligibility {
+  return goal.eligibility ?? job?.eligibility ?? ALL_DAYS;
+}
+
+export function isEligibleDate(rule: DateEligibility | null | undefined, ymd: string): boolean {
+  if (!rule) return true;
+  const [y, m, d] = ymd.split('-').map(Number);
+  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  if (!rule.weekdays.includes(wd)) return false;
+  if (rule.excludedMonthDays.includes(d)) return false;
+  if (rule.excludedYearDates.includes(ymd.slice(5))) return false;
+  return true;
+}
+
+const ord = (n: number) => { const t = n % 100; if (t >= 11 && t <= 13) return `${n}th`; const u = n % 10; return `${n}${u === 1 ? 'st' : u === 2 ? 'nd' : u === 3 ? 'rd' : 'th'}`; };
+export const ordinal = ord;
+
+export function fmtYearDate(mmdd: string): string {
+  const [m, d] = mmdd.split('-').map(Number);
+  return `${MONTHS[m - 1]?.slice(0, 3) ?? '?'} ${d}`;
+}
+
+export function describeEligibility(r: DateEligibility | null | undefined): string {
+  if (isAllDays(r)) return 'Every day';
+  const rule = r!;
+  const wd = [...rule.weekdays].sort((a, b) => a - b);
+  let base: string;
+  if (wd.length === 0) base = 'No weekdays allowed';
+  else if (wd.length === 7) base = 'Every day';
+  else if (wd.join() === '1,2,3,4,5') base = 'Weekdays (Mon to Fri)';
+  else if (wd.join() === '0,6') base = 'Weekends only';
+  else base = wd.map((i) => WEEKDAYS[i].slice(0, 3)).join(', ');
+  const parts = [base];
+  if (rule.excludedMonthDays.length) parts.push(`except the ${[...rule.excludedMonthDays].sort((a, b) => a - b).map(ord).join(', ')} of each month`);
+  if (rule.excludedYearDates.length) parts.push(`${rule.excludedMonthDays.length ? 'and' : 'except'} ${[...rule.excludedYearDates].sort().map(fmtYearDate).join(', ')} each year`);
+  return parts.join(', ');
+}
+
+/* ---------- time zones ---------- */
+
+function zoneParts(ms: number, tz: string) {
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const p: Record<string, string> = {};
+  for (const x of f.formatToParts(new Date(ms))) p[x.type] = x.value;
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour === '24' ? '00' : p.hour}:${p.minute}` };
+}
+
+/** Wall-clock date+time in a named zone to an ISO instant, or null. */
+export function zonedToIso(date: string, time: string, tz: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return null;
+  try {
+    const [y, m, d] = date.split('-').map(Number);
+    const [hh, mm] = time.split(':').map(Number);
+    const target = Date.UTC(y, m - 1, d, hh, mm);
+    let guess = target;
+    for (let i = 0; i < 3; i++) {
+      const p = zoneParts(guess, tz);
+      const [py, pm, pd] = p.date.split('-').map(Number);
+      const [ph, pmin] = p.time.split(':').map(Number);
+      guess += target - Date.UTC(py, pm - 1, pd, ph, pmin);
+    }
+    return new Date(guess).toISOString();
+  } catch { return null; }
+}
+
+export function isoToZoned(iso: string, tz: string): { date: string; time: string } {
+  try { return zoneParts(new Date(iso).getTime(), tz); } catch { return splitLocal(iso); }
+}
+
+export function fmtInZone(iso: string, tz: string): string {
+  try {
+    return new Date(iso).toLocaleString([], { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  } catch { return fmtDateTime(iso); }
 }

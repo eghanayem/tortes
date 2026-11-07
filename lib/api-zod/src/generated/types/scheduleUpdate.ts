@@ -14,6 +14,13 @@ export interface ScheduleUpdate {
      * @maxLength 100
      */
   name?: string;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  endsOn?: string | null;
+  /** @nullable */
+  endsAt?: string | null;
   /** @maxLength 5000 */
   notes?: string;
   /** @maxItems 100 */

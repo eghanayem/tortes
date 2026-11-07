@@ -2837,6 +2837,74 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getCreateGoalMutationOptions(options), queryClient);
     }
 
+export const getDeleteGoalUrl = (id: string,) => {
+
+
+
+
+  return `/api/steady/goals/${id}`
+}
+
+export const deleteGoal = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+  return customFetch<SavedResponse>(getDeleteGoalUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteGoalMutationKey = () => ['deleteGoal'] as const;
+
+export const getDeleteGoalMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteGoal>>, TError,DeleteGoalMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteGoal>>, TError,DeleteGoalMutationVariables, TContext> => {
+
+const mutationKey = getDeleteGoalMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteGoal>>, DeleteGoalMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteGoal(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteGoalMutationResult = NonNullable<Awaited<ReturnType<typeof deleteGoal>>>
+
+    export type DeleteGoalMutationError = ErrorType<unknown>
+    export type DeleteGoalMutationVariables = {id: string}
+
+    export const useDeleteGoal = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteGoal>>, TError,DeleteGoalMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteGoal>>,
+        TError,
+        DeleteGoalMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteGoalMutationOptions(options), queryClient);
+    }
+
 export const getUpdateGoalUrl = (id: string,) => {
 
 
