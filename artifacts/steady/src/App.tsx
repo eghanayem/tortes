@@ -11,6 +11,8 @@ import JobsPage from '@/pages/jobs';
 import JobDetailPage from '@/pages/job-detail';
 import InsightsPage from '@/pages/insights';
 import SettingsPage from '@/pages/settings';
+import SchedulesPage from '@/pages/schedules';
+import ArchivePage from '@/pages/archive';
 import { Shell } from '@/components/steady/shell';
 import {
   Redirect,
@@ -37,6 +39,8 @@ function Router() {
           <Route path="/insights" component={InsightsPage} />
           <Route path="/habits"><Redirect to="/jobs" replace /></Route>
           <Route path="/activities"><Redirect to="/jobs" replace /></Route>
+          <Route path="/schedules" component={SchedulesPage} />
+          <Route path="/archive" component={ArchivePage} />
           <Route path="/settings" component={SettingsPage} />
           <Route component={NotFound} />
         </Switch>

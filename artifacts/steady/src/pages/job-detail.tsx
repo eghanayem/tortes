@@ -6,11 +6,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Dot, Empty, ErrorPage, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
+import { AllocationNotes, AllocationTable } from '@/components/steady/allocation';
 import { GoalDialog, JobDialog, StatusPill } from '@/components/steady/job-bits';
 import { DaysChart, GoalHistoryChart } from '@/components/steady/charts';
 import {
-  PERIOD_LABEL, addDays, ancestry, describeTargets, fmtDay, fmtDur, fmtPeriod, fmtPoints, fmtRate, isEvaluative,
-  jobTree, useNotify, usePageMeta, useSteadyActions, useTracker,
+  addDays, ancestry, childrenOf, describeGoal, descendantIds, fmtDay, fmtDur, fmtPeriod, fmtPoints, fmtRate, goalWindowNoun, isEvaluative,
+  isTrackable, jobTree, parentsOf, useNotify, usePageMeta, useSteadyActions, useTracker,
 } from '@/lib/steady';
 import { cn } from '@/lib/utils';
 
@@ -38,9 +39,10 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
   const patch = (data: { selected?: boolean; archived?: boolean }, msg: string) =>
     actions.updateGoal.mutate({ id: goal.id, data }, { onSuccess: () => notify.ok(msg), onError: (e) => notify.fail(e) });
 
-  const maxT = goal.targets.find((t) => t.role === 'maximum');
-  const minT = goal.targets.find((t) => t.role === 'minimum');
-  const scaleMin = Math.max(1, (cur?.seconds ?? 0) / 60, ...goal.targets.map((t) => t.minutes)) * 1.1;
+  const targets = goal.targets ?? [];
+  const maxT = targets.find((t) => t.role === 'maximum');
+  const minT = targets.find((t) => t.role === 'minimum');
+  const scaleMin = Math.max(1, (cur?.seconds ?? 0) / 60, ...targets.map((t) => t.minutes)) * 1.1;
   const histLimit = goal.period === 'day' ? 30 : goal.period === 'week' ? 16 : 12;
   const history = report?.history ?? [];
   const histEnd = Math.max(0, history.length - historyOffset * histLimit);
@@ -55,7 +57,7 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
         <div className="min-w-0">
           <p className="font-medium" data-testid={`text-goal-name-${goal.id}`}>{goal.name}</p>
           <p className="text-xs text-muted-foreground">
-            {goal.kind === 'checkbox' ? 'Daily checkbox' : `${PERIOD_LABEL[goal.period].adverb[0].toUpperCase()}${PERIOD_LABEL[goal.period].adverb.slice(1)} · ${describeTargets(goal.targets)}`}
+            {describeGoal(goal)}
             {' · since '}{fmtDay(goal.startsOn, { month: 'short', day: 'numeric', year: 'numeric' })}
           </p>
         </div>
@@ -69,8 +71,9 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
 
       {cur && (
         <p className="mt-3 text-xs text-muted-foreground" data-testid={`text-goal-period-${goal.id}`}>
-          This {PERIOD_LABEL[goal.period].noun}: <span className="text-foreground">{fmtPeriod(cur.periodStart, cur.periodEnd, goal.period)}</span>
+          This {goalWindowNoun(goal)}: <span className="text-foreground">{fmtPeriod(cur.periodStart, cur.periodEnd, goal.period)}</span>
           {goal.kind === 'duration' && <> · <span className="font-mono text-foreground">{fmtDur(cur.seconds)}</span> focused</>}
+          {goal.kind === 'checkbox' && cur.requiredDays != null && <> · <span className="font-mono text-foreground" data-testid={`text-goal-days-${goal.id}`}>{cur.completedDays ?? 0} of {cur.requiredDays}</span> days</>}
           {cur.reachedAt && <> · reached {new Date(cur.reachedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</>}
         </p>
       )}
@@ -79,19 +82,19 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
         <div className="relative mt-2 h-3 rounded-full bg-muted">
           {minT && maxT && <div className="absolute inset-y-0 rounded-full opacity-25" style={{ left: `${(minT.minutes / scaleMin) * 100}%`, width: `${((maxT.minutes - minT.minutes) / scaleMin) * 100}%`, backgroundColor: job.color }} />}
           <div className="grow-x absolute inset-y-0 left-0 w-full rounded-full" style={{ transform: `scaleX(${Math.min(1, cur.seconds / 60 / scaleMin)})`, backgroundColor: job.color }} />
-          {goal.targets.map((t, i) => (
+          {targets.map((t, i) => (
             <span key={i} className={cn('absolute -inset-y-1 w-0.5 rounded', t.role === 'maximum' ? 'bg-chart-2' : t.role === 'minimum' ? 'bg-primary' : 'bg-muted-foreground/50')} style={{ left: `${(t.minutes / scaleMin) * 100}%` }} title={`${t.role} ${t.minutes} min`} />
           ))}
         </div>
       )}
       {cur?.status === 'above-limit' && <p className="mt-2 text-xs text-accent-foreground">Past the ceiling you set. If something else is waiting, this might be a good moment to switch.</p>}
-      {cur?.status === 'pending' && maxT && !minT && <p className="mt-2 text-xs text-muted-foreground">Under the ceiling so far; a maximum is judged when the {PERIOD_LABEL[goal.period].noun} closes.</p>}
+      {cur?.status === 'pending' && maxT && !minT && <p className="mt-2 text-xs text-muted-foreground">Under the ceiling so far; a maximum is judged when the {goalWindowNoun(goal)} closes.</p>}
       {!evaluative && <p className="mt-2 text-xs text-muted-foreground">Reference only: shown for comparison, never scored or counted toward status.</p>}
 
       {!archived && (
         <label className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
           <Switch checked={goal.selected} onCheckedChange={(v) => patch({ selected: v }, v ? 'Goal now counts toward status' : 'Goal no longer counts toward status')} disabled={actions.updateGoal.isPending || !evaluative} data-testid={`switch-select-goal-${goal.id}`} />
-          {evaluative ? `Counts toward ${job.name}’s status (${job.goalMode.toUpperCase()})` : 'Reference goals can’t count toward status'}
+          {evaluative ? (goal.selected ? `Required for ${job.name}’s status` : `Not counted toward ${job.name}’s status`) : 'Reference goals can’t count toward status'}
         </label>
       )}
 
@@ -143,7 +146,7 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
         <div className="mt-4">
           <div className="mb-1 flex items-center justify-between gap-2">
             <p className="text-[11px] text-muted-foreground">
-              {histStart + 1}–{histEnd} of {history.length} {PERIOD_LABEL[goal.period].noun}{history.length === 1 ? '' : 's'}
+              {histStart + 1}–{histEnd} of {history.length} {goalWindowNoun(goal)}{history.length === 1 ? '' : 's'}{goal.recurrence && history.length >= 5000 ? ' (latest 5,000 shown)' : ''}
             </p>
             <div className="flex gap-1">
               <Button size="icon" variant="ghost" className="size-7" aria-label="Earlier goal history" disabled={histStart === 0}
@@ -152,15 +155,28 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
                 onClick={() => setHistoryOffset((n) => Math.max(0, n - 1))}><ChevronRight /></Button>
             </div>
           </div>
-          <GoalHistoryChart history={hist} targets={goal.targets} period={goal.period} color={job.color} />
+          <GoalHistoryChart history={hist} targets={targets} period={goal.period} color={job.color} />
           <p className="mt-5 text-[11px] text-muted-foreground">Target lines show current settings. Historical status uses the targets that applied in each period.</p>
+        </div>
+      )}
+      {goal.kind === 'checkbox' && goal.daysRequired != null && history.length > 0 && (
+        <div className="mt-4">
+          <p className="mb-1.5 text-[11px] text-muted-foreground">Recent {goalWindowNoun(goal)}s{goal.recurrence && history.length >= 5000 ? ', latest 5,000 kept' : ''}</p>
+          <ul className="max-h-40 space-y-1 overflow-y-auto pr-1 text-xs" data-testid={`list-frequency-history-${goal.id}`}>
+            {[...history].reverse().slice(0, 24).map((h, i) => (
+              <li key={`${h.periodStart}-${i}`} className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">{fmtPeriod(h.periodStart, h.periodEnd, goal.period)}</span>
+                <span className="flex items-center gap-2"><span className="font-mono">{h.completedDays ?? 0}/{h.requiredDays ?? goal.daysRequired}</span><StatusPill status={h.status} className="px-2 py-0 text-[10px]" /></span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {report && evaluative && (
         <p className="mt-3 text-xs text-muted-foreground">
           {report.eligiblePeriods > 0
-            ? <>Met <span className="font-mono text-foreground">{report.completedPeriods}</span> of <span className="font-mono text-foreground">{report.eligiblePeriods}</span> closed {PERIOD_LABEL[goal.period].noun}s · {fmtRate(report.consistencyRate)}</>
-            : `No closed ${PERIOD_LABEL[goal.period].noun}s yet. The current one isn’t scored until it ends.`}
+            ? <>Met <span className="font-mono text-foreground">{report.completedPeriods}</span> of <span className="font-mono text-foreground">{report.eligiblePeriods}</span> closed {goalWindowNoun(goal)}s · {fmtRate(report.consistencyRate)}</>
+            : `No closed ${goalWindowNoun(goal)}s yet. The current one isn’t scored until it ends.`}
         </p>
       )}
     </li>
@@ -195,15 +211,18 @@ export default function JobDetailPage() {
   }
 
   const chain = ancestry(data.jobs, job.id);
-  const children = data.jobs.filter((j) => j.parentId === job.id);
+  const children = childrenOf(data.jobs, job.id);
+  const descendants = descendantIds(data.jobs, job.id);
+  const memberships = parentsOf(job).map((id) => data.jobs.find((j) => j.id === id)).filter((j): j is Job => !!j);
+  const trackable = isTrackable(data.jobs, job);
   const liveChildren = children.filter((j) => !j.archivedAt);
-  const parentArchived = chain.length > 0 && !!chain[chain.length - 1].archivedAt;
   const goals = data.goals.filter((g) => g.jobId === job.id);
   const liveGoals = goals.filter((g) => !g.archivedAt);
   const archivedGoals = goals.filter((g) => g.archivedAt);
   const greport = new Map((report?.goals ?? []).map((g) => [g.goalId, g]));
   const reports = new Map(data.jobReports.map((r) => [r.jobId, r]));
-  const subtree = jobTree(data.jobs).filter((r) => chain.length >= 0 && r.job.id !== job.id);
+  const subtree = jobTree(data.jobs, false, true).filter((r) => descendants.has(r.job.id));
+  const minDepth = Math.min(...subtree.map((r) => r.depth));
   const active = data.activeSession;
   const isRunning = active?.activityId === job.id;
 
@@ -219,9 +238,11 @@ export default function JobDetailPage() {
     else actions.startTimer.mutate({ data: { activityId: job.id } }, h);
   };
   const toggleArchive = () => {
-    if (!job.archivedAt && liveChildren.length) { notify.fail('Archive or move its sub-jobs first.', 'This job still has active sub-jobs'); return; }
-    if (job.archivedAt && parentArchived) { notify.fail('Restore the parent job first.', 'Parent is archived'); return; }
-    actions.updateJob.mutate({ id: job.id, data: { archived: !job.archivedAt } }, { onSuccess: () => notify.ok(job.archivedAt ? 'Job restored' : 'Job archived; history stays'), onError: (e) => notify.fail(e) });
+    actions.updateJob.mutate({ id: job.id, data: { archived: !job.archivedAt } }, {
+      onSuccess: () => notify.ok(job.archivedAt ? 'Job restored' : 'Job archived; history stays',
+        job.archivedAt ? 'Its schedules stay paused until you resume them.' : liveChildren.length ? 'Sub-jobs stay active. Its schedules are paused.' : 'Its schedules are paused.'),
+      onError: (e) => notify.fail(e),
+    });
   };
 
   return (
@@ -231,7 +252,7 @@ export default function JobDetailPage() {
         {chain.map((a) => (<span key={a.id} className="flex items-center gap-1"><ChevronRight className="size-3" /><Link href={`/jobs/${a.id}`} className="hover:text-primary">{a.name}</Link></span>))}
       </nav>
       <PageHeader eyebrow={`${job.kind === 'obligation' ? 'Obligation' : 'Focused'} job${job.archivedAt ? ' · archived' : ''}`} title={job.name}>
-        {!job.archivedAt && (
+        {trackable && (
           <Button onClick={track} disabled={isRunning || actions.startTimer.isPending || actions.switchTimer.isPending} data-testid="button-track-job">
             {active ? <ArrowRightLeft /> : <Play className="fill-current" />} {isRunning ? 'Running now' : active ? 'Switch here' : 'Clock in'}
           </Button>
@@ -243,6 +264,13 @@ export default function JobDetailPage() {
         </Button>
       </PageHeader>
 
+      {(memberships.length > 1 || (!trackable && !job.archivedAt) || job.archivedAt) && (
+        <div className="rise mb-4 space-y-1 text-xs text-muted-foreground">
+          {memberships.length > 1 && <p data-testid="text-job-memberships">Inside {memberships.map((m, i) => <span key={m.id}>{i > 0 && ' and '}<Link href={`/jobs/${m.id}`} className="text-foreground hover:text-primary">{m.name}</Link></span>)}. Its time counts toward each.</p>}
+          {!trackable && !job.archivedAt && <p>Grouping only: clock in to one of its sub-jobs. Turn on direct time in Edit to change this.</p>}
+          {job.archivedAt && <p>Archived: no new timers, entries or schedules. <Link href="/archive" className="text-primary hover:underline" data-testid="link-job-archive">Manage in the archive</Link>, including permanent deletion.</p>}
+        </div>
+      )}
       <div className="rise rise-1 mb-5 grid grid-cols-2 gap-3 md:grid-cols-5">
         {[
           ['Today', report?.todaySeconds], ['This week', report?.weekSeconds], ['This month', report?.monthSeconds],
@@ -262,9 +290,7 @@ export default function JobDetailPage() {
       <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
         <Panel title="Goals" aside={!job.archivedAt && <Button size="sm" onClick={() => { setEditingGoal(null); setGoalOpen(true); }} data-testid="button-add-goal"><Plus /> Goal</Button>}>
           <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span>Status mode</span>
-            <span className="rounded-full bg-muted px-2.5 py-0.5 font-semibold text-foreground" data-testid="text-goal-mode">{job.goalMode.toUpperCase()}</span>
-            <span>{job.goalMode === 'any' ? 'meeting any selected goal is enough.' : 'every selected goal needs to be met.'} Each goal is checked against the same time independently; targets never add up.</span>
+            <span data-testid="text-goal-rule">Every goal switched on to count is required for this job’s status. Each is checked against the same time on its own; targets never add up.</span>
           </div>
           {liveGoals.length === 0 ? (
             <Empty title="No goals, and that’s fine">
@@ -297,7 +323,7 @@ export default function JobDetailPage() {
                   <div><p className="text-xs text-muted-foreground">28 days before</p><p className="font-display text-2xl">{fmtRate(report.previousRate)}</p><p className="text-[11px] text-muted-foreground">n = {report.previousPeriods}</p></div>
                   <div><p className="text-xs text-muted-foreground">Change</p><p className="font-display text-2xl" data-testid="text-improvement">{fmtPoints(report.improvementPoints)}</p><p className="text-[11px] text-muted-foreground">{report.improvementPoints == null ? 'needs 4+ reviews in each window' : 'percentage points'}</p></div>
                 </div>
-                <p className="mt-3 text-xs text-muted-foreground">Met {report.completedPeriods} of {report.eligiblePeriods} closed reviews overall. Goals sharing a cadence are combined with {job.goalMode.toUpperCase()}; daily, weekly and monthly reviews are each counted once in their own period.</p>
+                <p className="mt-3 text-xs text-muted-foreground">Met {report.completedPeriods} of {report.eligiblePeriods} closed reviews overall. Goals sharing a cadence are reviewed together and each counted goal must be met; daily, weekly and monthly reviews are each counted once in their own period.</p>
                 {report.reviews.length > 0 && (
                   <ul className="mt-3 max-h-48 space-y-1 overflow-y-auto pr-1 text-xs">
                     {[...report.reviews].reverse().slice(0, 20).map((r) => (
@@ -317,13 +343,13 @@ export default function JobDetailPage() {
               <p className="text-sm text-muted-foreground">None. Split this job when you want to see its parts separately.</p>
             ) : (
               <ul className="space-y-0.5">
-                {subtree.filter((r) => isDescendant(data.jobs, r.job, job.id)).map(({ job: c, depth }) => (
+                {subtree.map(({ job: c, depth }) => (
                   <li key={c.id}>
                     <Link href={`/jobs/${c.id}`} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted" data-testid={`link-subjob-${c.id}`}>
-                      <span style={{ width: (depth - chain.length - 1) * 14 }} />
+                      <span style={{ width: (depth - minDepth) * 14 }} />
                       <CornerDownRight className="size-3.5 text-muted-foreground/60" />
                       <Dot color={c.color} />
-                      <span className="flex-1 truncate">{c.name}</span>
+                      <span className="flex-1 truncate">{c.name}{parentsOf(c).length > 1 ? <span className="ml-1 text-[11px] text-muted-foreground">shared</span> : null}</span>
                       <span className="font-mono text-xs tabular text-muted-foreground">{fmtDur(reports.get(c.id)?.weekSeconds ?? 0)} wk</span>
                     </Link>
                   </li>
@@ -335,6 +361,13 @@ export default function JobDetailPage() {
             )}
           </Panel>
         </div>
+
+        {report && ((report.allocations ?? []).some((a) => !a.direct) || report.plannedWeekSeconds != null) && (
+          <Panel title="Planned vs actual this week" className="lg:col-span-2">
+            <AllocationTable report={report} jobs={data.jobs} />
+            <div className="mt-4 border-t border-border pt-3"><AllocationNotes /></div>
+          </Panel>
+        )}
 
         <Panel title="Daily time" className="lg:col-span-2" aside={
           <div className="flex items-center gap-1">
@@ -358,12 +391,4 @@ export default function JobDetailPage() {
       <GoalDialog open={goalOpen} onOpenChange={setGoalOpen} goal={editingGoal} job={job} today={data.today} />
     </div>
   );
-}
-
-function isDescendant(jobs: Job[], j: Job, rootId: string): boolean {
-  const byId = new Map(jobs.map((x) => [x.id, x]));
-  let p = j.parentId;
-  const seen = new Set<string>();
-  while (p && !seen.has(p)) { if (p === rootId) return true; seen.add(p); p = byId.get(p)?.parentId ?? null; }
-  return false;
 }

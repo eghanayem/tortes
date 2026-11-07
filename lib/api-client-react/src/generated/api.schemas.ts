@@ -125,6 +125,66 @@ export type Habit = HabitInput & ({
   archivedAt: string | null;
 });
 
+export type RecurrenceUnit = typeof RecurrenceUnit[keyof typeof RecurrenceUnit];
+
+
+export const RecurrenceUnit = {
+  minute: 'minute',
+  hour: 'hour',
+  day: 'day',
+  week: 'week',
+  month: 'month',
+} as const;
+
+export interface Recurrence {
+  /**
+     * @minimum 1
+     * @maximum 10000
+     */
+  count: number;
+  unit: RecurrenceUnit;
+  anchor: string;
+}
+
+export interface ScheduleInput {
+  jobId: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  start: string;
+  /**
+     * @maximum 525600
+     * @exclusiveMinimum 0
+     */
+  durationMinutes: number;
+  every: Recurrence;
+  timezone: string;
+  /** @maxLength 5000 */
+  notes: string;
+}
+
+export interface ScheduleUpdate {
+  enabled?: boolean;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name?: string;
+  /** @maxLength 5000 */
+  notes?: string;
+}
+
+export type Schedule = ScheduleInput & ({
+  id: string;
+  enabled: boolean;
+  nextStart: string;
+  skipped: number;
+  /** @nullable */
+  lastIssue: string | null;
+});
+
 export interface SessionInput {
   activityId: string;
   start: string;
@@ -133,6 +193,8 @@ export interface SessionInput {
   task: string;
   /** @maxLength 5000 */
   notes: string;
+  /** @maxLength 5000 */
+  afterNotes?: string;
 }
 
 export type SessionKind = typeof SessionKind[keyof typeof SessionKind];
@@ -141,6 +203,15 @@ export type SessionKind = typeof SessionKind[keyof typeof SessionKind];
 export const SessionKind = {
   focused: 'focused',
   obligation: 'obligation',
+} as const;
+
+export type SessionSource = typeof SessionSource[keyof typeof SessionSource];
+
+
+export const SessionSource = {
+  manual: 'manual',
+  timer: 'timer',
+  scheduled: 'scheduled',
 } as const;
 
 export interface Session {
@@ -154,6 +225,10 @@ export interface Session {
   kind: SessionKind;
   /** @nullable */
   groupId: string | null;
+  afterNotes?: string;
+  source?: SessionSource;
+  /** @nullable */
+  scheduleId?: string | null;
 }
 
 export interface TimerInput {
@@ -170,6 +245,8 @@ export interface TimerStopInput {
   expectedActiveId: string;
   /** @maxLength 5000 */
   notes?: string;
+  /** @maxLength 5000 */
+  afterNotes?: string;
 }
 
 export interface DayTotal {
@@ -255,6 +332,8 @@ export interface JobInput {
   kind: JobInputKind;
   /** @nullable */
   parentId: string | null;
+  parentIds?: string[];
+  trackDirect?: boolean;
   goalMode: JobInputGoalMode;
 }
 
@@ -293,7 +372,7 @@ export const GoalTargetRole = {
 
 export interface GoalTarget {
   /**
-     * @maximum 44640
+     * @maximum 5256000
      * @exclusiveMinimum 0
      */
   minutes: number;
@@ -309,6 +388,17 @@ export interface GoalInput {
   name: string;
   kind: GoalInputKind;
   period: GoalInputPeriod;
+  recurrence?: Recurrence;
+  /**
+     * @minimum 1
+     * @maximum 100000
+     */
+  daysRequired?: number;
+  /**
+     * @minimum 0
+     * @maximum 5256000
+     */
+  qualifyingMinutes?: number;
   /** @maxItems 4 */
   targets: GoalTarget[];
   selected: boolean;
@@ -368,6 +458,8 @@ export interface GoalPeriod {
   closed: boolean;
   /** @nullable */
   reachedAt: string | null;
+  completedDays?: number;
+  requiredDays?: number;
 }
 
 export interface GoalReport {
@@ -423,6 +515,30 @@ export interface JobReview {
   status: JobReviewStatus;
 }
 
+export type JobReportPlanSource = typeof JobReportPlanSource[keyof typeof JobReportPlanSource];
+
+
+export const JobReportPlanSource = {
+  explicit: 'explicit',
+  children: 'children',
+  none: 'none',
+} as const;
+
+export interface JobAllocation {
+  jobId: string;
+  name: string;
+  direct: boolean;
+  seconds: number;
+  /** @nullable */
+  plannedSeconds: number | null;
+  /** @nullable */
+  plannedPercent: number | null;
+  /** @nullable */
+  actualPercent: number | null;
+  /** @nullable */
+  actualOfPlanPercent: number | null;
+}
+
 export interface JobReport {
   jobId: string;
   ownSeconds: number;
@@ -444,6 +560,10 @@ export interface JobReport {
   eligiblePeriods: number;
   recentPeriods: number;
   previousPeriods: number;
+  /** @nullable */
+  plannedWeekSeconds?: number | null;
+  planSource?: JobReportPlanSource;
+  allocations?: JobAllocation[];
 }
 
 export interface InsightEntry {
@@ -484,6 +604,7 @@ export interface TrackerState {
   checkins: Checkin[];
   jobReports: JobReport[];
   insights: JobInsights;
+  schedules?: Schedule[];
 }
 
 export type JobUpdateKind = typeof JobUpdateKind[keyof typeof JobUpdateKind];
@@ -512,6 +633,8 @@ export interface JobUpdate {
   kind?: JobUpdateKind;
   /** @nullable */
   parentId?: string | null;
+  parentIds?: string[];
+  trackDirect?: boolean;
   goalMode?: JobUpdateGoalMode;
   archived?: boolean;
 }

@@ -18,6 +18,8 @@ export interface JobUpdate {
   kind?: JobUpdateKind;
   /** @nullable */
   parentId?: string | null;
+  parentIds?: string[];
+  trackDirect?: boolean;
   goalMode?: JobUpdateGoalMode;
   archived?: boolean;
 }

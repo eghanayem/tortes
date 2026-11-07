@@ -9,7 +9,7 @@ import type { GoalTargetRole } from './goalTargetRole';
 
 export interface GoalTarget {
   /**
-     * @maximum 44640
+     * @maximum 5256000
      * @exclusiveMinimum 0
      */
   minutes: number;

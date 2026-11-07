@@ -3,44 +3,55 @@ import type { Request } from "express";
 import {
   CreateJobBody, UpdateJobBody, UpdateJobParams, CreateGoalBody, UpdateGoalBody,
   UpdateGoalParams, SetGoalCheckinBody,
+  DeleteJobParams,
 } from "@workspace/api-zod";
 import { type Records, checkName, checkColor, requireValue, activeSession } from "../lib/tracker-records";
 import {
-  jobById, jobPath, validateParent, validateTargets, goalById, saveGoalVersion, validateGoalStart,
+  jobById, jobPath, eraseJob, validateParent, validateTargets, goalById, saveGoalVersion, validateGoalStart,
 } from "../lib/jobs-model";
 import { dayKey, validDay } from "../lib/tracker-time";
+import { validateRecurrence } from "../lib/recurrence";
 
 export type MutationRegistrar = <T>(
-  method: "post" | "patch" | "put", path: string, schema: { parse: (input: unknown) => T },
+  method: "post" | "patch" | "put" | "delete", path: string, schema: { parse: (input: unknown) => T },
   fn: (records: Records, input: T, req: Request) => void,
 ) => void;
 
 export function installJobRoutes(mutate: MutationRegistrar): void {
   mutate("post", "/steady/jobs", CreateJobBody, (records, input) => {
-    validateParent(records, null, input.parentId);
+    const parents = [...new Set(input.parentIds ?? (input.parentId ? [input.parentId] : []))];
+    for (const parent of parents) validateParent(records, null, parent);
     const id = randomUUID(), now = new Date().toISOString();
     records.jobs!.push({
       ...input, id, name: checkName(input.name), color: checkColor(input.color),
+      parentIds: parents, parentId: parents[0] ?? null, trackDirect: input.trackDirect ?? true, goalMode: "all",
       createdAt: now, archivedAt: null,
     });
     records.activePeriods[id] = [{ start: now, end: null }];
-    (records.jobModes ??= {})[id] = [{ effectiveOn: dayKey(now, records.timezone), mode: input.goalMode }];
+    (records.jobModes ??= {})[id] = [{ effectiveOn: dayKey(now, records.timezone), mode: "all" }];
   });
 
   mutate("patch", "/steady/jobs/:id", UpdateJobBody, (records, input, req) => {
     const { id } = UpdateJobParams.parse(req.params);
     const job = jobById(records, id, true);
     const now = new Date().toISOString(), today = dayKey(now, records.timezone);
-    if (input.parentId !== undefined) {
-      validateParent(records, id, input.parentId);
+    if (input.parentIds !== undefined || input.parentId !== undefined) {
+      const parents = [...new Set(input.parentIds ?? (input.parentId ? [input.parentId] : []))];
+      for (const parent of parents) validateParent(records, id, parent);
       requireValue(!activeSession(records) ||
         !jobPath(records, activeSession(records)!.activityId).includes(id),
       "Clock out before moving a job that is currently being tracked.");
-      job.parentId = input.parentId;
+      job.parentIds = parents; job.parentId = parents[0] ?? null;
+    }
+    if (input.trackDirect !== undefined) {
+      requireValue(input.trackDirect || activeSession(records)?.activityId !== id,
+        "Clock out before disabling direct tracking.");
+      job.trackDirect = input.trackDirect;
     }
     if (input.name !== undefined) job.name = checkName(input.name);
     if (input.color !== undefined) job.color = checkColor(input.color);
     if (input.kind !== undefined) job.kind = input.kind;
+    requireValue(input.goalMode === undefined || input.goalMode === "all", "Every selected goal must be met. Deselect goals you do not want to count.");
     if (input.goalMode !== undefined && input.goalMode !== job.goalMode) {
       const history = (records.jobModes ??= {})[id] ??= [{
         effectiveOn: dayKey(job.createdAt, records.timezone), mode: job.goalMode,
@@ -50,25 +61,31 @@ export function installJobRoutes(mutate: MutationRegistrar): void {
       job.goalMode = input.goalMode;
     }
     if (input.archived === true && !job.archivedAt) {
-      requireValue(!records.jobs!.some(j => j.parentId === id && !j.archivedAt),
-        "Archive or move this job's sub-jobs first.");
-      requireValue(activeSession(records)?.activityId !== id, "Clock out before archiving this job.");
+      requireValue(!activeSession(records) || !jobPath(records, activeSession(records)!.activityId).includes(id),
+        "Clock out of this job or its sub-jobs before archiving it.");
       job.archivedAt = now;
       const periods = records.activePeriods[id] ??= [{ start: job.createdAt, end: null }];
       if (periods.at(-1)) periods.at(-1)!.end = now;
+      for (const schedule of records.schedules ?? []) if (schedule.jobId === id) schedule.enabled = false;
     }
     if (input.archived === false && job.archivedAt) {
-      if (job.parentId) jobById(records, job.parentId);
       job.archivedAt = null;
       (records.activePeriods[id] ??= []).push({ start: now, end: null });
     }
+  });
+  mutate("delete", "/steady/jobs/:id", { parse: () => ({}) }, (records, _input, req) => {
+    eraseJob(records, DeleteJobParams.parse(req.params).id);
   });
 
   mutate("post", "/steady/goals", CreateGoalBody, (records, input) => {
     jobById(records, input.jobId);
     validateGoalStart(input.startsOn);
     validateTargets(input.kind, input.targets);
-    requireValue(input.kind !== "checkbox" || input.period === "day", "Checkbox habits use a daily schedule.");
+    if (input.recurrence) {
+      validateRecurrence(input.recurrence, records.timezone);
+      requireValue(dayKey(input.recurrence.anchor, records.timezone) >= input.startsOn, "The interval anchor cannot precede the goal start date.");
+    }
+    requireValue(input.daysRequired === undefined || input.kind === "checkbox", "Days-per-period goals use the checkbox/frequency type.");
     const id = randomUUID();
     const goal = { ...input, id, name: checkName(input.name), archivedAt: null };
     records.goals!.push(goal);
@@ -103,6 +120,7 @@ export function installJobRoutes(mutate: MutationRegistrar): void {
 
   mutate("put", "/steady/checkins", SetGoalCheckinBody, (records, input) => {
     const goal = goalById(records, input.goalId);
+    jobById(records, goal.jobId);
     requireValue(goal.kind === "checkbox", "Only checkbox goals can be checked off manually.");
     requireValue(validDay(input.date) && input.date >= goal.startsOn, "Choose a scheduled date on or after the goal starts.");
     requireValue(input.date <= dayKey(Date.now(), records.timezone), "Future days cannot be checked off.");

@@ -5,7 +5,8 @@ import type { Goal, GoalPeriod, Job } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Dot, Empty, ErrorPage, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
 import { GoalDialog, JobDialog, StatusPill } from '@/components/steady/job-bits';
-import { PERIOD_LABEL, addDays, describeTargets, fmtDay, fmtDur, fmtPeriod, jobTree, usePageMeta, useTracker } from '@/lib/steady';
+import { AllocationNotes, AllocationTable } from '@/components/steady/allocation';
+import { addDays, describeGoal, fmtDay, fmtDur, fmtPeriod, jobTree, usePageMeta, useTracker } from '@/lib/steady';
 import { cn } from '@/lib/utils';
 
 export default function PlanningPage() {
@@ -32,6 +33,9 @@ export default function PlanningPage() {
   const weekOf = (id: string) => reports.get(id)?.weekSeconds ?? 0;
   const rows = jobTree(data.jobs, true).filter(({ job }) => !job.archivedAt || weekOf(job.id) > 0);
   const maxWeek = Math.max(1, ...rows.map((r) => weekOf(r.job.id)));
+  const allocJobs = jobTree(data.jobs, true, true)
+    .map(({ job }) => ({ job, report: reports.get(job.id) }))
+    .filter((x): x is { job: Job; report: NonNullable<typeof x.report> } => !!x.report && (x.report.allocations ?? []).some((a) => !a.direct) && (!x.job.archivedAt || x.report.weekSeconds > 0));
   // For each goal, the period that overlaps the viewed week (or the current one).
   const periodFor = (g: Goal): GoalPeriod | undefined => {
     const gr = reports.get(g.jobId)?.goals.find((x) => x.goalId === g.id);
@@ -68,11 +72,11 @@ export default function PlanningPage() {
             </div>
           ) : (
             <ul className="divide-y divide-border">
-              {rows.map(({ job, depth }) => {
+              {rows.map(({ job, depth, key }) => {
                 const wk = weekOf(job.id);
                 const goals = data.goals.filter((g) => g.jobId === job.id && !g.archivedAt && g.startsOn < data.weekEnd);
                 return (
-                  <li key={job.id} className="grid gap-3 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]" data-testid={`row-plan-${job.id}`}>
+                  <li key={key} className="grid gap-3 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]" data-testid={`row-plan-${job.id}`}>
                     <div style={{ paddingLeft: depth * 18 }}>
                       <div className="flex items-center gap-2">
                         {depth > 0 && <CornerDownRight className="size-3.5 text-muted-foreground/50" />}
@@ -93,8 +97,8 @@ export default function PlanningPage() {
                           <Link key={g.id} href={`/jobs/${job.id}`} className={`rounded-xl border border-card-border bg-background/60 px-3 py-1.5 text-xs hover:border-primary ${g.selected ? '' : 'opacity-70'}`} data-testid={`chip-goal-${g.id}`}>
                             <span className="flex items-center gap-2"><span className="font-medium">{g.name}</span>{p && <StatusPill status={p.status} className="px-2 py-0 text-[10px]" />}</span>
                             <span className="text-muted-foreground">
-                              {PERIOD_LABEL[g.period].adverb} · {describeTargets(g.targets)}
-                              {p && <> · {g.kind === 'checkbox' ? (p.checked ? 'done' : 'not checked') : fmtDur(p.seconds)} in {fmtPeriod(p.periodStart, p.periodEnd, g.period)}</>}
+                              {describeGoal(g)}
+                              {p && <> · {g.kind === 'checkbox' ? (p.requiredDays != null ? `${p.completedDays ?? 0} of ${p.requiredDays} days` : p.checked ? 'done' : 'not checked') : fmtDur(p.seconds)} in {fmtPeriod(p.periodStart, p.periodEnd, g.period)}</>}
                             </span>
                           </Link>
                         );
@@ -108,7 +112,23 @@ export default function PlanningPage() {
               })}
             </ul>
           )}
-          {rows.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Week totals roll up sub-jobs once each and count focused time only. Goals show the period that covers this week in their own cadence: a monthly goal shows its month, not a weekly slice. Status mode per job (ANY/ALL) is set on the job.</p>}
+          {rows.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Week totals roll up sub-jobs once each and count focused time only. Goals show the period that covers this week in their own cadence: a monthly goal shows its month, not a weekly slice. Every goal counted toward a job’s status is required.</p>}
+        </Panel>
+
+        <Panel title="Planned vs actual" className="lg:col-span-2" aside={<span className="text-xs text-muted-foreground">shares of each parent’s week</span>}>
+          {allocJobs.length === 0 ? (
+            <Empty title="Nothing to compare yet">Give a job with sub-jobs a time target, or give its sub-jobs targets, and its plan shows up here beside what actually happened.</Empty>
+          ) : (
+            <div className="space-y-6">
+              {allocJobs.map(({ job, report }) => (
+                <section key={job.id} data-testid={`section-allocation-${job.id}`}>
+                  <h3 className="mb-2 flex items-center gap-2 font-display text-lg"><Dot color={job.color} /><Link href={`/jobs/${job.id}`} className="hover:text-primary">{job.name}</Link></h3>
+                  <AllocationTable report={report} jobs={data.jobs} />
+                </section>
+              ))}
+            </div>
+          )}
+          <div className="mt-5 border-t border-border pt-4"><AllocationNotes /></div>
         </Panel>
 
         <Panel title="Days" aside={<span className="text-xs text-muted-foreground">{fmtDur(weekFocused)} focused · {fmtDur(weekObl)} obligations</span>}>

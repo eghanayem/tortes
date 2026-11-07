@@ -6,15 +6,20 @@ A personal clock-in application organized into jobs and nested sub-jobs, with fl
 
 - This is an independent application. Do not integrate with Habits First.
 - New users start with no jobs, activities, habits, or other preset records. Never add examples as real user data.
-- Jobs may have arbitrary-depth sub-jobs. Parent goals use focused time recorded directly on the parent or anywhere in its descendants, counting each session once.
-- A job can have multiple selected goals and either ANY or ALL completion logic. The same work counts toward each goal: ALL of a two-hour and a three-hour minimum requires three hours, not five.
-- Goals can recur daily, weekly, or monthly. Duration target numbers are independently marked minimum, maximum, or reference; references never impose a constraint or qualify completion. Daily checkbox goals need no timer and contribute no elapsed time.
+- Jobs may have arbitrary-depth sub-jobs and multiple parents simultaneously. A coding class can belong to both Coding and Classes. Each parent counts a session once even when several paths reach it; overall time also counts it once.
+- Every selected goal must be met for now; sub-goals and alternative groups have not been specified. The same work counts toward every selected goal: two-hour and three-hour minimums require three hours, not five.
+- When parent targets are not explicitly set, derive planning targets from child targets, deduplicating shared target sources. Explicit parent targets override this derivation.
+- Goals support calendar day/week/month schedules or anchored intervals of any positive whole number of minutes, hours, days, weeks or calendar months. Duration values remain independent of the repeat interval, e.g. 363 minutes every seven months.
+- Duration target numbers are independently marked minimum, maximum, or reference; references never impose a constraint or qualify completion. Frequency goals count distinct dates per period, through check-ins or recorded time meeting a configurable daily threshold. Check-ins contribute no elapsed time.
+- Archive means the job can receive no new work, not that its history is removed. The Archive area offers confirmed permanent deletion of that job's own records; shared sub-jobs are retained and detached rather than silently deleted.
+- Parent jobs can optionally require tracking a sub-job instead of tracking directly. This restriction applies only while active children exist.
+- Scheduled automatic logging records a specified duration at a specified recurring time, including intervals such as 27 minutes every 23 hours. It is not device/activity detection. Session notes before/during and after are separate; the session label has no behavioral meaning.
 - Sessions are actual recorded time; targets are planning requirements or references; checkbox achievements are separate records. Never add these together as separate amounts of work.
 - Time is information for planning, not a score of personal worth. No penalties for breaks, missed targets, over-budget work, or timer corrections.
 - Tracking must work without a habit. Thinking, planning, and being stuck may count; do not infer effort from clicks, keyboard activity, or visible output.
 - Breaks do not count; obligations are recorded separately from focused work.
 - Prioritize reliable records, usable timers and goal history. Graphs and comparisons must use actual records and clearly state their periods and sample sizes; do not invent achievements or rankings to fill an empty screen.
-- Grades, Canvas/PrairieLearn integrations, automatic tracking, real device blocking, and Screen Time access are out of scope.
+- Grades, Canvas/PrairieLearn integrations, automatic device/activity detection, real device blocking, and Screen Time access are out of scope.
 - Habit completion is a lasting historical achievement. Any future access/unlock feature must have separate state and must never spend or erase habit history.
 
 ## Run & operate
@@ -25,6 +30,7 @@ A personal clock-in application organized into jobs and nested sub-jobs, with fl
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate the API client and validators
 - `pnpm --filter @workspace/db run push` — development schema changes
 - `pnpm --filter @workspace/scripts exec tsx --test ../artifacts/api-server/src/lib/jobs-report.test.ts` — focused goal and hierarchy regression checks
+- `pnpm --filter @workspace/scripts exec tsx --test ../artifacts/api-server/src/lib/flexible-jobs.test.ts` — shared hierarchy, intervals, erasure and scheduled-session regression checks
 - Production schema changes use the Publish flow, not startup-time migrations.
 
 ## Structure
@@ -40,12 +46,18 @@ A personal clock-in application organized into jobs and nested sub-jobs, with fl
 
 - First prototype has no accounts. Each browser has an opaque HttpOnly, Secure, partitioned workspace cookie; the database stores its hash, not the cookie. Clearing browser data loses access to that workspace. Cross-device synchronization requires a future account-linking flow.
 - Personal records are a single atomic JSONB workspace document. Row locks serialize all timer changes, preserving the one-active-session invariant across tabs. This favors prototype correctness over analytical SQL convenience.
-- Sessions retain their recorded ancestor path and focused/obligation classification. Moving a job changes future rollups, not previous work; reassigning a corrected session intentionally adopts the new job's classification and path. This prevents reorganizing jobs from silently rewriting earlier planning evidence.
+- Sessions retain their recorded ancestor graph (including edges, not just a flattened set) and focused/obligation classification. Moving a job changes future rollups, not previous work; reassigning a corrected session intentionally adopts the new job's classification and graph. This prevents reorganizing jobs from silently rewriting earlier planning evidence.
+- Parent memberships form a directed acyclic graph, not a single-parent tree. Permanent deletion erases that job's own sessions and removes its historical edges. Retained descendants keep their own data, but ancestors reachable only through the deleted job lose that time; ancestors still reachable through another historical branch retain it.
+- Archived parents keep existing recorded rollups but are omitted from newly recorded ancestor paths. Children need not be archived; active work must be clocked out before archiving an ancestor.
 - Goal histories are reconstructed from durable sessions, checkbox records, goal revisions and active periods. Checkbox writes are idempotent per goal/date. Correcting or deleting sessions recomputes ancestors and completion times; another session never creates another completion for the same period.
 - Editing targets or goal selection revises the current and future period but preserves prior closed-period definitions. Goal cadence, type, start and job are immutable after creation; archive and create a new goal to change these.
 - Minimum goals may be met early. Maximum and ranged goals only finalize as met when the period closes, because more work could still exceed the ceiling. Above-limit work remains recorded and gets a gentle switch-focus suggestion, never a penalty.
-- Goals retain their own cadence. The overall job status combines current-period goal statuses with ANY/ALL without summing requirements. Daily history is an as-of-day snapshot, not a repeated weekly/monthly achievement.
-- Rankings apply ANY/ALL among same-cadence selected goals for fully scheduled closed periods, then pool these reviews across cadences. Current, partial starting/archived, reference-only and unselected periods are unscored. Consistency uses the last 28 days with at least four reviews for rankings; improvement compares the prior 28 days and needs four in each window. The UI discloses this methodology.
+- Goals retain their own cadence. Current overall status requires every selected goal without summing duration requirements. Daily history is an as-of-day snapshot, not a repeated weekly/monthly achievement. Old closed reviews retain their historical completion rule.
+- Rankings combine selected goals among matching native periods, then pool reviews across cadences. Current, partial starting/archived, reference-only and unselected periods are unscored. Consistency uses the last 28 days with at least four reviews for rankings; improvement compares the prior 28 days and needs four in each window. Custom-interval histories and rankings use at most the latest 5,000 native periods per goal, disclosed in the UI and methodology.
+- Planning percentages compare the displayed week's prorated targets and recorded time, not achievement equivalence between cadences. Direct parent work is a separate allocation row. Shared sub-job rows may overlap; never imply their shares must add up to 100%.
+- Calendar-day/week/month recurrences preserve the anchored local clock and clamp month ends against the original anchor; minute/hour recurrences measure elapsed time. Seven months never means 28 weeks.
+- Scheduled entries are generated only after their end time, under the workspace row lock, with an atomic occurrence cursor. Overlapping occurrences are visibly skipped, not doubled. Cursors prevent corrected/deleted generated entries from being recreated. Pause/resume skips paused time; deleting a schedule keeps its generated history; archiving its job pauses it.
+- The server processes enabled schedules every 30 seconds and catches up on access or after downtime, at most 10,000 occurrences per schedule per pass. A sleeping/unavailable server cannot write at the exact scheduled moment, but finished occurrences catch up when it runs again.
 - The legacy migration preserves recorded work and backs up the original configuration inside the workspace document; only unchanged, never-used starter templates are hidden. No new templates are seeded. Legacy activity/group/habit mutation routes return an explicit refresh instruction.
 - Calendar calculations use the browser's IANA timezone and local midnight/week boundaries, including daylight-saving transitions. Original sessions are preserved across reporting boundaries.
 - Completed-week averages exclude the current partial week. Zero-work weeks are included only within tracked active periods; archived gaps are excluded. Targets never become actual work.

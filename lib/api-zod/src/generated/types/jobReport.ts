@@ -6,7 +6,9 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { GoalReport } from './goalReport';
+import type { JobAllocation } from './jobAllocation';
 import type { JobDay } from './jobDay';
+import type { JobReportPlanSource } from './jobReportPlanSource';
 import type { JobReportStatus } from './jobReportStatus';
 import type { JobReview } from './jobReview';
 
@@ -31,4 +33,8 @@ export interface JobReport {
   eligiblePeriods: number;
   recentPeriods: number;
   previousPeriods: number;
+  /** @nullable */
+  plannedWeekSeconds?: number | null;
+  planSource?: JobReportPlanSource;
+  allocations?: JobAllocation[];
 }

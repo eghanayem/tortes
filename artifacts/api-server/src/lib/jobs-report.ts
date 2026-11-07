@@ -1,6 +1,8 @@
 import type { Records, Snapshot, SessionRecord } from "./tracker-records";
-import { type Goal, type GoalStatus, type GoalPeriodResult, jobPath } from "./jobs-model";
+import { type Goal, type GoalStatus, type GoalPeriodResult, jobPath, parentIds } from "./jobs-model";
 import { dayKey, monday, addDays, midnight, eachDay, overlap } from "./tracker-time";
+import { goalWindow, occurrence, recurrenceIndex } from "./recurrence";
+import { allocationReports } from "./job-allocations";
 
 export function periodBounds(date: string, period: Goal["period"]): [string, string] {
   if (period === "day") return [date, addDays(date, 1)];
@@ -27,7 +29,7 @@ export function combineStatuses(statuses: GoalStatus[], mode: "any" | "all"): Go
 }
 
 export function jobsReport(records: Records, selectedWeek: string, now = Date.now()):
-  Pick<Snapshot, "jobs" | "goals" | "checkins" | "jobReports" | "insights"> {
+  Pick<Snapshot, "jobs" | "goals" | "checkins" | "jobReports" | "insights" | "schedules"> {
   const jobs = records.jobs ?? [], goals = records.goals ?? [], checkins = records.checkins ?? [];
   const today = dayKey(now, records.timezone);
   const bounds = new Map<string, number>();
@@ -45,6 +47,7 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
       const [start, end] = sessionBounds.get(s)!;
       return n + overlap(start, Math.min(end, cutoff), bound(from), bound(to));
     }, 0);
+  const instant = (value: string) => value.length === 10 ? bound(value) : Date.parse(value);
   const activeGoalOn = (goal: Goal, date: string) => {
     const periods = records.goalPeriods?.[goal.id] ?? [{
       start: goal.startsOn, end: goal.archivedAt ? dayKey(goal.archivedAt, records.timezone) : null,
@@ -77,26 +80,44 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
   const evaluate = (goal: Goal, asOf: string): GoalPeriodResult => {
     const key = `${goal.id}:${asOf}`;
     if (cache.has(key)) return cache.get(key)!;
-    const [from, to] = periodBounds(asOf, goal.period);
-    const closed = to <= addDays(asOf, 1) && to <= today;
-    const through = addDays(asOf < today ? asOf : today, 1);
-    const cutoff = Math.min(bound(through), now);
-    const { targets } = versionAt(goal, from, to, asOf);
-    const dates = eachDay(from, addDays(to < through ? to : through, -1))
+    const asOfDay = asOf.length === 10 ? asOf : dayKey(asOf, records.timezone);
+    const cutoff = asOf.length === 10 ? Math.min(bound(addDays(asOfDay, 1)), now) : Math.min(Date.parse(asOf) + 1, now);
+    const window = goalWindow(goal, Math.min(cutoff - 1, now), records.timezone);
+    const { from, to, start, end } = window;
+    const closed = end <= cutoff;
+    const { targets } = versionAt(goal, from, to, asOfDay);
+    const firstDay = dayKey(start, records.timezone), lastDay = dayKey(end - 1, records.timezone);
+    const dates = eachDay(firstDay, dayKey(Math.min(end, cutoff) - 1, records.timezone))
       .filter(d => activeGoalOn(goal, d));
     const sessions = associated.get(goal.jobId) ?? [];
-    const seconds = dates.reduce((n, d) => n + duration(sessions, d, addDays(d, 1), cutoff), 0);
+    const chunks: { start: number; end: number; date: string }[] = [];
+    for (const date of dates) for (const session of sessions) {
+      const [left, right] = sessionBounds.get(session)!;
+      const begin = Math.max(left, start, bound(date));
+      const finish = Math.min(right, end, bound(addDays(date, 1)), cutoff);
+      if (finish > begin) chunks.push({ start: begin, end: finish, date });
+    }
+    const seconds = chunks.reduce((n, c) => n + (c.end - c.start) / 1000, 0);
     const completedCheckins = checkins.filter(c => c.goalId === goal.id && c.completed &&
-      c.date >= from && c.date < to && c.date <= asOf && activeGoalOn(goal, c.date));
-    const checked = completedCheckins.length > 0;
+      c.date >= firstDay && c.date <= lastDay && c.date <= asOfDay && activeGoalOn(goal, c.date) &&
+      (!goal.recurrence || !["minute", "hour"].includes(goal.recurrence.unit) ||
+        (!!c.completedAt && Date.parse(c.completedAt) >= start && Date.parse(c.completedAt) < end)));
+    const qualifiedDays = new Set(completedCheckins.map(c => c.date));
+    if (goal.daysRequired !== undefined) {
+      const byDay = new Map<string, number>();
+      for (const chunk of chunks) byDay.set(chunk.date, (byDay.get(chunk.date) ?? 0) + (chunk.end - chunk.start) / 60_000);
+      for (const [date, minutes] of byDay) if (minutes > 0 && minutes >= (goal.qualifyingMinutes ?? 0)) qualifiedDays.add(date);
+    }
+    const requiredDays = goal.daysRequired ?? 1, completedDays = qualifiedDays.size;
+    const checked = completedDays >= requiredDays;
     const min = targets.find(t => t.role === "minimum")?.minutes;
     const max = targets.find(t => t.role === "maximum")?.minutes;
     const reference = targets.find(t => t.role === "reference")?.minutes;
     let status: GoalStatus = "pending";
-    const scheduled = dates.length > 0;
+    const scheduled = dates.length > 0 && (!goal.recurrence || start >= Date.parse(goal.recurrence.anchor));
     // Closed partial starting/archived periods are visible but unscored, rather
     // than counted as failures against a full week's/month's requirement.
-    const fullSchedule = eachDay(from, addDays(to, -1)).every(d =>
+    const fullSchedule = eachDay(firstDay, lastDay).every(d =>
       activeGoalOn(goal, d) && activeJobOn(goal.jobId, d));
     if (!scheduled || (closed && !fullSchedule)) status = "inactive";
     else if (!evaluative(goal, targets)) status = "reference";
@@ -108,17 +129,25 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
 
     let reachedAt: string | null = null;
     if (goal.kind === "checkbox") {
-      reachedAt = completedCheckins.map(c => c.completedAt).filter((s): s is string => !!s).sort()[0] ?? null;
+      if (checked) {
+        const completions = [...qualifiedDays].sort().map(date => {
+          const check = completedCheckins.find(c => c.date === date)?.completedAt;
+          const dayChunks = chunks.filter(c => c.date === date).sort((a, b) => a.start - b.start);
+          let remaining = (goal.qualifyingMinutes ?? 0) * 60000;
+          let time: number | null = null;
+          for (const chunk of dayChunks) {
+            if (chunk.end - chunk.start >= remaining) { time = chunk.start + Math.max(1, remaining); break; }
+            remaining -= chunk.end - chunk.start;
+          }
+          const values = [check ? Date.parse(check) : null, time].filter((n): n is number => n !== null);
+          return values.length ? Math.min(...values) : null;
+        }).filter((n): n is number => n !== null).sort((a, b) => a - b);
+        reachedAt = completions[requiredDays - 1] ? new Date(completions[requiredDays - 1]!).toISOString() : null;
+      }
     } else if (status === "met" && max !== undefined) {
-      reachedAt = new Date(bound(to)).toISOString();
+      reachedAt = new Date(end).toISOString();
     } else if (min !== undefined && seconds >= min * 60) {
       let accumulated = 0;
-      const chunks: { start: number; end: number }[] = [];
-      for (const d of dates) for (const s of sessions) {
-        const [start, end] = sessionBounds.get(s)!;
-        const left = Math.max(start, bound(d)), right = Math.min(end, bound(addDays(d, 1)), cutoff);
-        if (right > left) chunks.push({ start: left, end: right });
-      }
       chunks.sort((a, b) => a.start - b.start);
       for (const chunk of chunks) {
         const contribution = (chunk.end - chunk.start) / 1000;
@@ -129,24 +158,29 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
       }
     }
     const denominator = min ?? max ?? reference;
-    const progressPercent = goal.kind === "checkbox" ? (checked ? 100 : 0) :
+    const progressPercent = goal.kind === "checkbox" ? Math.min(100, completedDays / requiredDays * 100) :
       denominator ? Math.min(100, seconds / (denominator * 60) * 100) : 0;
-    const result = { periodStart: from, periodEnd: to, seconds, checked, status, progressPercent, closed, reachedAt };
+    const result = { periodStart: from, periodEnd: to, seconds, checked, status, progressPercent, closed, reachedAt,
+      completedDays, requiredDays };
     cache.set(key, result);
     return result;
   };
 
   const recentStart = addDays(today, -28), previousStart = addDays(today, -56);
+  const allocations = allocationReports(records, selectedWeek, now);
   const jobReports: Snapshot["jobReports"] = jobs.map(job => {
     const sessions = associated.get(job.id) ?? [];
     const jobGoals = goals.filter(g => g.jobId === job.id);
     const goalReports = jobGoals.map(goal => {
       const history: GoalPeriodResult[] = [];
-      let [from, to] = periodBounds(goal.startsOn, goal.period);
-      while (from <= today) {
-        const date = to <= today ? addDays(to, -1) : today;
-        history.push(evaluate(goal, date));
-        [from, to] = periodBounds(to, goal.period);
+      let window = goalWindow(goal, goal.recurrence ? Date.parse(goal.recurrence.anchor) : bound(goal.startsOn), records.timezone);
+      if (goal.recurrence) {
+        const currentIndex = recurrenceIndex(goal.recurrence, now, records.timezone);
+        window = goalWindow(goal, occurrence(goal.recurrence, Math.max(0, currentIndex - 4999), records.timezone), records.timezone);
+      }
+      while (window.start <= now) {
+        history.push(evaluate(goal, new Date(Math.min(window.end, now + 1) - 1).toISOString()));
+        window = goalWindow(goal, window.end, records.timezone);
       }
       const scored = history.filter(h => h.closed && ["met", "missed", "above-limit"].includes(h.status));
       const completedPeriods = scored.filter(h => h.status === "met").length;
@@ -160,9 +194,10 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
     for (const goalReport of goalReports) {
       const goal = jobGoals.find(g => g.id === goalReport.goalId)!;
       for (const item of goalReport.history) {
-        const version = versionAt(goal, item.periodStart, item.periodEnd, addDays(item.periodEnd, -1));
+        const closingDay = dayKey(instant(item.periodEnd) - 1, records.timezone);
+        const version = versionAt(goal, item.periodStart, item.periodEnd, closingDay);
         if (!item.closed || !version.selected || !["met", "missed", "above-limit"].includes(item.status)) continue;
-        const key = `${goal.period}:${item.periodStart}`;
+        const key = `${goal.recurrence ? `${goal.recurrence.count}:${goal.recurrence.unit}` : goal.period}:${item.periodStart}`;
         const bucket = reviewBuckets.get(key) ?? { period: goal.period, start: item.periodStart, end: item.periodEnd, statuses: [] };
         bucket.statuses.push(item.status);
         reviewBuckets.set(key, bucket);
@@ -170,10 +205,10 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
     }
     const reviews: Snapshot["jobReports"][number]["reviews"] = [...reviewBuckets.values()].map(bucket => ({
       period: bucket.period, periodStart: bucket.start, periodEnd: bucket.end,
-      status: combineStatuses(bucket.statuses, modeAt(job.id, addDays(bucket.end, -1))) as "met" | "missed" | "above-limit",
+      status: combineStatuses(bucket.statuses, modeAt(job.id, dayKey(instant(bucket.end) - 1, records.timezone))) as "met" | "missed" | "above-limit",
     })).sort((a, b) => a.periodEnd.localeCompare(b.periodEnd) || a.period.localeCompare(b.period));
-    const recent = reviews.filter(r => r.periodEnd > recentStart && r.periodEnd <= today);
-    const previous = reviews.filter(r => r.periodEnd > previousStart && r.periodEnd <= recentStart);
+    const recent = reviews.filter(r => instant(r.periodEnd) > bound(recentStart) && instant(r.periodEnd) <= now);
+    const previous = reviews.filter(r => instant(r.periodEnd) > bound(previousStart) && instant(r.periodEnd) <= bound(recentStart));
     const completedPeriods = recent.filter(r => r.status === "met").length;
     const consistencyRate = recent.length ? completedPeriods / recent.length * 100 : null;
     const previousRate = previous.length ? previous.filter(r => r.status === "met").length / previous.length * 100 : null;
@@ -208,8 +243,22 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
       status: job.archivedAt ? "inactive" : combineStatuses(selectedCurrent, job.goalMode),
       goals: goalReports, days, reviews, consistencyRate, previousRate, improvementPoints,
       completedPeriods, eligiblePeriods: recent.length, recentPeriods: recent.length, previousPeriods: previous.length,
+      ...allocations.get(job.id),
     };
   });
+  const reportsById = new Map(jobReports.map(r => [r.jobId, r]));
+  // Without selected, evaluative goals a container's completion comes from its
+  // immediate sub-jobs. A visited set prevents shared branches being repeated.
+  const inheritStatus = (id: string, visiting = new Set<string>()): GoalStatus => {
+    const row = reportsById.get(id)!, job = jobs.find(j => j.id === id)!;
+    if (job.archivedAt || visiting.has(id)) return row.status;
+    if (goals.some(g => g.jobId === id && g.selected && !g.archivedAt)) return row.status;
+    const next = new Set([...visiting, id]);
+    const childStatuses = jobs.filter(j => !j.archivedAt && parentIds(j).includes(id)).map(j => inheritStatus(j.id, next));
+    if (childStatuses.length) row.status = combineStatuses(childStatuses, "all");
+    return row.status;
+  };
+  for (const job of jobs) inheritStatus(job.id);
   const ranked = jobReports.filter(r => !jobs.find(j => j.id === r.jobId)!.archivedAt &&
     r.consistencyRate !== null && r.recentPeriods >= 4)
     .map(r => ({
@@ -217,18 +266,21 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
       eligiblePeriods: r.eligiblePeriods, recentPeriods: r.recentPeriods, previousPeriods: r.previousPeriods,
     }));
   return {
-    jobs, goals, checkins, jobReports,
+    jobs, goals, checkins, jobReports, schedules: records.schedules ?? [],
     insights: {
       mostImproved: ranked.filter(r => r.improvementPoints !== null && r.improvementPoints > 0)
         .sort((a, b) => b.improvementPoints! - a.improvementPoints!),
       mostConsistent: [...ranked].sort((a, b) => b.consistencyRate - a.consistencyRate),
       needsAttention: ranked.filter(r => r.consistencyRate < 100).sort((a, b) => a.consistencyRate - b.consistencyRate),
       methodology: "Consistency is the share of fully scheduled, completed goal-period reviews met in the last 28 days. " +
-        "Goals with the same cadence are combined using that job's Either/All rule; daily, weekly and monthly reviews are then pooled, " +
+        "Selected goals with the same cadence are all required (earlier reviews retain the rule in effect then); reviews across cadences are pooled, " +
         "not treated as equivalent daily requirements. Current and partial starting/archived periods, references and unselected goals are unscored. " +
         "Rankings need at least 4 recent reviews. Improvement compares the last 28 days with the preceding 28 days, " +
         "requires at least 4 reviews in each window, and is measured in percentage points. " +
-        "Daily status is a snapshot using each goal's period-to-date, not a new completion of a weekly or monthly goal.",
+        "Daily status is a snapshot using each goal's period-to-date, not another completion. " +
+        "For custom intervals, history and ranking samples use up to the latest 5,000 native periods per goal. " +
+        "Allocation plans prorate other cadences over the displayed week; those references are not equivalent completion requirements. " +
+        "Shared sub-jobs can overlap allocation rows, so their percentages need not sum to 100%.",
     },
   };
 }

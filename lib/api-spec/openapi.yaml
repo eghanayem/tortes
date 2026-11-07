@@ -162,6 +162,12 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Saved" }
   /steady/jobs/{id}:
+    delete:
+      operationId: deleteJob
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
     patch:
       operationId: updateJob
       parameters:
@@ -203,6 +209,34 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/CheckinInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/schedules:
+    post:
+      operationId: createSchedule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScheduleInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/schedules/{id}:
+    patch:
+      operationId: updateSchedule
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScheduleUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+    delete:
+      operationId: deleteSchedule
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         "200": { $ref: "#/components/responses/Saved" }
 components:
@@ -286,6 +320,41 @@ components:
           properties:
             id: { type: string }
             archivedAt: { type: [string, "null"] }
+    Recurrence:
+      type: object
+      required: [count, unit, anchor]
+      properties:
+        count: { type: integer, minimum: 1, maximum: 10000 }
+        unit: { type: string, enum: [minute, hour, day, week, month] }
+        anchor: { type: string }
+    ScheduleInput:
+      type: object
+      required: [jobId, name, start, durationMinutes, every, timezone, notes]
+      properties:
+        jobId: { type: string }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        start: { type: string }
+        durationMinutes: { type: number, exclusiveMinimum: 0, maximum: 525600 }
+        every: { $ref: "#/components/schemas/Recurrence" }
+        timezone: { type: string }
+        notes: { type: string, maxLength: 5000 }
+    ScheduleUpdate:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        notes: { type: string, maxLength: 5000 }
+    Schedule:
+      allOf:
+        - { $ref: "#/components/schemas/ScheduleInput" }
+        - type: object
+          required: [id, enabled, nextStart, skipped, lastIssue]
+          properties:
+            id: { type: string }
+            enabled: { type: boolean }
+            nextStart: { type: string }
+            skipped: { type: integer }
+            lastIssue: { type: [string, "null"] }
     SessionInput:
       type: object
       required: [activityId, start, end, task, notes]
@@ -295,6 +364,7 @@ components:
         end: { type: string }
         task: { type: string, maxLength: 500 }
         notes: { type: string, maxLength: 5000 }
+        afterNotes: { type: string, maxLength: 5000 }
     Session:
       type: object
       required: [id, activityId, start, end, task, notes, kind, groupId]
@@ -307,6 +377,9 @@ components:
         notes: { type: string }
         kind: { type: string, enum: [focused, obligation] }
         groupId: { type: [string, "null"] }
+        afterNotes: { type: string }
+        source: { type: string, enum: [manual, timer, scheduled] }
+        scheduleId: { type: [string, "null"] }
     TimerInput:
       type: object
       required: [activityId]
@@ -321,6 +394,7 @@ components:
       properties:
         expectedActiveId: { type: string }
         notes: { type: string, maxLength: 5000 }
+        afterNotes: { type: string, maxLength: 5000 }
     DayTotal:
       type: object
       required: [date, focusedSeconds, obligationSeconds]
@@ -429,6 +503,9 @@ components:
           type: array
           items: { $ref: "#/components/schemas/JobReport" }
         insights: { $ref: "#/components/schemas/JobInsights" }
+        schedules:
+          type: array
+          items: { $ref: "#/components/schemas/Schedule" }
     JobInput:
       type: object
       required: [name, color, kind, parentId, goalMode]
@@ -437,6 +514,11 @@ components:
         color: { type: string }
         kind: { type: string, enum: [focused, obligation] }
         parentId: { type: [string, "null"] }
+        parentIds:
+          type: array
+          uniqueItems: true
+          items: { type: string }
+        trackDirect: { type: boolean }
         goalMode: { type: string, enum: [any, all] }
     JobUpdate:
       type: object
@@ -445,6 +527,11 @@ components:
         color: { type: string }
         kind: { type: string, enum: [focused, obligation] }
         parentId: { type: [string, "null"] }
+        parentIds:
+          type: array
+          uniqueItems: true
+          items: { type: string }
+        trackDirect: { type: boolean }
         goalMode: { type: string, enum: [any, all] }
         archived: { type: boolean }
     Job:
@@ -460,7 +547,7 @@ components:
       type: object
       required: [minutes, role]
       properties:
-        minutes: { type: number, exclusiveMinimum: 0, maximum: 44640 }
+        minutes: { type: number, exclusiveMinimum: 0, maximum: 5256000 }
         role: { type: string, enum: [minimum, maximum, reference] }
     GoalInput:
       type: object
@@ -470,6 +557,9 @@ components:
         name: { type: string, minLength: 1, maxLength: 100 }
         kind: { type: string, enum: [duration, checkbox] }
         period: { type: string, enum: [day, week, month] }
+        recurrence: { $ref: "#/components/schemas/Recurrence" }
+        daysRequired: { type: integer, minimum: 1, maximum: 100000 }
+        qualifyingMinutes: { type: number, minimum: 0, maximum: 5256000 }
         targets:
           type: array
           maxItems: 4
@@ -520,6 +610,8 @@ components:
         progressPercent: { type: number }
         closed: { type: boolean }
         reachedAt: { type: [string, "null"] }
+        completedDays: { type: integer }
+        requiredDays: { type: integer }
     GoalReport:
       type: object
       required: [goalId, current, history, completedPeriods, eligiblePeriods, consistencyRate]
@@ -574,6 +666,23 @@ components:
         eligiblePeriods: { type: integer }
         recentPeriods: { type: integer }
         previousPeriods: { type: integer }
+        plannedWeekSeconds: { type: [number, "null"] }
+        planSource: { type: string, enum: [explicit, children, none] }
+        allocations:
+          type: array
+          items: { $ref: "#/components/schemas/JobAllocation" }
+    JobAllocation:
+      type: object
+      required: [jobId, name, direct, seconds, plannedSeconds, plannedPercent, actualPercent, actualOfPlanPercent]
+      properties:
+        jobId: { type: string }
+        name: { type: string }
+        direct: { type: boolean }
+        seconds: { type: number }
+        plannedSeconds: { type: [number, "null"] }
+        plannedPercent: { type: [number, "null"] }
+        actualPercent: { type: [number, "null"] }
+        actualOfPlanPercent: { type: [number, "null"] }
     InsightEntry:
       type: object
       required: [jobId, consistencyRate, improvementPoints, eligiblePeriods, recentPeriods, previousPeriods]

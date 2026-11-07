@@ -17,6 +17,7 @@ import type { HabitProgress } from './habitProgress';
 import type { Job } from './job';
 import type { JobInsights } from './jobInsights';
 import type { JobReport } from './jobReport';
+import type { Schedule } from './schedule';
 import type { Session } from './session';
 import type { WeekTotal } from './weekTotal';
 
@@ -41,4 +42,5 @@ export interface TrackerState {
   checkins: Checkin[];
   jobReports: JobReport[];
   insights: JobInsights;
+  schedules?: Schedule[];
 }

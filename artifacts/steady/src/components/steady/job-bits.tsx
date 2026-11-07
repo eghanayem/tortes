@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
-import type { Goal, GoalTarget, Job, JobReportStatus } from '@workspace/api-client-react';
+import { Plus, Search, Trash2, X } from 'lucide-react';
+import type { Goal, GoalInput, GoalTarget, Job, JobReportStatus, RecurrenceUnit } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ColorPicker, Dot, FieldLabel, FormError } from '@/components/steady/bits';
-import { SWATCHES, descendantIds, errMsg, jobTree, useNotify, useSteadyActions } from '@/lib/steady';
+import {
+  SWATCHES, UNIT_LABEL, combineLocal, describeFrequency, descendantIds, errMsg, fmtEvery, goalCadence, hasActiveChildren,
+  isTrackable, jobTree, parentsOf, splitLocal, useNotify, useSteadyActions,
+} from '@/lib/steady';
 import { cn } from '@/lib/utils';
 
 /* ---------- status ---------- */
@@ -22,7 +26,7 @@ export const STATUS_META: Record<JobReportStatus, { label: string; tone: string;
 };
 
 export function StatusPill({ status, className, testId }: { status: JobReportStatus; className?: string; testId?: string }) {
-  const m = STATUS_META[status];
+  const m = STATUS_META[status] ?? STATUS_META.inactive;
   return (
     <span className={cn('inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium', m.tone, className)} data-testid={testId}>
       {m.label}
@@ -32,20 +36,31 @@ export function StatusPill({ status, className, testId }: { status: JobReportSta
 
 /* ---------- job select (tree-indented) ---------- */
 
+/**
+ * Picks a job to record work on. With `trackableOnly` (default), archived jobs and
+ * grouping-only jobs (trackDirect off with active children) are left out.
+ */
 export function JobSelect({
-  jobs, value, onChange, testId, placeholder = 'Choose a job', exclude, includeArchivedId,
+  jobs, value, onChange, testId, placeholder = 'Choose a job', exclude, includeArchivedId, trackableOnly = true,
 }: {
-  jobs: Job[]; value: string; onChange: (v: string) => void; testId: string; placeholder?: string; exclude?: string; includeArchivedId?: string;
+  jobs: Job[]; value: string; onChange: (v: string) => void; testId: string; placeholder?: string; exclude?: string; includeArchivedId?: string; trackableOnly?: boolean;
 }) {
-  const rows = jobTree(jobs, true).filter((r) => (!r.job.archivedAt || r.job.id === includeArchivedId) && r.job.id !== exclude);
+  const rows = jobTree(jobs, true, true).filter((r) => {
+    if (r.job.id === exclude) return false;
+    if (r.job.id === includeArchivedId) return true;
+    if (r.job.archivedAt) return false;
+    return !trackableOnly || isTrackable(jobs, r.job);
+  });
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger data-testid={testId}><SelectValue placeholder={placeholder} /></SelectTrigger>
       <SelectContent>
+        {rows.length === 0 && <div className="px-3 py-2 text-sm text-muted-foreground">No job can take time directly right now.</div>}
         {rows.map(({ job, depth }) => (
           <SelectItem key={job.id} value={job.id}>
             <span className="flex items-center gap-2" style={{ paddingLeft: depth * 12 }}>
               <Dot color={job.color} /> {job.name}
+              {parentsOf(job).length > 1 && <span className="text-xs text-muted-foreground">shared</span>}
               {job.kind === 'obligation' && <span className="text-xs text-muted-foreground">obligation</span>}
               {job.archivedAt && <span className="text-xs text-muted-foreground">archived</span>}
             </span>
@@ -56,9 +71,21 @@ export function JobSelect({
   );
 }
 
+/** Small inline list of every parent a job belongs to. */
+export function Memberships({ job, jobs, className }: { job: Job; jobs: Job[]; className?: string }) {
+  const byId = new Map(jobs.map((j) => [j.id, j]));
+  const ps = parentsOf(job).map((id) => byId.get(id)).filter((j): j is Job => !!j);
+  if (ps.length < 2) return null;
+  return (
+    <span className={cn('text-[11px] text-muted-foreground', className)} data-testid={`text-memberships-${job.id}`}>
+      in {ps.map((p) => p.name).join(' + ')}
+    </span>
+  );
+}
+
 /* ---------- job dialog ---------- */
 
-type JobDraft = { name: string; color: string; kind: Job['kind']; parentId: string; goalMode: Job['goalMode'] };
+type JobDraft = { name: string; color: string; kind: Job['kind']; parentIds: string[]; trackDirect: boolean };
 
 export function JobDialog({
   open, onOpenChange, job, jobs, defaultParentId, onCreated,
@@ -69,25 +96,40 @@ export function JobDialog({
   const notify = useNotify();
   const init = (): JobDraft =>
     job
-      ? { name: job.name, color: job.color, kind: job.kind, parentId: job.parentId ?? 'none', goalMode: job.goalMode }
-      : { name: '', color: SWATCHES[jobs.length % SWATCHES.length], kind: 'focused', parentId: defaultParentId ?? 'none', goalMode: 'any' };
+      ? { name: job.name, color: job.color, kind: job.kind, parentIds: parentsOf(job), trackDirect: job.trackDirect !== false }
+      : { name: '', color: SWATCHES[jobs.length % SWATCHES.length], kind: 'focused', parentIds: defaultParentId ? [defaultParentId] : [], trackDirect: true };
   const [d, setD] = useState<JobDraft>(init);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
-    if (open) { setD(init()); setError(null); }
+    if (open) { setD(init()); setError(null); setQuery(''); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, job?.id, defaultParentId]);
 
+  const byId = useMemo(() => new Map(jobs.map((j) => [j.id, j])), [jobs]);
   const blocked = useMemo(() => (job ? descendantIds(jobs, job.id) : new Set<string>()), [jobs, job]);
-  const parentOptions = jobTree(jobs).filter((r) => r.job.id !== job?.id && !blocked.has(r.job.id));
+  const options = jobTree(jobs, false, true).filter((r) => r.job.id !== job?.id && !blocked.has(r.job.id));
+  const q = query.trim().toLowerCase();
+  const shown = q ? options.filter((r) => r.job.name.toLowerCase().includes(q)) : options;
   const pending = actions.createJob.isPending || actions.updateJob.isPending;
+  const showTrackDirect = !!job && hasActiveChildren(jobs, job.id);
+  const original = job ? parentsOf(job) : [];
+  const parentsChanged = !!job && (original.length !== d.parentIds.length || original.some((p) => !d.parentIds.includes(p)));
+
+  const toggleParent = (id: string) =>
+    setD((x) => ({ ...x, parentIds: x.parentIds.includes(id) ? x.parentIds.filter((p) => p !== id) : [...x.parentIds, id] }));
 
   const submit = () => {
     const name = d.name.trim();
     if (!name) return setError('Give the job a name.');
     if (name.length > 100) return setError('Keep the name under 100 characters.');
-    const data = { name, color: d.color, kind: d.kind, parentId: d.parentId === 'none' ? null : d.parentId, goalMode: d.goalMode };
+    const data = {
+      name, color: d.color, kind: d.kind,
+      parentId: d.parentIds[0] ?? null, parentIds: d.parentIds,
+      trackDirect: showTrackDirect ? d.trackDirect : job ? job.trackDirect !== false : true,
+      goalMode: job?.goalMode ?? 'all',
+    };
     const handlers = {
       onSuccess: () => { notify.ok(job ? 'Job updated' : 'Job created'); onOpenChange(false); if (!job) onCreated?.(); },
       onError: (e: unknown) => setError(errMsg(e)),
@@ -98,32 +140,76 @@ export function JobDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl font-medium">{job ? 'Edit job' : 'New job'}</DialogTitle>
-          <DialogDescription>A job is anything you spend time on: a class, a project, a habit. Nest jobs as deep as your thinking goes.</DialogDescription>
+          <DialogDescription>A job is anything you spend time on: a class, a project, a habit. It can sit inside several other jobs at once.</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <div>
             <FieldLabel htmlFor="job-name">Name</FieldLabel>
             <Input id="job-name" autoFocus maxLength={100} value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="e.g. Organic Chemistry" data-testid="input-job-name" />
           </div>
+
           <div>
             <FieldLabel>Inside</FieldLabel>
-            <Select value={d.parentId} onValueChange={(v) => setD({ ...d, parentId: v })}>
-              <SelectTrigger data-testid="select-job-parent"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Top level (no parent)</SelectItem>
-                {parentOptions.map(({ job: p, depth }) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    <span className="flex items-center gap-2" style={{ paddingLeft: depth * 12 }}><Dot color={p.color} />{p.name}</span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {job && d.parentId !== (job.parentId ?? 'none') && <p className="mt-1 text-xs text-muted-foreground">Moving changes future rollups only. Sessions already saved keep the parent path they were recorded under.</p>}
+            <div className="mb-2 flex min-h-9 flex-wrap items-center gap-1.5" data-testid="list-selected-parents">
+              {d.parentIds.length === 0 && <span className="text-sm text-muted-foreground">Top level, no parent</span>}
+              {d.parentIds.map((id) => {
+                const p = byId.get(id);
+                return (
+                  <span key={id} className="inline-flex items-center gap-1.5 rounded-full border border-input bg-background py-0.5 pl-2.5 pr-1 text-xs">
+                    <Dot color={p?.color ?? '#999'} className="size-2" />{p?.name ?? 'Unknown job'}{p?.archivedAt ? ' (archived)' : ''}
+                    <button type="button" onClick={() => toggleParent(id)} className="rounded-full p-0.5 hover:bg-muted" aria-label={`Remove ${p?.name ?? 'parent'}`} data-testid={`button-remove-parent-${id}`}><X className="size-3" /></button>
+                  </span>
+                );
+              })}
+            </div>
+            {options.length > 0 ? (
+              <div className="rounded-xl border border-input">
+                {options.length > 6 && (
+                  <div className="relative border-b border-input">
+                    <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a parent" className="h-9 w-full rounded-t-xl bg-transparent pl-8 pr-3 text-sm outline-none" data-testid="input-parent-search" />
+                  </div>
+                )}
+                <ul className="max-h-44 overflow-y-auto p-1">
+                  {shown.length === 0 && <li className="px-2 py-2 text-xs text-muted-foreground">No job matches “{query}”.</li>}
+                  {shown.map(({ job: p, depth }) => (
+                    <li key={p.id}>
+                      <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted" style={{ paddingLeft: 8 + (q ? 0 : depth * 14) }}>
+                        <Checkbox checked={d.parentIds.includes(p.id)} onCheckedChange={() => toggleParent(p.id)} data-testid={`checkbox-parent-${p.id}`} />
+                        <Dot color={p.color} />
+                        <span className="truncate">{p.name}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">No other jobs to nest under yet.</p>
+            )}
+            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+              Every ticked parent includes this job’s time, counted once per session. Tick as many as are true.
+            </p>
+            {parentsChanged && <p className="mt-1 text-xs text-accent-foreground">Changing parents affects future rollups only. Saved sessions keep the parent paths they were recorded under, so unticking a parent never erases its history.</p>}
             {job && blocked.size > 0 && <p className="mt-1 text-xs text-muted-foreground">Its own sub-jobs aren’t offered, so the tree can’t loop.</p>}
           </div>
+
+          {showTrackDirect && (
+            <label className="flex items-start gap-3 rounded-xl bg-muted/50 p-3 text-sm">
+              <Switch checked={d.trackDirect} onCheckedChange={(v) => setD({ ...d, trackDirect: v })} data-testid="switch-track-direct" />
+              <span>
+                <span className="font-medium">Allow time directly on this job</span>
+                <span className="block text-xs text-muted-foreground">
+                  {d.trackDirect
+                    ? 'You can clock in to this job itself as well as its sub-jobs.'
+                    : 'Grouping only: it won’t appear in timers, manual entry or schedules while it has active sub-jobs. Existing direct time stays in your records.'}
+                </span>
+              </span>
+            </label>
+          )}
+
           <div>
             <FieldLabel>Kind</FieldLabel>
             <div className="grid grid-cols-2 gap-2">
@@ -132,18 +218,6 @@ export function JobDialog({
                   className={cn('rounded-xl border px-3 py-2 text-left text-sm transition-colors', d.kind === k ? 'border-primary bg-primary/5' : 'border-input hover:bg-muted')}>
                   <span className="font-medium capitalize">{k}</span>
                   <span className="block text-xs text-muted-foreground">{k === 'focused' ? 'Counts toward goal time' : 'Shifts, lectures; logged apart'}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <FieldLabel>When it has several goals</FieldLabel>
-            <div className="grid grid-cols-2 gap-2">
-              {(['any', 'all'] as const).map((m) => (
-                <button type="button" key={m} onClick={() => setD({ ...d, goalMode: m })} data-testid={`button-goalmode-${m}`}
-                  className={cn('rounded-xl border px-3 py-2 text-left text-sm transition-colors', d.goalMode === m ? 'border-primary bg-primary/5' : 'border-input hover:bg-muted')}>
-                  <span className="font-medium">{m === 'any' ? 'Any goal' : 'All goals'}</span>
-                  <span className="block text-xs text-muted-foreground">{m === 'any' ? 'One selected goal is enough' : 'Every selected goal counts'}</span>
                 </button>
               ))}
             </div>
@@ -166,10 +240,17 @@ export function JobDialog({
 /* ---------- goal dialog ---------- */
 
 type TargetRow = { value: string; unit: 'minutes' | 'hours'; role: GoalTarget['role'] };
-type GoalDraft = { name: string; kind: Goal['kind']; period: Goal['period']; startsOn: string; selected: boolean; targets: TargetRow[] };
+type Cadence = 'day' | 'week' | 'month' | 'custom';
+type GoalDraft = {
+  name: string; kind: Goal['kind']; cadence: Cadence; count: string; unit: RecurrenceUnit; anchorDate: string; anchorTime: string;
+  startsOn: string; selected: boolean; targets: TargetRow[]; daysRequired: string; qualifyingMinutes: string;
+};
 
 const toRow = (t: GoalTarget): TargetRow =>
   t.minutes % 60 === 0 && t.minutes >= 60 ? { value: String(t.minutes / 60), unit: 'hours', role: t.role } : { value: String(t.minutes), unit: 'minutes', role: t.role };
+
+const UNIT_TO_PERIOD: Record<RecurrenceUnit, Goal['period']> = { minute: 'day', hour: 'day', day: 'day', week: 'week', month: 'month' };
+const UNIT_DAYS: Record<RecurrenceUnit, number> = { minute: 1 / 1440, hour: 1 / 24, day: 1, week: 7, month: 31 };
 
 export function GoalDialog({
   open, onOpenChange, goal, job, today,
@@ -178,10 +259,21 @@ export function GoalDialog({
 }) {
   const actions = useSteadyActions();
   const notify = useNotify();
-  const init = (): GoalDraft =>
-    goal
-      ? { name: goal.name, kind: goal.kind, period: goal.period, startsOn: goal.startsOn, selected: goal.selected, targets: goal.targets.map(toRow) }
-      : { name: '', kind: 'duration', period: 'week', startsOn: today, selected: true, targets: [{ value: '', unit: 'hours', role: 'minimum' }] };
+  const init = (): GoalDraft => {
+    const base: GoalDraft = {
+      name: '', kind: 'duration', cadence: 'week', count: '1', unit: 'week', anchorDate: today, anchorTime: '00:00',
+      startsOn: today, selected: true, targets: [{ value: '', unit: 'hours', role: 'minimum' }], daysRequired: '1', qualifyingMinutes: '',
+    };
+    if (!goal) return base;
+    const a = goal.recurrence ? splitLocal(goal.recurrence.anchor) : null;
+    return {
+      ...base, name: goal.name, kind: goal.kind, cadence: goal.recurrence ? 'custom' : goal.period,
+      count: String(goal.recurrence?.count ?? 1), unit: goal.recurrence?.unit ?? 'week',
+      anchorDate: a?.date ?? goal.startsOn, anchorTime: a?.time ?? '00:00',
+      startsOn: goal.startsOn, selected: goal.selected, targets: (goal.targets ?? []).map(toRow),
+      daysRequired: String(goal.daysRequired ?? 1), qualifyingMinutes: goal.qualifyingMinutes != null ? String(goal.qualifyingMinutes) : '',
+    };
+  };
   const [d, setD] = useState<GoalDraft>(init);
   const [error, setError] = useState<string | null>(null);
 
@@ -192,21 +284,26 @@ export function GoalDialog({
 
   const pending = actions.createGoal.isPending || actions.updateGoal.isPending;
   const isDuration = d.kind === 'duration';
+  const isCustom = d.cadence === 'custom';
   const setRow = (i: number, patch: Partial<TargetRow>) => setD({ ...d, targets: d.targets.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const countN = Number(d.count);
+  const windowDays = isCustom ? (Number.isFinite(countN) ? countN * UNIT_DAYS[d.unit] : 0) : d.cadence === 'day' ? 1 : d.cadence === 'week' ? 7 : 31;
+  const daysN = Number(d.daysRequired);
+  const customPreview = isCustom && Number.isInteger(countN) && countN >= 1 ? fmtEvery({ count: countN, unit: d.unit, anchor: '' }) : null;
 
   const submit = () => {
     const name = d.name.trim();
     if (!name) return setError('Name this goal.');
     let targets: GoalTarget[] = [];
     if (isDuration) {
-      if (d.targets.length === 0) return setError('A duration goal needs at least one target.');
+      if (d.targets.length === 0) return setError('A time goal needs at least one target.');
       if (d.targets.length > 4) return setError('Up to four targets per goal.');
       for (const r of d.targets) {
         const n = Number(r.value);
         if (!r.value.trim() || !Number.isFinite(n) || n <= 0) return setError('Each target needs an amount above zero.');
         const minutes = Math.round(r.unit === 'hours' ? n * 60 : n);
         if (minutes < 1) return setError('Targets must be at least one minute.');
-        if (minutes > 44640) return setError('That target is longer than a month.');
+        if (minutes > 5256000) return setError('Targets can be at most 5,256,000 minutes (about ten years).');
         targets.push({ minutes, role: r.role });
       }
       const mins = targets.filter((t) => t.role === 'minimum');
@@ -221,9 +318,34 @@ export function GoalDialog({
       onSuccess: () => { notify.ok(goal ? 'Goal updated' : 'Goal added'); onOpenChange(false); },
       onError: (e: unknown) => setError(errMsg(e)),
     };
-    if (goal) actions.updateGoal.mutate({ id: goal.id, data: { name, targets, selected: d.selected } }, handlers);
-    else if (!/^\d{4}-\d{2}-\d{2}$/.test(d.startsOn)) setError('Pick a start date.');
-    else actions.createGoal.mutate({ data: { jobId: job.id, name, kind: d.kind, period: isDuration ? d.period : 'day', targets, selected: d.selected, startsOn: d.startsOn } }, handlers);
+    if (goal) {
+      actions.updateGoal.mutate({ id: goal.id, data: { name, targets, selected: d.selected } }, handlers);
+      return;
+    }
+
+    const data: GoalInput = { jobId: job.id, name, kind: d.kind, period: 'week', targets, selected: d.selected, startsOn: d.startsOn };
+    if (isCustom) {
+      if (!Number.isInteger(countN) || countN < 1 || countN > 10000) return setError('Repeat every 1 to 10,000 units, in whole numbers.');
+      const anchor = combineLocal(d.anchorDate, d.anchorTime);
+      if (!anchor) return setError('Pick the date and time the first window begins.');
+      if (d.anchorDate < '2000-01-01') return setError('The first window can’t begin before the year 2000.');
+      data.recurrence = { count: countN, unit: d.unit, anchor };
+      data.period = UNIT_TO_PERIOD[d.unit];
+      data.startsOn = d.anchorDate;
+    } else {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.startsOn)) return setError('Pick a start date.');
+      data.period = d.cadence as Goal['period'];
+    }
+    if (!isDuration) {
+      if (!Number.isInteger(daysN) || daysN < 1 || daysN > 100000) return setError('Days required must be a whole number from 1.');
+      data.daysRequired = daysN;
+      if (d.qualifyingMinutes.trim()) {
+        const qm = Number(d.qualifyingMinutes);
+        if (!Number.isFinite(qm) || qm < 0 || qm > 5256000) return setError('Qualifying minutes must be zero or more.');
+        data.qualifyingMinutes = Math.round(qm);
+      }
+    }
+    actions.createGoal.mutate({ data }, handlers);
   };
 
   return (
@@ -233,8 +355,8 @@ export function GoalDialog({
           <DialogTitle className="font-display text-2xl font-medium">{goal ? 'Edit goal' : `New goal for ${job.name}`}</DialogTitle>
           <DialogDescription>
             {goal
-              ? 'Type, period and start date stay fixed so history keeps its meaning. Target changes apply to the current and future periods; finished periods keep the targets they were judged by.'
-              : 'Goals describe what you’d like, not what you owe. Each goal is judged in its own period.'}
+              ? 'Type, cadence, start and day rules stay fixed so history keeps its meaning. Target changes apply to the current and future windows; finished windows keep the targets they were judged by.'
+              : 'Goals describe what you’d like, not what you owe. Each goal is judged in its own window.'}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
@@ -242,41 +364,87 @@ export function GoalDialog({
             <FieldLabel htmlFor="goal-name">Name</FieldLabel>
             <Input id="goal-name" maxLength={100} value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder={isDuration ? 'e.g. Study time' : 'e.g. Review flashcards'} data-testid="input-goal-name" />
           </div>
-          {!goal && (
+
+          {goal ? (
+            <div className="rounded-xl border border-dashed border-input px-3 py-2 text-xs text-muted-foreground" data-testid="text-goal-fixed">
+              <span className="font-medium text-foreground">{goal.kind === 'duration' ? 'Time goal' : 'Days goal'}</span>, {goal.kind === 'checkbox' ? describeFrequency(goal) : goalCadence(goal)}.
+            </div>
+          ) : (
             <>
               <div>
                 <FieldLabel>Type</FieldLabel>
                 <div className="grid grid-cols-2 gap-2">
                   {(['duration', 'checkbox'] as const).map((k) => (
                     <button type="button" key={k} data-testid={`button-goalkind-${k}`}
-                      onClick={() => setD({ ...d, kind: k, period: k === 'checkbox' ? 'day' : d.period, targets: k === 'checkbox' ? [] : d.targets.length ? d.targets : [{ value: '', unit: 'hours', role: 'minimum' }] })}
+                      onClick={() => setD({ ...d, kind: k, targets: k === 'checkbox' ? [] : d.targets.length ? d.targets : [{ value: '', unit: 'hours', role: 'minimum' }] })}
                       className={cn('rounded-xl border px-3 py-2 text-left text-sm transition-colors', d.kind === k ? 'border-primary bg-primary/5' : 'border-input hover:bg-muted')}>
-                      <span className="font-medium">{k === 'duration' ? 'Time' : 'Checkbox'}</span>
-                      <span className="block text-xs text-muted-foreground">{k === 'duration' ? 'Measured from tracked sessions' : 'Tick it off each day, no timer'}</span>
+                      <span className="font-medium">{k === 'duration' ? 'Time' : 'Days'}</span>
+                      <span className="block text-xs text-muted-foreground">{k === 'duration' ? 'Measured from tracked sessions' : 'Count days you showed up, by check-in or tracked time'}</span>
                     </button>
                   ))}
                 </div>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <FieldLabel>Period</FieldLabel>
-                  <Select value={d.period} onValueChange={(v) => setD({ ...d, period: v as Goal['period'] })} disabled={!isDuration}>
-                    <SelectTrigger data-testid="select-goal-period"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="day">Each day</SelectItem>
-                      <SelectItem value="week">Each week</SelectItem>
-                      <SelectItem value="month">Each month</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  {!isDuration && <p className="mt-1 text-xs text-muted-foreground">Checkbox goals are daily.</p>}
+
+              <div>
+                <FieldLabel>Repeats</FieldLabel>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(['day', 'week', 'month', 'custom'] as const).map((c) => (
+                    <button type="button" key={c} onClick={() => setD({ ...d, cadence: c })} data-testid={`button-cadence-${c}`}
+                      className={cn('rounded-lg border px-2 py-1.5 text-sm transition-colors', d.cadence === c ? 'border-primary bg-primary/5 font-medium' : 'border-input hover:bg-muted')}>
+                      {c === 'custom' ? 'Custom' : `Each ${c}`}
+                    </button>
+                  ))}
                 </div>
-                <div>
-                  <FieldLabel htmlFor="goal-start">Starts on</FieldLabel>
-                  <Input id="goal-start" type="date" value={d.startsOn} onChange={(e) => setD({ ...d, startsOn: e.target.value })} data-testid="input-goal-start" />
-                </div>
+                {isCustom ? (
+                  <div className="mt-3 space-y-3 rounded-xl bg-muted/50 p-3">
+                    <div className="grid grid-cols-[auto_6rem_1fr] items-center gap-2">
+                      <span className="text-sm">Every</span>
+                      <Input type="number" inputMode="numeric" min={1} max={10000} step={1} value={d.count} onChange={(e) => setD({ ...d, count: e.target.value })} aria-label="Repeat count" data-testid="input-recurrence-count" />
+                      <Select value={d.unit} onValueChange={(v) => setD({ ...d, unit: v as RecurrenceUnit })}>
+                        <SelectTrigger data-testid="select-recurrence-unit"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {(Object.keys(UNIT_LABEL) as RecurrenceUnit[]).map((u) => <SelectItem key={u} value={u}>{UNIT_LABEL[u]}s</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div><FieldLabel htmlFor="goal-anchor-date">First window begins</FieldLabel><Input id="goal-anchor-date" type="date" min="2000-01-01" value={d.anchorDate} onChange={(e) => setD({ ...d, anchorDate: e.target.value })} data-testid="input-recurrence-anchor-date" /></div>
+                      <div><FieldLabel htmlFor="goal-anchor-time">at</FieldLabel><Input id="goal-anchor-time" type="time" value={d.anchorTime} onChange={(e) => setD({ ...d, anchorTime: e.target.value })} data-testid="input-recurrence-anchor-time" /></div>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground" data-testid="text-anchor-explainer">
+                      The anchor is where window one starts; every later window starts exactly {customPreview ?? 'one interval'} after the previous one.
+                      Minutes and hours are exact elapsed time. Calendar days and months keep the same local clock time, even across daylight-saving changes and months of different length.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="mt-3">
+                    <FieldLabel htmlFor="goal-start">Starts on</FieldLabel>
+                    <Input id="goal-start" type="date" value={d.startsOn} onChange={(e) => setD({ ...d, startsOn: e.target.value })} data-testid="input-goal-start" />
+                    <p className="mt-1 text-xs text-muted-foreground">Weeks run Monday to Sunday, months follow the calendar.</p>
+                  </div>
+                )}
               </div>
+
+              {!isDuration && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <FieldLabel htmlFor="goal-days">Days required per window</FieldLabel>
+                    <Input id="goal-days" type="number" inputMode="numeric" min={1} step={1} value={d.daysRequired} onChange={(e) => setD({ ...d, daysRequired: e.target.value })} data-testid="input-days-required" />
+                    {Number.isFinite(daysN) && windowDays > 0 && daysN > Math.ceil(windowDays) && <p className="mt-1 text-xs text-accent-foreground">That’s more days than one window holds.</p>}
+                  </div>
+                  <div>
+                    <FieldLabel htmlFor="goal-qual">Tracked time that counts a day</FieldLabel>
+                    <Input id="goal-qual" type="number" inputMode="numeric" min={0} step={1} value={d.qualifyingMinutes} onChange={(e) => setD({ ...d, qualifyingMinutes: e.target.value })} placeholder="any time" data-testid="input-qualifying-minutes" />
+                    <p className="mt-1 text-xs text-muted-foreground">Minutes of focused work. Blank means any amount.</p>
+                  </div>
+                  <p className="text-xs leading-relaxed text-muted-foreground sm:col-span-2">
+                    A day counts once if you check it in by hand or track enough focused time on it. A check-in never creates a timer or adds minutes.
+                  </p>
+                </div>
+              )}
             </>
           )}
+
           {isDuration && (
             <div>
               <FieldLabel>Targets</FieldLabel>
@@ -304,7 +472,7 @@ export function GoalDialog({
                 <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => setD({ ...d, targets: [...d.targets, { value: '', unit: 'minutes', role: 'reference' }] })} data-testid="button-add-target"><Plus /> Add target</Button>
               )}
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                Minimum: met once you reach it. Maximum: a ceiling, judged when the period closes; going over is a nudge to switch focus, not a penalty. Reference: a line to compare against, never pass or fail. Only focused time counts; obligations are logged apart.
+                Minimum: met once you reach it. Maximum: a ceiling, judged when the window closes; going over is a nudge to switch focus, not a penalty. Reference: a line to compare against, never pass or fail. Only focused time counts.
               </p>
             </div>
           )}
@@ -312,7 +480,7 @@ export function GoalDialog({
             <Switch checked={d.selected} onCheckedChange={(v) => setD({ ...d, selected: v })} data-testid="switch-goal-selected" />
             <span>
               <span className="font-medium">Count toward this job’s status</span>
-              <span className="block text-xs text-muted-foreground">This job uses {job.goalMode === 'any' ? 'ANY: one selected goal met is enough' : 'ALL: every selected goal must be met'}.</span>
+              <span className="block text-xs text-muted-foreground">Each counted goal is required. Leave this off to watch a goal without it affecting the job’s status.</span>
             </span>
           </label>
           <FormError message={error} />

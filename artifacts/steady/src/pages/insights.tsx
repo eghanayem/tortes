@@ -104,7 +104,7 @@ export default function InsightsPage() {
           <Panel title="How this is counted" className="mt-5">
             <p className="text-sm text-muted-foreground" data-testid="text-methodology">{ins.methodology}</p>
             <ul className="mt-3 space-y-1.5 text-xs text-muted-foreground">
-              <li>A review is one closed day, week or month for a job. Goals sharing a cadence are combined with the job’s ANY/ALL rule; different cadences are reviewed separately and pooled, so a monthly goal counts once per month, not as daily failures.</li>
+              <li>A review is one closed day, week or month for a job. Goals sharing a cadence are reviewed together, and every selected goal must be met; different cadences are reviewed separately and pooled, so a monthly goal counts once per month, not as daily failures.</li>
               <li>Rankings need at least 4 recent reviews; improvement needs at least 4 in each 28-day window. Improvement is in percentage points, not percent.</li>
               <li>Daily statuses for weekly or monthly goals are snapshots of that period so far, not repeat achievements.</li>
             </ul>

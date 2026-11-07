@@ -8,6 +8,7 @@
 import type { GoalInputKind } from './goalInputKind';
 import type { GoalInputPeriod } from './goalInputPeriod';
 import type { GoalTarget } from './goalTarget';
+import type { Recurrence } from './recurrence';
 
 export interface GoalInput {
   jobId: string;
@@ -18,6 +19,17 @@ export interface GoalInput {
   name: string;
   kind: GoalInputKind;
   period: GoalInputPeriod;
+  recurrence?: Recurrence;
+  /**
+     * @minimum 1
+     * @maximum 100000
+     */
+  daysRequired?: number;
+  /**
+     * @minimum 0
+     * @maximum 5256000
+     */
+  qualifyingMinutes?: number;
   /** @maxItems 4 */
   targets: GoalTarget[];
   selected: boolean;

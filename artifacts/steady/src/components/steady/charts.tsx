@@ -1,7 +1,7 @@
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { GoalPeriod, GoalTarget, JobDay } from '@workspace/api-client-react';
 import { STATUS_META } from '@/components/steady/job-bits';
-import { fmtDay, fmtPeriod, type PERIOD_LABEL } from '@/lib/steady';
+import { fmtDay, fmtPeriod, fmtPeriodTick, type PERIOD_LABEL } from '@/lib/steady';
 
 type Period = keyof typeof PERIOD_LABEL;
 
@@ -54,7 +54,7 @@ const ROLE_STROKE: Record<GoalTarget['role'], string> = {
 };
 
 export function GoalHistoryChart({ history, targets, period, color }: { history: GoalPeriod[]; targets: GoalTarget[]; period: Period; color: string }) {
-  const rows = history.map((h) => ({ ...h, minutes: h.seconds / 60 }));
+  const rows = history.map((h, i) => ({ ...h, key: `${h.periodStart}-${i}`, minutes: h.seconds / 60 }));
   const max = Math.max(0, ...rows.map((r) => r.minutes), ...targets.map((t) => t.minutes));
   const u = unitFor(max);
   return (
@@ -63,7 +63,7 @@ export function GoalHistoryChart({ history, targets, period, color }: { history:
         <BarChart data={rows} margin={{ top: 8, right: 4, left: -8, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke="hsl(36 22% 85%)" strokeDasharray="3 4" />
           <XAxis dataKey="periodStart" tick={axis} tickLine={false} axisLine={{ stroke: 'hsl(36 18% 75%)' }} minTickGap={14}
-            tickFormatter={(d: string) => fmtDay(d, period === 'month' ? { month: 'short' } : { month: 'short', day: 'numeric' })} />
+            tickFormatter={(d: string) => fmtPeriodTick(d, period)} />
           <YAxis tick={axis} tickLine={false} axisLine={false} domain={[0, Math.ceil(max * 1.1) || 1]} width={44} tickFormatter={(v: number) => `${Math.round((v / u.div) * 10) / 10}${u.div === 60 ? 'h' : 'm'}`} />
           <Tooltip cursor={{ fill: 'hsl(36 26% 91%)' }} content={({ active, payload }) => {
             if (!active || !payload?.length) return null;
@@ -74,12 +74,12 @@ export function GoalHistoryChart({ history, targets, period, color }: { history:
             <ReferenceLine key={i} y={t.minutes} stroke={ROLE_STROKE[t.role]} strokeDasharray={t.role === 'reference' ? '2 4' : '6 3'} ifOverflow="extendDomain" />
           ))}
           <Bar dataKey="minutes" radius={[4, 4, 0, 0]} maxBarSize={28}>
-            {rows.map((r) => <Cell key={r.periodStart} fill={r.status === 'reference' || r.status === 'inactive' ? color : STATUS_META[r.status].fill} fillOpacity={r.closed ? 1 : 0.5} />)}
+            {rows.map((r) => <Cell key={r.key} fill={r.status === 'reference' || r.status === 'inactive' ? color : STATUS_META[r.status].fill} fillOpacity={r.closed ? 1 : 0.5} />)}
           </Bar>
         </BarChart>
       </ResponsiveContainer>
       <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-muted-foreground">
-        <span>Axis in {u.label} from zero; faded bar = current period.</span>
+        <span>Axis in {u.label} from zero; faded bar = current window.</span>
         {targets.map((t, i) => (
           <span key={i} className="flex items-center gap-1"><span className="inline-block h-0 w-3 border-t-2 border-dashed" style={{ borderColor: ROLE_STROKE[t.role] }} />{t.role}</span>
         ))}

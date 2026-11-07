@@ -39,13 +39,29 @@ export const getTrackerStateResponseJobsItemOneNameMax = 100;
 
 export const getTrackerStateResponseGoalsItemOneNameMax = 100;
 
+export const getTrackerStateResponseGoalsItemOneRecurrenceCountMax = 10000;
+
+export const getTrackerStateResponseGoalsItemOneDaysRequiredMax = 100000;
+
+export const getTrackerStateResponseGoalsItemOneQualifyingMinutesMin = 0;
+export const getTrackerStateResponseGoalsItemOneQualifyingMinutesMax = 5256000;
+
 export const getTrackerStateResponseGoalsItemOneTargetsItemMinutesExclusiveMin = 0;
-export const getTrackerStateResponseGoalsItemOneTargetsItemMinutesMax = 44640;
+export const getTrackerStateResponseGoalsItemOneTargetsItemMinutesMax = 5256000;
 
 export const getTrackerStateResponseGoalsItemOneTargetsMax = 4;
 
 export const getTrackerStateResponseGoalsItemOneStartsOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const getTrackerStateResponseCheckinsItemOneDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getTrackerStateResponseSchedulesItemOneNameMax = 100;
+
+export const getTrackerStateResponseSchedulesItemOneDurationMinutesExclusiveMin = 0;
+export const getTrackerStateResponseSchedulesItemOneDurationMinutesMax = 525600;
+
+export const getTrackerStateResponseSchedulesItemOneEveryCountMax = 10000;
+
+export const getTrackerStateResponseSchedulesItemOneNotesMax = 5000;
+
 
 
 export const GetTrackerStateResponse = zod.object({
@@ -90,7 +106,10 @@ export const GetTrackerStateResponse = zod.object({
   "task": zod.string(),
   "notes": zod.string(),
   "kind": zod.enum(['focused', 'obligation']),
-  "groupId": zod.string().nullable()
+  "groupId": zod.string().nullable(),
+  "afterNotes": zod.string().optional(),
+  "source": zod.enum(['manual', 'timer', 'scheduled']).optional(),
+  "scheduleId": zod.string().nullish()
 })),
   "activeSession": zod.union([zod.object({
   "id": zod.string(),
@@ -100,7 +119,10 @@ export const GetTrackerStateResponse = zod.object({
   "task": zod.string(),
   "notes": zod.string(),
   "kind": zod.enum(['focused', 'obligation']),
-  "groupId": zod.string().nullable()
+  "groupId": zod.string().nullable(),
+  "afterNotes": zod.string().optional(),
+  "source": zod.enum(['manual', 'timer', 'scheduled']).optional(),
+  "scheduleId": zod.string().nullish()
 }),zod.null()]),
   "dayTotals": zod.array(zod.object({
   "date": zod.string(),
@@ -147,6 +169,8 @@ export const GetTrackerStateResponse = zod.object({
   "color": zod.string(),
   "kind": zod.enum(['focused', 'obligation']),
   "parentId": zod.string().nullable(),
+  "parentIds": zod.array(zod.string()).optional(),
+  "trackDirect": zod.boolean().optional(),
   "goalMode": zod.enum(['any', 'all'])
 }).and(zod.object({
   "id": zod.string(),
@@ -158,6 +182,13 @@ export const GetTrackerStateResponse = zod.object({
   "name": zod.string().min(1).max(getTrackerStateResponseGoalsItemOneNameMax),
   "kind": zod.enum(['duration', 'checkbox']),
   "period": zod.enum(['day', 'week', 'month']),
+  "recurrence": zod.object({
+  "count": zod.number().int().min(1).max(getTrackerStateResponseGoalsItemOneRecurrenceCountMax),
+  "unit": zod.enum(['minute', 'hour', 'day', 'week', 'month']),
+  "anchor": zod.string()
+}).optional(),
+  "daysRequired": zod.number().int().min(1).max(getTrackerStateResponseGoalsItemOneDaysRequiredMax).optional(),
+  "qualifyingMinutes": zod.number().min(getTrackerStateResponseGoalsItemOneQualifyingMinutesMin).max(getTrackerStateResponseGoalsItemOneQualifyingMinutesMax).optional(),
   "targets": zod.array(zod.object({
   "minutes": zod.number().gt(getTrackerStateResponseGoalsItemOneTargetsItemMinutesExclusiveMin).max(getTrackerStateResponseGoalsItemOneTargetsItemMinutesMax),
   "role": zod.enum(['minimum', 'maximum', 'reference'])
@@ -193,7 +224,9 @@ export const GetTrackerStateResponse = zod.object({
   "status": zod.enum(['met', 'pending', 'missed', 'above-limit', 'reference', 'inactive']),
   "progressPercent": zod.number(),
   "closed": zod.boolean(),
-  "reachedAt": zod.string().nullable()
+  "reachedAt": zod.string().nullable(),
+  "completedDays": zod.number().int().optional(),
+  "requiredDays": zod.number().int().optional()
 }),
   "history": zod.array(zod.object({
   "periodStart": zod.string(),
@@ -203,7 +236,9 @@ export const GetTrackerStateResponse = zod.object({
   "status": zod.enum(['met', 'pending', 'missed', 'above-limit', 'reference', 'inactive']),
   "progressPercent": zod.number(),
   "closed": zod.boolean(),
-  "reachedAt": zod.string().nullable()
+  "reachedAt": zod.string().nullable(),
+  "completedDays": zod.number().int().optional(),
+  "requiredDays": zod.number().int().optional()
 })),
   "completedPeriods": zod.number().int(),
   "eligiblePeriods": zod.number().int(),
@@ -226,7 +261,19 @@ export const GetTrackerStateResponse = zod.object({
   "completedPeriods": zod.number().int(),
   "eligiblePeriods": zod.number().int(),
   "recentPeriods": zod.number().int(),
-  "previousPeriods": zod.number().int()
+  "previousPeriods": zod.number().int(),
+  "plannedWeekSeconds": zod.number().nullish(),
+  "planSource": zod.enum(['explicit', 'children', 'none']).optional(),
+  "allocations": zod.array(zod.object({
+  "jobId": zod.string(),
+  "name": zod.string(),
+  "direct": zod.boolean(),
+  "seconds": zod.number(),
+  "plannedSeconds": zod.number().nullable(),
+  "plannedPercent": zod.number().nullable(),
+  "actualPercent": zod.number().nullable(),
+  "actualOfPlanPercent": zod.number().nullable()
+})).optional()
 })),
   "insights": zod.object({
   "mostImproved": zod.array(zod.object({
@@ -254,7 +301,26 @@ export const GetTrackerStateResponse = zod.object({
   "previousPeriods": zod.number().int()
 })),
   "methodology": zod.string()
-})
+}),
+  "schedules": zod.array(zod.object({
+  "jobId": zod.string(),
+  "name": zod.string().min(1).max(getTrackerStateResponseSchedulesItemOneNameMax),
+  "start": zod.string(),
+  "durationMinutes": zod.number().gt(getTrackerStateResponseSchedulesItemOneDurationMinutesExclusiveMin).max(getTrackerStateResponseSchedulesItemOneDurationMinutesMax),
+  "every": zod.object({
+  "count": zod.number().int().min(1).max(getTrackerStateResponseSchedulesItemOneEveryCountMax),
+  "unit": zod.enum(['minute', 'hour', 'day', 'week', 'month']),
+  "anchor": zod.string()
+}),
+  "timezone": zod.string(),
+  "notes": zod.string().max(getTrackerStateResponseSchedulesItemOneNotesMax)
+}).and(zod.object({
+  "id": zod.string(),
+  "enabled": zod.boolean(),
+  "nextStart": zod.string(),
+  "skipped": zod.number().int(),
+  "lastIssue": zod.string().nullable()
+}))).optional()
 })
 
 
@@ -390,6 +456,8 @@ export const createSessionBodyTaskMax = 500;
 
 export const createSessionBodyNotesMax = 5000;
 
+export const createSessionBodyAfterNotesMax = 5000;
+
 
 
 export const CreateSessionBody = zod.object({
@@ -397,7 +465,8 @@ export const CreateSessionBody = zod.object({
   "start": zod.string(),
   "end": zod.string(),
   "task": zod.string().max(createSessionBodyTaskMax),
-  "notes": zod.string().max(createSessionBodyNotesMax)
+  "notes": zod.string().max(createSessionBodyNotesMax),
+  "afterNotes": zod.string().max(createSessionBodyAfterNotesMax).optional()
 })
 
 export const CreateSessionResponse = zod.object({
@@ -413,6 +482,8 @@ export const updateSessionBodyTaskMax = 500;
 
 export const updateSessionBodyNotesMax = 5000;
 
+export const updateSessionBodyAfterNotesMax = 5000;
+
 
 
 export const UpdateSessionBody = zod.object({
@@ -420,7 +491,8 @@ export const UpdateSessionBody = zod.object({
   "start": zod.string(),
   "end": zod.string(),
   "task": zod.string().max(updateSessionBodyTaskMax),
-  "notes": zod.string().max(updateSessionBodyNotesMax)
+  "notes": zod.string().max(updateSessionBodyNotesMax),
+  "afterNotes": zod.string().max(updateSessionBodyAfterNotesMax).optional()
 })
 
 export const UpdateSessionResponse = zod.object({
@@ -457,11 +529,14 @@ export const StartTimerResponse = zod.object({
 
 export const stopTimerBodyNotesMax = 5000;
 
+export const stopTimerBodyAfterNotesMax = 5000;
+
 
 
 export const StopTimerBody = zod.object({
   "expectedActiveId": zod.string(),
-  "notes": zod.string().max(stopTimerBodyNotesMax).optional()
+  "notes": zod.string().max(stopTimerBodyNotesMax).optional(),
+  "afterNotes": zod.string().max(stopTimerBodyAfterNotesMax).optional()
 })
 
 export const StopTimerResponse = zod.object({
@@ -496,10 +571,21 @@ export const CreateJobBody = zod.object({
   "color": zod.string(),
   "kind": zod.enum(['focused', 'obligation']),
   "parentId": zod.string().nullable(),
+  "parentIds": zod.array(zod.string()).optional(),
+  "trackDirect": zod.boolean().optional(),
   "goalMode": zod.enum(['any', 'all'])
 })
 
 export const CreateJobResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const DeleteJobParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DeleteJobResponse = zod.object({
   "ok": zod.boolean()
 })
 
@@ -517,6 +603,8 @@ export const UpdateJobBody = zod.object({
   "color": zod.string().optional(),
   "kind": zod.enum(['focused', 'obligation']).optional(),
   "parentId": zod.string().nullish(),
+  "parentIds": zod.array(zod.string()).optional(),
+  "trackDirect": zod.boolean().optional(),
   "goalMode": zod.enum(['any', 'all']).optional(),
   "archived": zod.boolean().optional()
 })
@@ -528,8 +616,15 @@ export const UpdateJobResponse = zod.object({
 
 export const createGoalBodyNameMax = 100;
 
+export const createGoalBodyRecurrenceCountMax = 10000;
+
+export const createGoalBodyDaysRequiredMax = 100000;
+
+export const createGoalBodyQualifyingMinutesMin = 0;
+export const createGoalBodyQualifyingMinutesMax = 5256000;
+
 export const createGoalBodyTargetsItemMinutesExclusiveMin = 0;
-export const createGoalBodyTargetsItemMinutesMax = 44640;
+export const createGoalBodyTargetsItemMinutesMax = 5256000;
 
 export const createGoalBodyTargetsMax = 4;
 
@@ -541,6 +636,13 @@ export const CreateGoalBody = zod.object({
   "name": zod.string().min(1).max(createGoalBodyNameMax),
   "kind": zod.enum(['duration', 'checkbox']),
   "period": zod.enum(['day', 'week', 'month']),
+  "recurrence": zod.object({
+  "count": zod.number().int().min(1).max(createGoalBodyRecurrenceCountMax),
+  "unit": zod.enum(['minute', 'hour', 'day', 'week', 'month']),
+  "anchor": zod.string()
+}).optional(),
+  "daysRequired": zod.number().int().min(1).max(createGoalBodyDaysRequiredMax).optional(),
+  "qualifyingMinutes": zod.number().min(createGoalBodyQualifyingMinutesMin).max(createGoalBodyQualifyingMinutesMax).optional(),
   "targets": zod.array(zod.object({
   "minutes": zod.number().gt(createGoalBodyTargetsItemMinutesExclusiveMin).max(createGoalBodyTargetsItemMinutesMax),
   "role": zod.enum(['minimum', 'maximum', 'reference'])
@@ -561,7 +663,7 @@ export const UpdateGoalParams = zod.object({
 export const updateGoalBodyNameMax = 100;
 
 export const updateGoalBodyTargetsItemMinutesExclusiveMin = 0;
-export const updateGoalBodyTargetsItemMinutesMax = 44640;
+export const updateGoalBodyTargetsItemMinutesMax = 5256000;
 
 export const updateGoalBodyTargetsMax = 4;
 
@@ -592,6 +694,66 @@ export const SetGoalCheckinBody = zod.object({
 })
 
 export const SetGoalCheckinResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const createScheduleBodyNameMax = 100;
+
+export const createScheduleBodyDurationMinutesExclusiveMin = 0;
+export const createScheduleBodyDurationMinutesMax = 525600;
+
+export const createScheduleBodyEveryCountMax = 10000;
+
+export const createScheduleBodyNotesMax = 5000;
+
+
+
+export const CreateScheduleBody = zod.object({
+  "jobId": zod.string(),
+  "name": zod.string().min(1).max(createScheduleBodyNameMax),
+  "start": zod.string(),
+  "durationMinutes": zod.number().gt(createScheduleBodyDurationMinutesExclusiveMin).max(createScheduleBodyDurationMinutesMax),
+  "every": zod.object({
+  "count": zod.number().int().min(1).max(createScheduleBodyEveryCountMax),
+  "unit": zod.enum(['minute', 'hour', 'day', 'week', 'month']),
+  "anchor": zod.string()
+}),
+  "timezone": zod.string(),
+  "notes": zod.string().max(createScheduleBodyNotesMax)
+})
+
+export const CreateScheduleResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const UpdateScheduleParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const updateScheduleBodyNameMax = 100;
+
+export const updateScheduleBodyNotesMax = 5000;
+
+
+
+export const UpdateScheduleBody = zod.object({
+  "enabled": zod.boolean().optional(),
+  "name": zod.string().min(1).max(updateScheduleBodyNameMax).optional(),
+  "notes": zod.string().max(updateScheduleBodyNotesMax).optional()
+})
+
+export const UpdateScheduleResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const DeleteScheduleParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DeleteScheduleResponse = zod.object({
   "ok": zod.boolean()
 })
 

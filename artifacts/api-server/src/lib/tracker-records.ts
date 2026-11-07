@@ -3,7 +3,7 @@ import { GetTrackerStateResponse } from "@workspace/api-zod";
 export type Snapshot = ReturnType<typeof GetTrackerStateResponse.parse>;
 export type Activity = Snapshot["activities"][number];
 export type Session = Snapshot["sessions"][number];
-export type SessionRecord = Session & { jobPath?: string[] };
+export type SessionRecord = Session & { jobPath?: string[]; jobEdges?: Record<string, string[]> };
 export type Group = Snapshot["groups"][number];
 export type Habit = Snapshot["habits"][number];
 export type ActivePeriod = { start: string; end: string | null };
@@ -26,6 +26,8 @@ export type Records = {
   goalPeriods?: Record<string, { start: string; end: string | null }[]>;
   jobModes?: Record<string, { effectiveOn: string; mode: "any" | "all" }[]>;
   legacyBeforeJobs?: { activities: Activity[]; groups: Group[]; habits: Habit[] };
+  schedules?: NonNullable<Snapshot["schedules"]>;
+  scheduleCursors?: Record<string, number>;
 };
 
 export class TrackerError extends Error {

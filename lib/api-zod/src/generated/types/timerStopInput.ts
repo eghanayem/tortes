@@ -10,4 +10,6 @@ export interface TimerStopInput {
   expectedActiveId: string;
   /** @maxLength 5000 */
   notes?: string;
+  /** @maxLength 5000 */
+  afterNotes?: string;
 }

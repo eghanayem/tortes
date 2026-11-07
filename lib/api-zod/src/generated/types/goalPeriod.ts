@@ -17,4 +17,6 @@ export interface GoalPeriod {
   closed: boolean;
   /** @nullable */
   reachedAt: string | null;
+  completedDays?: number;
+  requiredDays?: number;
 }

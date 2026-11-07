@@ -16,14 +16,110 @@ export function jobById(records: Records, id: string, allowArchived = false): Jo
 }
 
 export function jobPath(records: Records, id: string): string[] {
-  const path: string[] = [];
-  let current: string | null = id;
-  while (current) {
-    requireValue(!path.includes(current), "A job cannot be its own ancestor.");
-    path.push(current);
-    current = records.jobs?.find(j => j.id === current)?.parentId ?? null;
+  const path: string[] = [], visited = new Set<string>(), visiting = new Set<string>();
+  const stack: { id: string; leave: boolean }[] = [{ id, leave: false }];
+  while (stack.length) {
+    const entry = stack.pop()!;
+    if (entry.leave) { visiting.delete(entry.id); continue; }
+    requireValue(!visiting.has(entry.id), "A job cannot be its own ancestor.");
+    if (visited.has(entry.id)) continue;
+    visiting.add(entry.id); visited.add(entry.id); path.push(entry.id);
+    stack.push({ id: entry.id, leave: true });
+    const job = records.jobs?.find(j => j.id === entry.id);
+    for (const parent of parentIds(job)) stack.push({ id: parent, leave: false });
   }
   return path;
+}
+
+export function parentIds(job: Job | undefined): string[] {
+  return job?.parentIds ?? (job?.parentId ? [job.parentId] : []);
+}
+export function sessionJobPath(records: Records, id: string): string[] {
+  return jobPath(records, id).filter(jobId => !records.jobs?.find(j => j.id === jobId)?.archivedAt);
+}
+export function sessionJobEdges(records: Records, id: string, path = sessionJobPath(records, id)): Record<string, string[]> {
+  return Object.fromEntries(path.map(jobId => [jobId,
+    parentIds(records.jobs?.find(j => j.id === jobId)).filter(parent => path.includes(parent))]));
+}
+export function canTrackJob(records: Records, id: string): Job {
+  const job = jobById(records, id);
+  requireValue(job.trackDirect !== false || !records.jobs!.some(j => !j.archivedAt && parentIds(j).includes(id)),
+    "Choose a sub-job. Direct tracking is disabled for this parent.");
+  return job;
+}
+export function upgradeJobModel(records: Records): void {
+  if ((records.schemaVersion ?? 0) >= 3) {
+    for (const session of records.sessions) session.jobEdges ??=
+      sessionJobEdges(records, session.activityId, session.jobPath ?? jobPath(records, session.activityId));
+    return;
+  }
+  const today = dayKey(Date.now(), records.timezone);
+  for (const job of records.jobs ?? []) {
+    job.parentIds = parentIds(job); job.trackDirect ??= true;
+    if (job.goalMode !== "all") {
+      const versions = (records.jobModes ??= {})[job.id] ??= [
+        { effectiveOn: dayKey(job.createdAt, records.timezone), mode: job.goalMode },
+      ];
+      const existing = versions.find(v => v.effectiveOn === today);
+      if (existing) existing.mode = "all"; else versions.push({ effectiveOn: today, mode: "all" });
+      job.goalMode = "all";
+    }
+  }
+  // The older model was a tree and stored its exact ordered ancestry. Keep
+  // those historical edges rather than reconstructing them after a move.
+  for (const session of records.sessions) {
+    const path = session.jobPath ?? jobPath(records, session.activityId);
+    session.jobEdges ??= Object.fromEntries(path.map((id, index) => [id, path[index + 1] ? [path[index + 1]!] : []]));
+  }
+  records.schedules ??= []; records.scheduleCursors ??= {};
+  records.schemaVersion = 3;
+}
+
+export function eraseJob(records: Records, id: string): void {
+  const job = jobById(records, id, true);
+  requireValue(job.archivedAt, "Archive this job before permanently deleting it.");
+  requireValue(!records.sessions.some(s => !s.end && s.activityId === id), "Clock out before deleting this job.");
+  const goalIds = new Set(records.goals!.filter(g => g.jobId === id).map(g => g.id));
+  const scheduleIds = records.schedules?.filter(s => s.jobId === id).map(s => s.id) ?? [];
+  records.sessions = records.sessions.filter(s => s.activityId !== id);
+  for (const session of records.sessions) {
+    const oldPath = session.jobPath ?? jobPath(records, session.activityId);
+    // Erasure must not re-evaluate unrelated historical paths. In particular,
+    // old records may predate edge snapshots or have been moved since recording.
+    if (!oldPath.includes(id) && !Object.values(session.jobEdges ?? {}).some(parents => parents.includes(id))) continue;
+    const edges = session.jobEdges ?? sessionJobEdges(records, session.activityId,
+      oldPath);
+    delete edges[id];
+    for (const node of Object.keys(edges)) edges[node] = edges[node]!.filter(p => p !== id);
+    const reachable = new Set<string>(), stack = [session.activityId];
+    while (stack.length) {
+      const node = stack.pop()!;
+      if (reachable.has(node)) continue;
+      reachable.add(node); stack.push(...(edges[node] ?? []));
+    }
+    session.jobPath = oldPath.filter(node => reachable.has(node));
+    session.jobEdges = Object.fromEntries(Object.entries(edges).filter(([node]) => reachable.has(node)));
+  }
+  records.jobs = records.jobs!.filter(j => j.id !== id);
+  for (const child of records.jobs) {
+    child.parentIds = parentIds(child).filter(p => p !== id);
+    child.parentId = child.parentIds[0] ?? null;
+  }
+  records.goals = records.goals!.filter(g => !goalIds.has(g.id));
+  records.checkins = records.checkins!.filter(c => !goalIds.has(c.goalId));
+  records.schedules = records.schedules?.filter(s => s.jobId !== id);
+  for (const goalId of goalIds) {
+    delete records.goalVersions?.[goalId]; delete records.goalPeriods?.[goalId];
+    delete records.habitHistory[goalId]; delete records.habitPeriods[goalId];
+  }
+  for (const scheduleId of scheduleIds) delete records.scheduleCursors?.[scheduleId];
+  delete records.activePeriods[id]; delete records.jobModes?.[id];
+  // Do not retain an erased job in the obsolete migration backup.
+  if (records.legacyBeforeJobs) {
+    records.legacyBeforeJobs.activities = records.legacyBeforeJobs.activities.filter(a => a.id !== id);
+    records.legacyBeforeJobs.habits = records.legacyBeforeJobs.habits.filter(h => h.activityId !== id && !goalIds.has(h.id));
+  }
+  syncJobActivities(records);
 }
 
 export function validateParent(records: Records, id: string | null, parentId: string | null): void {
@@ -41,8 +137,8 @@ export function validateTargets(kind: Goal["kind"], targets: Target[]): void {
   const maximum = targets.filter(t => t.role === "maximum");
   requireValue(minimum.length <= 1 && maximum.length <= 1, "Use at most one minimum and one maximum per goal.");
   for (const target of targets) {
-    requireValue(Number.isFinite(target.minutes) && target.minutes > 0 && target.minutes <= 44640,
-      "Duration must be greater than zero and no more than 744 hours.");
+    requireValue(Number.isFinite(target.minutes) && target.minutes > 0 && target.minutes <= 5256000,
+      "Duration must be greater than zero and no more than 5,256,000 minutes.");
   }
   requireValue(!minimum[0] || !maximum[0] || minimum[0].minutes <= maximum[0].minutes,
     "Maximum must be at least the minimum.");
@@ -58,7 +154,7 @@ export function syncJobActivities(records: Records): void {
 // Migration runs once per locked workspace and keeps the original configuration
 // as a backup. Only unchanged, never-used seed templates are hidden.
 export function migrateJobs(records: Records): void {
-  if (records.schemaVersion === 2) return;
+  if ((records.schemaVersion ?? 0) >= 2) return;
   records.legacyBeforeJobs = structuredClone({
     activities: records.activities, groups: records.groups, habits: records.habits,
   });

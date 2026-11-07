@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import type { Activity, Session } from '@workspace/api-client-react';
+import type { Job, Session } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -10,24 +10,34 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { JobSelect } from '@/components/steady/job-bits';
 import { Dot, Empty, ErrorPage, FieldLabel, FormError, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
 import {
-  errMsg, fmtDay, fmtDur, fmtTime, localYmd, sessionSeconds, toLocalInput, useNotify, usePageMeta, useSteadyActions, useTracker,
+  browserTimezone, combineLocal, errMsg, fmtDay, fmtDur, fmtTime, jobTree, localYmd, sessionSeconds, splitLocal, useNotify, usePageMeta, useSteadyActions, useTracker,
 } from '@/lib/steady';
 
-type Draft = { activityId: string; start: string; end: string; task: string; notes: string };
+type Draft = { activityId: string; startDate: string; startTime: string; endDate: string; endTime: string; task: string; notes: string; afterNotes: string };
+
+const SOURCE_META: Record<string, { label: string; tone: string }> = {
+  timer: { label: 'timer', tone: 'bg-primary/10 text-primary' },
+  manual: { label: 'entered by hand', tone: 'bg-secondary text-secondary-foreground' },
+  scheduled: { label: 'scheduled', tone: 'bg-chart-3/20 text-foreground' },
+};
 
 function SessionDialog({
-  open, onOpenChange, session, activities,
-}: { open: boolean; onOpenChange: (o: boolean) => void; session: Session | null; activities: Activity[] }) {
+  open, onOpenChange, session, jobs,
+}: { open: boolean; onOpenChange: (o: boolean) => void; session: Session | null; jobs: Job[] }) {
   const actions = useSteadyActions();
   const notify = useNotify();
   const [error, setError] = useState<string | null>(null);
   const initial = (): Draft => {
-    if (session) return { activityId: session.activityId, start: toLocalInput(session.start), end: toLocalInput(session.end ?? new Date()), task: session.task, notes: session.notes };
-    const end = new Date();
-    const start = new Date(end.getTime() - 60 * 60 * 1000);
-    return { activityId: '', start: toLocalInput(start), end: toLocalInput(end), task: '', notes: '' };
+    if (session) {
+      const st = splitLocal(session.start); const en = splitLocal(session.end ?? new Date());
+      return { activityId: session.activityId, startDate: st.date, startTime: st.time, endDate: en.date, endTime: en.time, task: session.task, notes: session.notes, afterNotes: session.afterNotes ?? '' };
+    }
+    const en = splitLocal(new Date());
+    const st = splitLocal(new Date(Date.now() - 3600_000));
+    return { activityId: '', startDate: en.date, startTime: st.date === en.date ? st.time : '00:00', endDate: en.date, endTime: en.time, task: '', notes: '', afterNotes: '' };
   };
   const [d, setD] = useState<Draft>(initial);
   const [lastKey, setLastKey] = useState<string>('');
@@ -37,19 +47,22 @@ function SessionDialog({
     if (open) { setD(initial()); setError(null); }
   }
 
-  const options = activities.filter((a) => !a.archivedAt || a.id === d.activityId);
-  const startMs = new Date(d.start).getTime();
-  const endMs = new Date(d.end).getTime();
+  const startIso = combineLocal(d.startDate, d.startTime);
+  const endIso = combineLocal(d.endDate, d.endTime);
+  const startMs = startIso ? new Date(startIso).getTime() : NaN;
+  const endMs = endIso ? new Date(endIso).getTime() : NaN;
   const dur = (endMs - startMs) / 1000;
   const pending = actions.createSession.isPending || actions.updateSession.isPending;
+  const archivedJob = session ? jobs.find((j) => j.id === session.activityId && j.archivedAt) : undefined;
 
   const submit = () => {
     if (!d.activityId) return setError('Choose a job.');
-    if (Number.isNaN(startMs) || Number.isNaN(endMs)) return setError('Enter both a start and an end.');
+    if (!startIso) return setError('Enter a start date and time.');
+    if (!endIso) return setError('Enter an end date and time.');
     if (endMs <= startMs) return setError('End must be after start.');
-    if (endMs > Date.now()) return setError('Sessions can’t end in the future.');
+    if (endMs > Date.now() + 60_000) return setError('Sessions can’t end in the future.');
     setError(null);
-    const data = { activityId: d.activityId, start: new Date(startMs).toISOString(), end: new Date(endMs).toISOString(), task: d.task.trim(), notes: d.notes.trim() };
+    const data = { activityId: d.activityId, start: startIso, end: endIso, task: d.task.trim(), notes: d.notes.trim(), afterNotes: d.afterNotes.trim() };
     const h = {
       onSuccess: () => { notify.ok(session ? 'Session updated' : 'Session added'); onOpenChange(false); },
       onError: (e: unknown) => setError(errMsg(e)),
@@ -60,36 +73,33 @@ function SessionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl font-medium">{session ? 'Edit session' : 'Add a session'}</DialogTitle>
-          <DialogDescription>Corrections are normal. Times are in your browser’s timezone.</DialogDescription>
+          <DialogDescription>Corrections are normal. Any past date works, even before the job existed. Times are in {browserTimezone}.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-4">
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <div>
             <FieldLabel>Job</FieldLabel>
-            <Select value={d.activityId} onValueChange={(v) => setD({ ...d, activityId: v })}>
-              <SelectTrigger data-testid="select-session-activity"><SelectValue placeholder="Choose a job" /></SelectTrigger>
-              <SelectContent>
-                {options.map((a) => (
-                  <SelectItem key={a.id} value={a.id}><span className="flex items-center gap-2"><Dot color={a.color} />{a.name}{a.archivedAt ? ' (archived)' : ''}</span></SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <JobSelect jobs={jobs} value={d.activityId} onChange={(v) => setD({ ...d, activityId: v })} includeArchivedId={session?.activityId} testId="select-session-activity" />
+            {archivedJob && d.activityId === archivedJob.id && <p className="mt-1 text-xs text-muted-foreground">This job is archived. You can correct this saved session, but not add new ones to it.</p>}
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div><FieldLabel htmlFor="s-start">Start</FieldLabel><Input id="s-start" type="datetime-local" value={d.start} onChange={(e) => setD({ ...d, start: e.target.value })} data-testid="input-session-start" /></div>
-            <div><FieldLabel htmlFor="s-end">End</FieldLabel><Input id="s-end" type="datetime-local" value={d.end} max={toLocalInput(new Date())} onChange={(e) => setD({ ...d, end: e.target.value })} data-testid="input-session-end" /></div>
+          <div className="grid grid-cols-[1fr_7rem] gap-2">
+            <div><FieldLabel htmlFor="s-start-date">Start date</FieldLabel><Input id="s-start-date" type="date" value={d.startDate} onChange={(e) => setD({ ...d, startDate: e.target.value, endDate: d.endDate < e.target.value ? e.target.value : d.endDate })} data-testid="input-session-start-date" /></div>
+            <div><FieldLabel htmlFor="s-start-time">Time</FieldLabel><Input id="s-start-time" type="time" value={d.startTime} onChange={(e) => setD({ ...d, startTime: e.target.value })} data-testid="input-session-start-time" /></div>
+            <div><FieldLabel htmlFor="s-end-date">End date</FieldLabel><Input id="s-end-date" type="date" value={d.endDate} onChange={(e) => setD({ ...d, endDate: e.target.value })} data-testid="input-session-end-date" /></div>
+            <div><FieldLabel htmlFor="s-end-time">Time</FieldLabel><Input id="s-end-time" type="time" value={d.endTime} onChange={(e) => setD({ ...d, endTime: e.target.value })} data-testid="input-session-end-time" /></div>
           </div>
           <p className="text-sm text-muted-foreground">Duration <span className="font-mono text-foreground" data-testid="text-session-duration">{dur > 0 ? fmtDur(dur) : '—'}</span></p>
-          <div><FieldLabel htmlFor="s-task">Task</FieldLabel><Input id="s-task" maxLength={500} value={d.task} onChange={(e) => setD({ ...d, task: e.target.value })} placeholder="Optional" data-testid="input-session-task" /></div>
-          <div><FieldLabel htmlFor="s-notes">Notes</FieldLabel><Textarea id="s-notes" rows={3} maxLength={5000} value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} placeholder="Optional" data-testid="input-session-notes" /></div>
+          <div><FieldLabel htmlFor="s-task">Session label</FieldLabel><Input id="s-task" maxLength={500} value={d.task} onChange={(e) => setD({ ...d, task: e.target.value })} placeholder="Optional, e.g. Problem set 4" data-testid="input-session-task" /></div>
+          <div><FieldLabel htmlFor="s-notes">Notes before / during</FieldLabel><Textarea id="s-notes" rows={2} maxLength={5000} value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} placeholder="Optional" data-testid="input-session-notes" /></div>
+          <div><FieldLabel htmlFor="s-after">Notes after</FieldLabel><Textarea id="s-after" rows={2} maxLength={5000} value={d.afterNotes} onChange={(e) => setD({ ...d, afterNotes: e.target.value })} placeholder="Optional, how it went" data-testid="input-session-after-notes" /></div>
           <FormError message={error} />
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} data-testid="button-cancel-session">Cancel</Button>
-          <Button onClick={submit} disabled={pending} data-testid="button-save-session">{pending ? 'Saving…' : 'Save session'}</Button>
-        </DialogFooter>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} data-testid="button-cancel-session">Cancel</Button>
+            <Button type="submit" disabled={pending} data-testid="button-save-session">{pending ? 'Saving…' : 'Save session'}</Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );
@@ -109,14 +119,14 @@ export default function SessionsPage() {
   const [toDelete, setToDelete] = useState<Session | null>(null);
 
   const data = q.data;
-  const byId = useMemo(() => new Map((data?.activities ?? []).map((a) => [a.id, a])), [data]);
+  const byId = useMemo(() => new Map((data?.jobs ?? []).map((a) => [a.id, a])), [data]);
 
   const groups = useMemo(() => {
     const s = (data?.sessions ?? [])
       .filter((x) => x.end)
       .filter((x) => activityFilter === 'all' || x.activityId === activityFilter)
       .filter((x) => { const day = localYmd(x.start); return (!from || day >= from) && (!to || day <= to); })
-      .filter((x) => { const t = search.trim().toLowerCase(); return !t || x.task.toLowerCase().includes(t) || x.notes.toLowerCase().includes(t); })
+      .filter((x) => { const t = search.trim().toLowerCase(); return !t || x.task.toLowerCase().includes(t) || x.notes.toLowerCase().includes(t) || (x.afterNotes ?? '').toLowerCase().includes(t); })
       .sort((a, b) => b.start.localeCompare(a.start));
     const map = new Map<string, Session[]>();
     for (const x of s) { const k = localYmd(x.start); map.set(k, [...(map.get(k) ?? []), x]); }
@@ -149,14 +159,14 @@ export default function SessionsPage() {
             <SelectTrigger data-testid="select-filter-activity"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All jobs</SelectItem>
-              {data.activities.map((a) => <SelectItem key={a.id} value={a.id}><span className="flex items-center gap-2"><Dot color={a.color} />{a.name}</span></SelectItem>)}
+              {jobTree(data.jobs, true, true).map(({ job: a, depth }) => <SelectItem key={a.id} value={a.id}><span className="flex items-center gap-2" style={{ paddingLeft: depth * 12 }}><Dot color={a.color} />{a.name}{a.archivedAt ? ' (archived)' : ''}</span></SelectItem>)}
             </SelectContent>
           </Select>
           <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From date" data-testid="input-filter-from" />
           <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" data-testid="input-filter-to" />
           <div className="relative">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search task or notes" data-testid="input-filter-search" />
+            <Input className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search labels or notes" data-testid="input-filter-search" />
           </div>
         </div>
         <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
@@ -190,7 +200,9 @@ export default function SessionsPage() {
                           {s.task && <span className="truncate text-sm text-muted-foreground">{s.task}</span>}
                         </div>
                         <p className="font-mono text-xs tabular text-muted-foreground">{fmtTime(s.start)} – {s.end ? fmtTime(s.end) : ''}</p>
-                        {s.notes && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{s.notes}</p>}
+                        {s.source && SOURCE_META[s.source] && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-medium ${SOURCE_META[s.source].tone}`} data-testid={`status-source-${s.id}`}>{SOURCE_META[s.source].label}{s.source === 'scheduled' && s.scheduleId && !(data.schedules ?? []).some((x) => x.id === s.scheduleId) ? ' · schedule deleted' : ''}</span>}
+                        {s.notes && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground"><span className="text-[10px] uppercase tracking-wider">before / during </span>{s.notes}</p>}
+                        {s.afterNotes && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground"><span className="text-[10px] uppercase tracking-wider">after </span>{s.afterNotes}</p>}
                       </div>
                       <span className="font-mono text-sm tabular">{fmtDur(sessionSeconds(s.start, s.end))}</span>
                       <div className="flex gap-1 md:opacity-0 md:transition-opacity md:group-hover:opacity-100">
@@ -206,7 +218,7 @@ export default function SessionsPage() {
         </div>
       )}
 
-      <SessionDialog open={dialogOpen} onOpenChange={setDialogOpen} session={editing} activities={data.activities} />
+      <SessionDialog open={dialogOpen} onOpenChange={setDialogOpen} session={editing} jobs={data.jobs} />
 
       <AlertDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)}>
         <AlertDialogContent>

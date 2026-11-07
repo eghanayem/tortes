@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { SessionKind } from './sessionKind';
+import type { SessionSource } from './sessionSource';
 
 export interface Session {
   id: string;
@@ -18,4 +19,8 @@ export interface Session {
   kind: SessionKind;
   /** @nullable */
   groupId: string | null;
+  afterNotes?: string;
+  source?: SessionSource;
+  /** @nullable */
+  scheduleId?: string | null;
 }

@@ -14,4 +14,6 @@ export interface SessionInput {
   task: string;
   /** @maxLength 5000 */
   notes: string;
+  /** @maxLength 5000 */
+  afterNotes?: string;
 }

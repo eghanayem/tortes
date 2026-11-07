@@ -24,13 +24,18 @@ export default function SettingsPage() {
           <ul className="space-y-2 text-sm text-muted-foreground">
             <li>Clock in starts a timer; clock out saves the session. To take a break, clock out. Breaks aren’t counted.</li>
             <li>Switching ends the current session and starts the next at the same moment, so nothing overlaps.</li>
-            <li>Jobs can nest. A parent’s total includes each sub-job session exactly once; direct time is only what was logged on the job itself.</li>
+            <li>Jobs can nest to any depth, and one job can sit inside several parents. Every parent includes its time, and each session is counted once per parent even if it arrives through several paths.</li>
+            <li>A job with sub-jobs can be set to grouping only, so time goes to its sub-jobs rather than the job itself.</li>
             <li>Moving a job under a new parent changes future rollups. Saved sessions keep the parent path they were recorded under.</li>
             <li>Only focused jobs count toward goal time. Obligations are logged and shown separately.</li>
-            <li>Each goal is judged in its own day, week or month against the same tracked time. Targets never add up: with ALL, goals of 2h and 3h need 3h.</li>
+            <li>Each goal is judged in its own day, week or month against the same tracked time. Every goal switched on to count is required. Targets never add up: goals of 2h and 3h are both met by 3h.</li>
             <li>Maximums are judged when their period closes. Going over is a suggestion to switch focus, never a penalty. Reference targets are never scored.</li>
             <li>Editing targets affects the current and future periods; closed periods keep their result. Archived goals keep their history and can be restored.</li>
-            <li>Checkbox goals are ticked per day and never turn into time.</li>
+            <li>Days goals count distinct days in a window. A day counts with a manual check-in or enough focused time; a check-in never becomes timer time.</li>
+            <li>Custom cadences start from an anchor date and time. Minute and hour windows are exact lengths; calendar day and month windows keep the same local clock time.</li>
+            <li>Notes before / during are written when you start; notes after are added when you clock out. Both can be edited later.</li>
+            <li>Sessions are labelled by where they came from: timer, entered by hand, or scheduled. Schedules record planned blocks after they end; they don’t detect anything on your devices.</li>
+            <li>Archived jobs keep their history and take no new work. Permanent deletion in the archive removes the job’s own sessions, goals, check-ins and schedules; sub-jobs are kept and detached.</li>
             <li>Weekly averages only use completed weeks; the current week is shown on its own.</li>
           </ul>
         </Panel>

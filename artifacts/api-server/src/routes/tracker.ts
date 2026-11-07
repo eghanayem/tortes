@@ -16,8 +16,10 @@ import {
 } from "../lib/tracker-records";
 import { report } from "../lib/tracker-report";
 import { dayKey, validDay, validTimezone } from "../lib/tracker-time";
-import { migrateJobs, syncJobActivities, jobPath } from "../lib/jobs-model";
+import { migrateJobs, upgradeJobModel, canTrackJob, syncJobActivities, sessionJobPath, sessionJobEdges } from "../lib/jobs-model";
 import { installJobRoutes } from "./jobs";
+import { installScheduleRoutes } from "./schedules";
+import { materializeSchedules } from "../lib/scheduled-sessions";
 
 const router: IRouter = Router();
 const COOKIE = "steady_workspace";
@@ -43,6 +45,9 @@ async function withRecords<T>(req: Request, res: Response, fn: (records: Records
     requireValue(workspace, "Workspace could not be loaded.", 500);
     const records = workspace.records as Records;
     migrateJobs(records);
+    upgradeJobModel(records);
+    syncJobActivities(records);
+    materializeSchedules(records);
     const result = fn(records);
     syncJobActivities(records);
     await tx.update(trackerWorkspaces).set({ records, updatedAt: new Date() }).where(eq(trackerWorkspaces.id, id));
@@ -82,20 +87,21 @@ router.get("/steady/state", async (req, res): Promise<void> => {
 
 // All writes run under the same row lock, and update the materialized daily
 // achievement history in the transaction that corrects the original records.
-function mutate<T>(method: "post" | "patch" | "put", path: string, schema: { parse: (input: unknown) => T },
+function mutate<T>(method: "post" | "patch" | "put" | "delete", path: string, schema: { parse: (input: unknown) => T },
   fn: (records: Records, input: T, req: Request) => void): void {
   router[method](path, async (req, res): Promise<void> => {
     const input = schema.parse(req.body);
     await withRecords(req, res, records => {
       fn(records, input, req);
+      materializeSchedules(records);
       syncJobActivities(records);
-      report(records);
     });
     res.json(CreateActivityResponse.parse({ ok: true }));
   });
 }
 
 installJobRoutes(mutate);
+installScheduleRoutes(mutate);
 
 mutate("post", "/steady/activities", CreateActivityBody, (records, input) => {
   validateGroup(records, input.groupId);
@@ -168,12 +174,14 @@ mutate("patch", "/steady/habits/:id", UpdateHabitBody, (records, input, req) => 
 });
 
 mutate("post", "/steady/sessions", CreateSessionBody, (records, input) => {
-  const activity = activityById(records, input.activityId, true);
+  const activity = canTrackJob(records, input.activityId);
   validateSessionTimes(records, input.start, input.end);
   records.sessions.push({
     ...input, id: randomUUID(), start: new Date(input.start).toISOString(), end: new Date(input.end).toISOString(),
-    kind: activity.kind, groupId: activity.groupId ?? null,
-    jobPath: jobPath(records, activity.id),
+    kind: activity.kind, groupId: null,
+    source: "manual", afterNotes: input.afterNotes ?? "",
+    jobPath: sessionJobPath(records, activity.id),
+    jobEdges: sessionJobEdges(records, activity.id),
   });
 });
 
@@ -183,6 +191,7 @@ mutate("patch", "/steady/sessions/:id", UpdateSessionBody, (records, input, req)
   requireValue(session, "Session not found.", 404);
   requireValue(session.end, "Clock out before editing the active session.");
   const activity = activityById(records, input.activityId, true);
+  if (input.activityId !== session.activityId) canTrackJob(records, input.activityId);
   validateSessionTimes(records, input.start, input.end, id);
   // Keep the historical focused/obligation and group classification unless
   // the correction explicitly assigns the work to a different activity.
@@ -191,7 +200,8 @@ mutate("patch", "/steady/sessions/:id", UpdateSessionBody, (records, input, req)
     start: new Date(input.start).toISOString(), end: new Date(input.end).toISOString(),
     kind: sameActivity ? session.kind : activity.kind,
     groupId: sameActivity ? session.groupId : activity.groupId ?? null,
-    jobPath: sameActivity ? session.jobPath : jobPath(records, activity.id),
+    jobPath: sameActivity ? session.jobPath : sessionJobPath(records, activity.id),
+    jobEdges: sameActivity ? session.jobEdges : sessionJobEdges(records, activity.id),
   });
 });
 
@@ -202,17 +212,19 @@ router.delete("/steady/sessions/:id", async (req, res): Promise<void> => {
     requireValue(session, "Session not found.", 404);
     requireValue(session.end, "Clock out before deleting this session.");
     records.sessions = records.sessions.filter(s => s.id !== id);
-    report(records);
   });
   res.json(CreateActivityResponse.parse({ ok: true }));
 });
 
 function beginSession(records: Records, activityId: string, now: string, task = "", notes = ""): void {
+  canTrackJob(records, activityId);
   const activity = activityById(records, activityId);
   records.sessions.push({
     id: randomUUID(), activityId, start: now, end: null, task, notes,
+    source: "timer", afterNotes: "",
     kind: activity.kind, groupId: activity.groupId ?? null,
-    jobPath: jobPath(records, activity.id),
+    jobPath: sessionJobPath(records, activity.id),
+    jobEdges: sessionJobEdges(records, activity.id),
   });
 }
 
@@ -229,6 +241,7 @@ mutate("post", "/steady/timer/stop", StopTimerBody, (records, input) => {
     "The active session changed in another tab. Refresh before clocking out.", 409);
   session.end = new Date().toISOString();
   if (input.notes !== undefined) session.notes = input.notes;
+  if (input.afterNotes !== undefined) session.afterNotes = input.afterNotes;
 });
 
 mutate("post", "/steady/timer/switch", SwitchTimerBody, (records, input) => {

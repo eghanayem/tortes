@@ -5,15 +5,15 @@ import type { Job, TrackerState } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { JobDialog, JobSelect, StatusPill } from '@/components/steady/job-bits';
+import { JobDialog, JobSelect, Memberships, StatusPill } from '@/components/steady/job-bits';
 import { Dot, ErrorPage, FieldLabel, LoadingPage, PageHeader, Panel, useNow } from '@/components/steady/bits';
-import { PERIOD_LABEL, describeTargets, fmtClock, fmtDay, fmtDur, fmtTime, jobTree, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
+import { describeGoal, goalWindowNoun, isTrackable, fmtClock, fmtDay, fmtDur, fmtTime, jobTree, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
 import { cn } from '@/lib/utils';
 
 function TimerPanel({ data, onCreate }: { data: TrackerState; onCreate: () => void }) {
   const actions = useSteadyActions();
   const notify = useNotify();
-  const live = data.jobs.filter((a) => !a.archivedAt);
+  const live = data.jobs.filter((a) => isTrackable(data.jobs, a));
   const active = data.activeSession;
   const now = useNow(!!active);
   const [activityId, setActivityId] = useState('');
@@ -42,7 +42,7 @@ function TimerPanel({ data, onCreate }: { data: TrackerState; onCreate: () => vo
   const stop = () => {
     if (!active) return;
     actions.stopTimer.mutate(
-      { data: { expectedActiveId: active.id, notes: stopNotes.trim() || undefined } },
+      { data: { expectedActiveId: active.id, afterNotes: stopNotes.trim() || undefined } },
       { onSuccess: () => { setStopNotes(''); notify.ok('Clocked out', 'Session saved to your records.'); }, onError: (e) => notify.fail(e, 'Could not clock out') },
     );
   };
@@ -83,8 +83,8 @@ function TimerPanel({ data, onCreate }: { data: TrackerState; onCreate: () => vo
           {!switching ? (
             <div className="mt-6 space-y-3">
               <div>
-                <FieldLabel htmlFor="stop-notes">Notes to save with this session (optional)</FieldLabel>
-                <Textarea id="stop-notes" rows={2} value={stopNotes} onChange={(e) => setStopNotes(e.target.value)} placeholder="What happened, what's next" data-testid="input-stop-notes" />
+                <FieldLabel htmlFor="stop-notes">Notes after (optional)</FieldLabel>
+                <Textarea id="stop-notes" rows={2} value={stopNotes} onChange={(e) => setStopNotes(e.target.value)} placeholder="How it went, what's next. Your earlier notes are kept." data-testid="input-stop-notes" />
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button size="lg" onClick={stop} disabled={busy} data-testid="button-clock-out">
@@ -101,7 +101,7 @@ function TimerPanel({ data, onCreate }: { data: TrackerState; onCreate: () => vo
               <p className="text-sm">Switch ends this session and starts the next at the same server moment, so nothing overlaps.</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <JobSelect jobs={data.jobs} exclude={active.activityId} value={activityId} onChange={setActivityId} testId="select-switch-job" />
-                <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Task (optional)" maxLength={500} data-testid="input-switch-task" />
+                <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Session label (optional)" maxLength={500} data-testid="input-switch-task" />
               </div>
               <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes for the new session (optional)" data-testid="input-switch-notes" />
               <div className="flex gap-2">
@@ -127,9 +127,9 @@ function TimerPanel({ data, onCreate }: { data: TrackerState; onCreate: () => vo
             <div className="mt-6 space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <JobSelect jobs={data.jobs} value={activityId} onChange={setActivityId} testId="select-start-job" />
-                <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Task (optional)" maxLength={500} data-testid="input-start-task" />
+                <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Session label (optional)" maxLength={500} data-testid="input-start-task" />
               </div>
-              <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes (optional)" data-testid="input-start-notes" />
+              <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes before / during (optional)" data-testid="input-start-notes" />
               <Button size="lg" onClick={start} disabled={!activityId || busy} data-testid="button-clock-in">
                 <Play className="fill-current" /> Clock in
               </Button>
@@ -210,22 +210,23 @@ export default function TodayPage() {
             </div>
           ) : (
             <ul className="-mx-2 space-y-0.5">
-              {rows.map(({ job: a, depth }) => {
+              {rows.map(({ job: a, depth, key }) => {
                 const r = reports.get(a.id);
                 const isActive = active?.activityId === a.id;
                 return (
-                  <li key={a.id} className="group flex items-center gap-1 rounded-lg transition-colors hover:bg-muted" style={{ paddingLeft: depth * 16 }}>
+                  <li key={key} className="group flex items-center gap-1 rounded-lg transition-colors hover:bg-muted" style={{ paddingLeft: depth * 16 }}>
                     <Link href={`/jobs/${a.id}`} className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2', isActive && 'bg-accent/60')} data-testid={`link-today-job-${a.id}`}>
                       {depth > 0 && <CornerDownRight className="size-3 shrink-0 text-muted-foreground/50" />}
                       <Dot color={a.color} />
-                      <span className="flex-1 truncate text-sm font-medium">{a.name}</span>
+                      <span className="flex-1 truncate text-sm font-medium">{a.name} <Memberships job={a} jobs={data.jobs} /></span>
                       {r && r.status !== 'inactive' && <StatusPill status={r.status} className="hidden sm:inline-flex" />}
                       <span className="font-mono text-xs tabular text-muted-foreground">{fmtDur(r?.todaySeconds ?? 0)} · {fmtDur(r?.weekSeconds ?? 0)}</span>
                     </Link>
+                    {!isTrackable(data.jobs, a) ? <span className="w-14 shrink-0 pr-2 text-right text-[11px] text-muted-foreground" title="Grouping only: track its sub-jobs">group</span> :
                     <button type="button" onClick={() => quick(a)} disabled={quickBusy || isActive} data-testid={`button-quick-${a.id}`}
                       className="w-14 shrink-0 pr-2 text-right text-xs font-medium text-primary disabled:text-muted-foreground md:opacity-0 md:group-hover:opacity-100">
                       {isActive ? 'running' : active ? 'switch' : 'start'}
-                    </button>
+                    </button>}
                   </li>
                 );
               })}
@@ -253,7 +254,7 @@ export default function TodayPage() {
                   const job = jobsById.get(g.jobId);
                   const gr = reports.get(g.jobId)?.goals.find((x) => x.goalId === g.id);
                   const cur = gr?.current;
-                  const top = Math.max(1, ...g.targets.map((t) => t.minutes)) * 60;
+                  const top = Math.max(1, ...(g.targets ?? []).map((t) => t.minutes)) * 60;
                   return (
                     <li key={g.id} data-testid={`goal-today-${g.id}`}>
                       <div className="flex items-baseline justify-between gap-2 text-sm">
@@ -264,7 +265,7 @@ export default function TodayPage() {
                         <div className="grow-x h-full rounded-full" style={{ transform: `scaleX(${Math.min(1, (cur?.seconds ?? 0) / top)})`, backgroundColor: job?.color }} />
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        This {PERIOD_LABEL[g.period].noun}: <span className="font-mono text-foreground">{fmtDur(cur?.seconds ?? 0)}</span> · {describeTargets(g.targets)}
+                        This {goalWindowNoun(g)}: <span className="font-mono text-foreground">{fmtDur(cur?.seconds ?? 0)}</span> · {describeGoal(g)}
                       </p>
                     </li>
                   );

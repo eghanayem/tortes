@@ -18,5 +18,7 @@ export interface JobInput {
   kind: JobInputKind;
   /** @nullable */
   parentId: string | null;
+  parentIds?: string[];
+  trackDirect?: boolean;
   goalMode: JobInputGoalMode;
 }
