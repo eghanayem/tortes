@@ -6,12 +6,14 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
 import TodayPage from '@/pages/today';
 import SessionsPage from '@/pages/sessions';
-import HabitsPage from '@/pages/habits';
 import PlanningPage from '@/pages/planning';
-import ActivitiesPage from '@/pages/activities';
+import JobsPage from '@/pages/jobs';
+import JobDetailPage from '@/pages/job-detail';
+import InsightsPage from '@/pages/insights';
 import SettingsPage from '@/pages/settings';
 import { Shell } from '@/components/steady/shell';
 import {
+  Redirect,
   Route,
   Switch,
   useLocation,
@@ -29,9 +31,12 @@ function Router() {
         <Switch>
           <Route path="/" component={TodayPage} />
           <Route path="/sessions" component={SessionsPage} />
-          <Route path="/habits" component={HabitsPage} />
+          <Route path="/jobs" component={JobsPage} />
+          <Route path="/jobs/:id" component={JobDetailPage} />
           <Route path="/planning" component={PlanningPage} />
-          <Route path="/activities" component={ActivitiesPage} />
+          <Route path="/insights" component={InsightsPage} />
+          <Route path="/habits"><Redirect to="/jobs" replace /></Route>
+          <Route path="/activities"><Redirect to="/jobs" replace /></Route>
           <Route path="/settings" component={SettingsPage} />
           <Route component={NotFound} />
         </Switch>

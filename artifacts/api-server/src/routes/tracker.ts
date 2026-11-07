@@ -11,11 +11,13 @@ import {
   StartTimerBody, StopTimerBody, SwitchTimerBody, CreateActivityResponse,
 } from "@workspace/api-zod";
 import {
-  type Records, type Session, initialRecords, activityById, validateGroup, activeSession,
+  type Records, initialRecords, activityById, validateGroup, activeSession,
   validateSessionTimes, assertNoOverlap, checkName, checkColor, requireValue, TrackerError,
 } from "../lib/tracker-records";
 import { report } from "../lib/tracker-report";
 import { dayKey, validDay, validTimezone } from "../lib/tracker-time";
+import { migrateJobs, syncJobActivities, jobPath } from "../lib/jobs-model";
+import { installJobRoutes } from "./jobs";
 
 const router: IRouter = Router();
 const COOKIE = "steady_workspace";
@@ -40,7 +42,9 @@ async function withRecords<T>(req: Request, res: Response, fn: (records: Records
     const [workspace] = await tx.select().from(trackerWorkspaces).where(eq(trackerWorkspaces.id, id)).for("update");
     requireValue(workspace, "Workspace could not be loaded.", 500);
     const records = workspace.records as Records;
+    migrateJobs(records);
     const result = fn(records);
+    syncJobActivities(records);
     await tx.update(trackerWorkspaces).set({ records, updatedAt: new Date() }).where(eq(trackerWorkspaces.id, id));
     return result;
   });
@@ -48,8 +52,18 @@ async function withRecords<T>(req: Request, res: Response, fn: (records: Records
 
 router.use("/steady", (req, res, next) => {
   res.setHeader("Cache-Control", "no-store, private");
-  if (["POST", "PATCH"].includes(req.method) && !req.is("application/json")) {
+  if (["POST", "PATCH", "PUT"].includes(req.method) && !req.is("application/json")) {
     res.status(415).json({ error: "Send JSON for changes to your records." }); return;
+  }
+  next();
+});
+
+// Older open tabs must not receive a success response for an obsolete entity
+// model that would disappear when the job projection is refreshed.
+router.use(["/steady/activities", "/steady/groups", "/steady/habits"], (req, res, next) => {
+  if (req.method !== "GET") {
+    res.status(410).json({ error: "Activities and groups have been replaced by Jobs. Refresh the page to continue." });
+    return;
   }
   next();
 });
@@ -68,17 +82,20 @@ router.get("/steady/state", async (req, res): Promise<void> => {
 
 // All writes run under the same row lock, and update the materialized daily
 // achievement history in the transaction that corrects the original records.
-function mutate<T>(method: "post" | "patch", path: string, schema: { parse: (input: unknown) => T },
+function mutate<T>(method: "post" | "patch" | "put", path: string, schema: { parse: (input: unknown) => T },
   fn: (records: Records, input: T, req: Request) => void): void {
   router[method](path, async (req, res): Promise<void> => {
     const input = schema.parse(req.body);
     await withRecords(req, res, records => {
       fn(records, input, req);
+      syncJobActivities(records);
       report(records);
     });
     res.json(CreateActivityResponse.parse({ ok: true }));
   });
 }
+
+installJobRoutes(mutate);
 
 mutate("post", "/steady/activities", CreateActivityBody, (records, input) => {
   validateGroup(records, input.groupId);
@@ -156,6 +173,7 @@ mutate("post", "/steady/sessions", CreateSessionBody, (records, input) => {
   records.sessions.push({
     ...input, id: randomUUID(), start: new Date(input.start).toISOString(), end: new Date(input.end).toISOString(),
     kind: activity.kind, groupId: activity.groupId ?? null,
+    jobPath: jobPath(records, activity.id),
   });
 });
 
@@ -173,6 +191,7 @@ mutate("patch", "/steady/sessions/:id", UpdateSessionBody, (records, input, req)
     start: new Date(input.start).toISOString(), end: new Date(input.end).toISOString(),
     kind: sameActivity ? session.kind : activity.kind,
     groupId: sameActivity ? session.groupId : activity.groupId ?? null,
+    jobPath: sameActivity ? session.jobPath : jobPath(records, activity.id),
   });
 });
 
@@ -193,6 +212,7 @@ function beginSession(records: Records, activityId: string, now: string, task = 
   records.sessions.push({
     id: randomUUID(), activityId, start: now, end: null, task, notes,
     kind: activity.kind, groupId: activity.groupId ?? null,
+    jobPath: jobPath(records, activity.id),
   });
 }
 

@@ -1,21 +1,19 @@
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import type { BudgetProgressStatus } from '@workspace/api-client-react';
+import { Link } from 'wouter';
+import { ChevronLeft, ChevronRight, CornerDownRight, Plus } from 'lucide-react';
+import type { Goal, GoalPeriod, Job } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Dot, Empty, ErrorPage, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
-import { addDays, fmtDay, fmtDur, usePageMeta, useTracker } from '@/lib/steady';
+import { GoalDialog, JobDialog, StatusPill } from '@/components/steady/job-bits';
+import { PERIOD_LABEL, addDays, describeTargets, fmtDay, fmtDur, fmtPeriod, jobTree, usePageMeta, useTracker } from '@/lib/steady';
 import { cn } from '@/lib/utils';
 
-const STATUS: Record<BudgetProgressStatus, { label: string; tone: string }> = {
-  'below-range': { label: 'Below range', tone: 'bg-muted text-muted-foreground' },
-  'within-range': { label: 'Within range', tone: 'bg-primary/10 text-primary' },
-  'above-range': { label: 'Above range', tone: 'bg-accent text-accent-foreground' },
-};
-
 export default function PlanningPage() {
-  usePageMeta('Planning', 'Weekly reference ranges per group, actual focused time, and completed-week averages in Steady.');
+  usePageMeta('Planning', 'Weekly actuals per job and sub-job, with each job’s own goals, in Steady.');
   const [week, setWeek] = useState<string | undefined>(undefined);
   const q = useTracker(week);
+  const [jobOpen, setJobOpen] = useState(false);
+  const [goalJob, setGoalJob] = useState<Job | null>(null);
 
   if (q.isLoading) return <LoadingPage />;
   const data = q.data;
@@ -30,6 +28,18 @@ export default function PlanningPage() {
   const maxDay = Math.max(1, ...data.dayTotals.map((d) => d.focusedSeconds + d.obligationSeconds));
   const weekFocused = data.dayTotals.reduce((s, d) => s + d.focusedSeconds, 0);
   const weekObl = data.dayTotals.reduce((s, d) => s + d.obligationSeconds, 0);
+  const reports = new Map(data.jobReports.map((r) => [r.jobId, r]));
+  const weekOf = (id: string) => reports.get(id)?.weekSeconds ?? 0;
+  const rows = jobTree(data.jobs, true).filter(({ job }) => !job.archivedAt || weekOf(job.id) > 0);
+  const maxWeek = Math.max(1, ...rows.map((r) => weekOf(r.job.id)));
+  // For each goal, the period that overlaps the viewed week (or the current one).
+  const periodFor = (g: Goal): GoalPeriod | undefined => {
+    const gr = reports.get(g.jobId)?.goals.find((x) => x.goalId === g.id);
+    if (!gr) return undefined;
+    if (isCurrent) return gr.current;
+    const anchor = g.period === 'day' ? lastDay : data.weekStart;
+    return gr.history.find((h) => h.periodStart <= anchor && h.periodEnd > anchor);
+  };
 
   return (
     <div>
@@ -45,45 +55,60 @@ export default function PlanningPage() {
       </PageHeader>
 
       <p className="rise mb-6 max-w-2xl text-sm text-muted-foreground">
-        Ranges are references, not quotas. Only focused sessions count toward a group; obligations are shown separately. Going above a range isn’t a problem, and being below one isn’t a debt.
+        Goals are references, not quotas. Only focused sessions count toward them; obligations are shown separately. Going past a ceiling is a cue to switch focus, and falling short isn’t a debt.
       </p>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Panel title="Group ranges" className="lg:col-span-2">
-          {data.groups.length === 0 ? (
-            <Empty title="No groups yet">Create groups with weekly ranges on the Activities page.</Empty>
+        <Panel title="Jobs this week" className="lg:col-span-2" aside={rows.length > 0 && <Button size="sm" variant="outline" onClick={() => setJobOpen(true)} data-testid="button-planning-new-job"><Plus /> Job</Button>}>
+          {rows.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-input/80 bg-muted/40 px-5 py-10 text-center">
+              <p className="font-display text-xl">Nothing to plan around yet</p>
+              <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Create a job, then give it daily, weekly or monthly goals if you want references. Planning shows actuals either way.</p>
+              <Button className="mt-4" onClick={() => setJobOpen(true)} data-testid="button-planning-first-job"><Plus /> Create your first job</Button>
+            </div>
           ) : (
-            <ul className="grid gap-x-8 gap-y-6 md:grid-cols-2">
-              {data.groups.map((g) => {
-                const b = data.budgets.find((x) => x.groupId === g.id);
-                const actual = b?.actualSeconds ?? 0;
-                const lo = g.lowerHours * 3600;
-                const hi = g.upperHours * 3600;
-                const scale = Math.max(hi, actual, 1) * 1.12;
-                const st = STATUS[b?.status ?? 'below-range'];
+            <ul className="divide-y divide-border">
+              {rows.map(({ job, depth }) => {
+                const wk = weekOf(job.id);
+                const goals = data.goals.filter((g) => g.jobId === job.id && !g.archivedAt && g.startsOn < data.weekEnd);
                 return (
-                  <li key={g.id} data-testid={`budget-${g.id}`}>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="flex items-center gap-2 font-medium"><Dot color={g.color} />{g.name}</span>
-                      <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-medium', st.tone)} data-testid={`status-budget-${g.id}`}>{st.label}</span>
+                  <li key={job.id} className="grid gap-3 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]" data-testid={`row-plan-${job.id}`}>
+                    <div style={{ paddingLeft: depth * 18 }}>
+                      <div className="flex items-center gap-2">
+                        {depth > 0 && <CornerDownRight className="size-3.5 text-muted-foreground/50" />}
+                        <Dot color={job.color} />
+                        <Link href={`/jobs/${job.id}`} className="truncate font-medium hover:text-primary">{job.name}</Link>
+                        {job.archivedAt && <span className="text-[10px] text-muted-foreground">archived</span>}
+                        {job.kind === 'obligation' && <span className="text-[10px] font-semibold uppercase tracking-wide text-accent-foreground">obligation</span>}
+                        <span className="ml-auto font-mono text-sm tabular" data-testid={`text-plan-week-${job.id}`}>{fmtDur(wk)}</span>
+                      </div>
+                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+                        <div className="grow-x h-full rounded-full" style={{ transform: `scaleX(${wk / maxWeek})`, backgroundColor: job.color }} />
+                      </div>
                     </div>
-                    <div className="relative mt-3 h-3 rounded-full bg-muted">
-                      <div className="absolute inset-y-0 rounded-full opacity-25" style={{ left: `${(lo / scale) * 100}%`, width: `${Math.max(0.5, ((hi - lo) / scale) * 100)}%`, backgroundColor: g.color }} />
-                      <div className="grow-x absolute inset-y-0 left-0 w-full rounded-full" style={{ transform: `scaleX(${actual / scale})`, backgroundColor: g.color }} />
-                    </div>
-                    <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-                      <span><span className="font-mono text-sm text-foreground">{fmtDur(actual)}</span> focused</span>
-                      <span>range {g.lowerHours}–{g.upperHours}h</span>
-                    </div>
-                    <div className="mt-1 flex gap-4 text-xs text-muted-foreground">
-                      <span>to lower: <span className="font-mono text-foreground">{fmtDur(b?.remainingLowerSeconds ?? lo)}</span></span>
-                      <span>to upper: <span className="font-mono text-foreground">{fmtDur(b?.remainingUpperSeconds ?? hi)}</span></span>
+                    <div className="flex flex-wrap items-start gap-2">
+                      {goals.map((g) => {
+                        const p = periodFor(g);
+                        return (
+                          <Link key={g.id} href={`/jobs/${job.id}`} className={`rounded-xl border border-card-border bg-background/60 px-3 py-1.5 text-xs hover:border-primary ${g.selected ? '' : 'opacity-70'}`} data-testid={`chip-goal-${g.id}`}>
+                            <span className="flex items-center gap-2"><span className="font-medium">{g.name}</span>{p && <StatusPill status={p.status} className="px-2 py-0 text-[10px]" />}</span>
+                            <span className="text-muted-foreground">
+                              {PERIOD_LABEL[g.period].adverb} · {describeTargets(g.targets)}
+                              {p && <> · {g.kind === 'checkbox' ? (p.checked ? 'done' : 'not checked') : fmtDur(p.seconds)} in {fmtPeriod(p.periodStart, p.periodEnd, g.period)}</>}
+                            </span>
+                          </Link>
+                        );
+                      })}
+                      {!job.archivedAt && (
+                        <Button size="sm" variant="ghost" className="h-auto py-1.5 text-xs" onClick={() => setGoalJob(job)} data-testid={`button-plan-add-goal-${job.id}`}><Plus /> Goal</Button>
+                      )}
                     </div>
                   </li>
                 );
               })}
             </ul>
           )}
+          {rows.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Week totals roll up sub-jobs once each and count focused time only. Goals show the period that covers this week in their own cadence: a monthly goal shows its month, not a weekly slice. Status mode per job (ANY/ALL) is set on the job.</p>}
         </Panel>
 
         <Panel title="Days" aside={<span className="text-xs text-muted-foreground">{fmtDur(weekFocused)} focused · {fmtDur(weekObl)} obligations</span>}>
@@ -128,37 +153,9 @@ export default function PlanningPage() {
           )}
         </Panel>
 
-        <Panel title="Activities this week" className="lg:col-span-2">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[36rem] text-sm">
-              <thead><tr className="text-left text-xs text-muted-foreground"><th className="pb-2 font-medium">Activity</th><th className="pb-2 text-right font-medium">This week</th><th className="pb-2 text-right font-medium">Estimate</th><th className="pb-2 text-right font-medium">Completed-week avg</th><th className="pb-2 text-right font-medium">All time</th></tr></thead>
-              <tbody>
-                {data.activities.map((a) => {
-                  const t = data.activityTotals.find((x) => x.activityId === a.id);
-                  if (a.archivedAt && !t?.totalSeconds) return null;
-                  const group = data.groups.find((g) => g.id === a.groupId);
-                  return (
-                    <tr key={a.id} className="border-t border-border" data-testid={`row-activity-total-${a.id}`}>
-                      <td className="py-2.5">
-                        <span className="flex items-center gap-2 font-medium"><Dot color={a.color} />{a.name}{a.archivedAt && <span className="text-xs font-normal text-muted-foreground">archived</span>}</span>
-                        <span className="ml-4.5 text-xs text-muted-foreground">{a.kind === 'obligation' ? 'obligation' : group ? group.name : 'no group'}</span>
-                      </td>
-                      <td className="py-2.5 text-right font-mono tabular">{fmtDur(t?.weekSeconds ?? 0)}</td>
-                      <td className="py-2.5 text-right font-mono tabular text-muted-foreground">{a.allocationHours != null ? `${a.allocationHours}h` : '—'}</td>
-                      <td className="py-2.5 text-right">
-                        <span className="font-mono tabular">{t?.completedWeekCount ? fmtDur(t.completedWeekAverageSeconds) : '—'}</span>
-                        <span className="block text-xs text-muted-foreground">n = {t?.completedWeekCount ?? 0} week{t?.completedWeekCount === 1 ? '' : 's'}</span>
-                      </td>
-                      <td className="py-2.5 text-right font-mono tabular text-muted-foreground">{fmtDur(t?.totalSeconds ?? 0)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <p className="mt-3 text-xs text-muted-foreground">Averages use only completed weeks within each activity’s active period. Estimates are optional references you set on the Activities page.</p>
-        </Panel>
       </div>
+      <JobDialog open={jobOpen} onOpenChange={setJobOpen} job={null} jobs={data.jobs} />
+      {goalJob && <GoalDialog open={!!goalJob} onOpenChange={(o) => !o && setGoalJob(null)} goal={null} job={goalJob} today={data.today} />}
     </div>
   );
 }

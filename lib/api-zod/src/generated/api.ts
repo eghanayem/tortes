@@ -35,6 +35,17 @@ export const getTrackerStateResponseHabitsItemOneNameMax = 100;
 export const getTrackerStateResponseHabitsItemOneGoalMinutesMax = 1440;
 
 export const getTrackerStateResponseHabitsItemOneStartDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getTrackerStateResponseJobsItemOneNameMax = 100;
+
+export const getTrackerStateResponseGoalsItemOneNameMax = 100;
+
+export const getTrackerStateResponseGoalsItemOneTargetsItemMinutesExclusiveMin = 0;
+export const getTrackerStateResponseGoalsItemOneTargetsItemMinutesMax = 44640;
+
+export const getTrackerStateResponseGoalsItemOneTargetsMax = 4;
+
+export const getTrackerStateResponseGoalsItemOneStartsOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getTrackerStateResponseCheckinsItemOneDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 
 
 export const GetTrackerStateResponse = zod.object({
@@ -130,7 +141,120 @@ export const GetTrackerStateResponse = zod.object({
   "weekStart": zod.string(),
   "focusedSeconds": zod.number(),
   "partial": zod.boolean()
-}))
+})),
+  "jobs": zod.array(zod.object({
+  "name": zod.string().min(1).max(getTrackerStateResponseJobsItemOneNameMax),
+  "color": zod.string(),
+  "kind": zod.enum(['focused', 'obligation']),
+  "parentId": zod.string().nullable(),
+  "goalMode": zod.enum(['any', 'all'])
+}).and(zod.object({
+  "id": zod.string(),
+  "createdAt": zod.string(),
+  "archivedAt": zod.string().nullable()
+}))),
+  "goals": zod.array(zod.object({
+  "jobId": zod.string(),
+  "name": zod.string().min(1).max(getTrackerStateResponseGoalsItemOneNameMax),
+  "kind": zod.enum(['duration', 'checkbox']),
+  "period": zod.enum(['day', 'week', 'month']),
+  "targets": zod.array(zod.object({
+  "minutes": zod.number().gt(getTrackerStateResponseGoalsItemOneTargetsItemMinutesExclusiveMin).max(getTrackerStateResponseGoalsItemOneTargetsItemMinutesMax),
+  "role": zod.enum(['minimum', 'maximum', 'reference'])
+})).max(getTrackerStateResponseGoalsItemOneTargetsMax),
+  "selected": zod.boolean(),
+  "startsOn": zod.string().regex(getTrackerStateResponseGoalsItemOneStartsOnRegExp)
+}).and(zod.object({
+  "id": zod.string(),
+  "archivedAt": zod.string().nullable()
+}))),
+  "checkins": zod.array(zod.object({
+  "goalId": zod.string(),
+  "date": zod.string().regex(getTrackerStateResponseCheckinsItemOneDateRegExp),
+  "completed": zod.boolean()
+}).and(zod.object({
+  "completedAt": zod.string().nullable()
+}))),
+  "jobReports": zod.array(zod.object({
+  "jobId": zod.string(),
+  "ownSeconds": zod.number(),
+  "totalSeconds": zod.number(),
+  "todaySeconds": zod.number(),
+  "weekSeconds": zod.number(),
+  "monthSeconds": zod.number(),
+  "status": zod.enum(['met', 'pending', 'missed', 'above-limit', 'reference', 'inactive']),
+  "goals": zod.array(zod.object({
+  "goalId": zod.string(),
+  "current": zod.object({
+  "periodStart": zod.string(),
+  "periodEnd": zod.string(),
+  "seconds": zod.number(),
+  "checked": zod.boolean(),
+  "status": zod.enum(['met', 'pending', 'missed', 'above-limit', 'reference', 'inactive']),
+  "progressPercent": zod.number(),
+  "closed": zod.boolean(),
+  "reachedAt": zod.string().nullable()
+}),
+  "history": zod.array(zod.object({
+  "periodStart": zod.string(),
+  "periodEnd": zod.string(),
+  "seconds": zod.number(),
+  "checked": zod.boolean(),
+  "status": zod.enum(['met', 'pending', 'missed', 'above-limit', 'reference', 'inactive']),
+  "progressPercent": zod.number(),
+  "closed": zod.boolean(),
+  "reachedAt": zod.string().nullable()
+})),
+  "completedPeriods": zod.number().int(),
+  "eligiblePeriods": zod.number().int(),
+  "consistencyRate": zod.number().nullable()
+})),
+  "days": zod.array(zod.object({
+  "date": zod.string(),
+  "seconds": zod.number(),
+  "status": zod.enum(['met', 'pending', 'missed', 'above-limit', 'reference', 'inactive'])
+})),
+  "reviews": zod.array(zod.object({
+  "period": zod.enum(['day', 'week', 'month']),
+  "periodStart": zod.string(),
+  "periodEnd": zod.string(),
+  "status": zod.enum(['met', 'missed', 'above-limit'])
+})),
+  "consistencyRate": zod.number().nullable(),
+  "previousRate": zod.number().nullable(),
+  "improvementPoints": zod.number().nullable(),
+  "completedPeriods": zod.number().int(),
+  "eligiblePeriods": zod.number().int(),
+  "recentPeriods": zod.number().int(),
+  "previousPeriods": zod.number().int()
+})),
+  "insights": zod.object({
+  "mostImproved": zod.array(zod.object({
+  "jobId": zod.string(),
+  "consistencyRate": zod.number(),
+  "improvementPoints": zod.number().nullable(),
+  "eligiblePeriods": zod.number().int(),
+  "recentPeriods": zod.number().int(),
+  "previousPeriods": zod.number().int()
+})),
+  "mostConsistent": zod.array(zod.object({
+  "jobId": zod.string(),
+  "consistencyRate": zod.number(),
+  "improvementPoints": zod.number().nullable(),
+  "eligiblePeriods": zod.number().int(),
+  "recentPeriods": zod.number().int(),
+  "previousPeriods": zod.number().int()
+})),
+  "needsAttention": zod.array(zod.object({
+  "jobId": zod.string(),
+  "consistencyRate": zod.number(),
+  "improvementPoints": zod.number().nullable(),
+  "eligiblePeriods": zod.number().int(),
+  "recentPeriods": zod.number().int(),
+  "previousPeriods": zod.number().int()
+})),
+  "methodology": zod.string()
+})
 })
 
 
@@ -359,6 +483,115 @@ export const SwitchTimerBody = zod.object({
 })
 
 export const SwitchTimerResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const createJobBodyNameMax = 100;
+
+
+
+export const CreateJobBody = zod.object({
+  "name": zod.string().min(1).max(createJobBodyNameMax),
+  "color": zod.string(),
+  "kind": zod.enum(['focused', 'obligation']),
+  "parentId": zod.string().nullable(),
+  "goalMode": zod.enum(['any', 'all'])
+})
+
+export const CreateJobResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const UpdateJobParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const updateJobBodyNameMax = 100;
+
+
+
+export const UpdateJobBody = zod.object({
+  "name": zod.string().min(1).max(updateJobBodyNameMax).optional(),
+  "color": zod.string().optional(),
+  "kind": zod.enum(['focused', 'obligation']).optional(),
+  "parentId": zod.string().nullish(),
+  "goalMode": zod.enum(['any', 'all']).optional(),
+  "archived": zod.boolean().optional()
+})
+
+export const UpdateJobResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const createGoalBodyNameMax = 100;
+
+export const createGoalBodyTargetsItemMinutesExclusiveMin = 0;
+export const createGoalBodyTargetsItemMinutesMax = 44640;
+
+export const createGoalBodyTargetsMax = 4;
+
+export const createGoalBodyStartsOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const CreateGoalBody = zod.object({
+  "jobId": zod.string(),
+  "name": zod.string().min(1).max(createGoalBodyNameMax),
+  "kind": zod.enum(['duration', 'checkbox']),
+  "period": zod.enum(['day', 'week', 'month']),
+  "targets": zod.array(zod.object({
+  "minutes": zod.number().gt(createGoalBodyTargetsItemMinutesExclusiveMin).max(createGoalBodyTargetsItemMinutesMax),
+  "role": zod.enum(['minimum', 'maximum', 'reference'])
+})).max(createGoalBodyTargetsMax),
+  "selected": zod.boolean(),
+  "startsOn": zod.string().regex(createGoalBodyStartsOnRegExp)
+})
+
+export const CreateGoalResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const UpdateGoalParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const updateGoalBodyNameMax = 100;
+
+export const updateGoalBodyTargetsItemMinutesExclusiveMin = 0;
+export const updateGoalBodyTargetsItemMinutesMax = 44640;
+
+export const updateGoalBodyTargetsMax = 4;
+
+
+
+export const UpdateGoalBody = zod.object({
+  "name": zod.string().min(1).max(updateGoalBodyNameMax).optional(),
+  "targets": zod.array(zod.object({
+  "minutes": zod.number().gt(updateGoalBodyTargetsItemMinutesExclusiveMin).max(updateGoalBodyTargetsItemMinutesMax),
+  "role": zod.enum(['minimum', 'maximum', 'reference'])
+})).max(updateGoalBodyTargetsMax).optional(),
+  "selected": zod.boolean().optional(),
+  "archived": zod.boolean().optional()
+})
+
+export const UpdateGoalResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const setGoalCheckinBodyDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const SetGoalCheckinBody = zod.object({
+  "goalId": zod.string(),
+  "date": zod.string().regex(setGoalCheckinBodyDateRegExp),
+  "completed": zod.boolean()
+})
+
+export const SetGoalCheckinResponse = zod.object({
   "ok": zod.boolean()
 })
 

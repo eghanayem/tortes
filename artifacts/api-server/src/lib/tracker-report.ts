@@ -1,5 +1,6 @@
 import type { Records, Snapshot, Session } from "./tracker-records";
 import { dayKey, midnight, monday, addDays, overlap, eachDay } from "./tracker-time";
+import { jobsReport } from "./jobs-report";
 
 export function report(records: Records, selectedWeek?: string): Snapshot {
   const now = Date.now(), timezone = records.timezone;
@@ -114,6 +115,7 @@ export function report(records: Records, selectedWeek?: string): Snapshot {
     });
   }
   return {
+    ...jobsReport(records, weekStart, now),
     timezone, today, weekStart, weekEnd, generatedAt: new Date(now).toISOString(),
     activities: records.activities, groups: records.groups, habits: records.habits,
     sessions: records.sessions.filter(s => s.end !== null).sort((a, b) => Date.parse(b.start) - Date.parse(a.start)),

@@ -1,10 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { GetTrackerStateResponse } from "@workspace/api-zod";
-import { dayKey } from "./tracker-time";
 
 export type Snapshot = ReturnType<typeof GetTrackerStateResponse.parse>;
 export type Activity = Snapshot["activities"][number];
 export type Session = Snapshot["sessions"][number];
+export type SessionRecord = Session & { jobPath?: string[] };
 export type Group = Snapshot["groups"][number];
 export type Habit = Snapshot["habits"][number];
 export type ActivePeriod = { start: string; end: string | null };
@@ -13,10 +12,20 @@ export type Records = {
   activities: Activity[];
   groups: Group[];
   habits: Habit[];
-  sessions: Session[];
+  sessions: SessionRecord[];
   activePeriods: Record<string, ActivePeriod[]>;
   habitPeriods: Record<string, { start: string; end: string | null }[]>;
   habitHistory: Record<string, Snapshot["habitProgress"][number]["days"]>;
+  schemaVersion?: number;
+  jobs?: Snapshot["jobs"];
+  goals?: Snapshot["goals"];
+  checkins?: Snapshot["checkins"];
+  goalVersions?: Record<string, {
+    effectiveOn: string; targets: Snapshot["goals"][number]["targets"]; selected: boolean;
+  }[]>;
+  goalPeriods?: Record<string, { start: string; end: string | null }[]>;
+  jobModes?: Record<string, { effectiveOn: string; mode: "any" | "all" }[]>;
+  legacyBeforeJobs?: { activities: Activity[]; groups: Group[]; habits: Habit[] };
 };
 
 export class TrackerError extends Error {
@@ -28,26 +37,11 @@ export function requireValue(condition: unknown, message: string, status = 400):
 }
 
 export function initialRecords(timezone: string): Records {
-  const now = new Date().toISOString();
-  const schoolId = randomUUID();
-  const groups: Group[] = [{
-    id: schoolId, name: "Schoolwork", color: "#638470", lowerHours: 48, upperHours: 50,
-  }];
-  const activities: Activity[] = [
-    { id: randomUUID(), name: "Studying", color: "#769482", kind: "focused", groupId: schoolId, allocationHours: null, createdAt: now, archivedAt: null },
-    { id: randomUUID(), name: "Reading", color: "#BA9368", kind: "focused", groupId: null, allocationHours: null, createdAt: now, archivedAt: null },
-    { id: randomUUID(), name: "Personal project", color: "#8B84AC", kind: "focused", groupId: null, allocationHours: null, createdAt: now, archivedAt: null },
-  ];
-  const habitId = randomUUID();
-  const habitStart = dayKey(now, timezone);
   return {
-    timezone, activities, groups, sessions: [], habitHistory: {},
-    habitPeriods: { [habitId]: [{ start: habitStart, end: null }] },
-    activePeriods: Object.fromEntries(activities.map(a => [a.id, [{ start: now, end: null }]])),
-    habits: [{
-      id: habitId, activityId: activities[1]!.id, name: "A little reading, every day",
-      goalMinutes: 20, startDate: habitStart, archivedAt: null,
-    }],
+    timezone, activities: [], groups: [], sessions: [], habits: [],
+    habitHistory: {}, habitPeriods: {}, activePeriods: {},
+    schemaVersion: 2, jobs: [], goals: [], checkins: [], goalVersions: {},
+    goalPeriods: {}, jobModes: {},
   };
 }
 

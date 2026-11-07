@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
-import { CalendarCheck2, CalendarRange, Clock3, Layers, ListChecks, Settings2 } from 'lucide-react';
+import { CalendarRange, Clock3, FolderTree, ListChecks, Settings2, Sparkles } from 'lucide-react';
 import { fmtClock, getBaseTitle, useTracker } from '@/lib/steady';
 import { useNow } from '@/components/steady/bits';
 import { cn } from '@/lib/utils';
@@ -8,9 +8,9 @@ import { cn } from '@/lib/utils';
 const NAV = [
   { href: '/', label: 'Today', icon: Clock3 },
   { href: '/sessions', label: 'Sessions', icon: ListChecks },
-  { href: '/habits', label: 'Habits', icon: CalendarCheck2 },
+  { href: '/jobs', label: 'Jobs', icon: FolderTree },
   { href: '/planning', label: 'Planning', icon: CalendarRange },
-  { href: '/activities', label: 'Activities', icon: Layers },
+  { href: '/insights', label: 'Insights', icon: Sparkles },
   { href: '/settings', label: 'Settings', icon: Settings2 },
 ];
 
@@ -19,7 +19,7 @@ function ActiveChip() {
   const active = data?.activeSession ?? null;
   const now = useNow(!!active);
   const [location] = useLocation();
-  const activity = active ? data?.activities.find((a) => a.id === active.activityId) : undefined;
+  const activity = active ? data?.jobs.find((a) => a.id === active.activityId) : undefined;
   const elapsed = active ? (now - new Date(active.start).getTime()) / 1000 : 0;
 
   useEffect(() => {

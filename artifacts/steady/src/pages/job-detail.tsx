@@ -1,0 +1,369 @@
+import { useMemo, useState } from 'react';
+import { Link, useParams } from 'wouter';
+import { Archive, ArchiveRestore, ArrowRightLeft, Check, ChevronLeft, ChevronRight, CornerDownRight, Pencil, Play, Plus } from 'lucide-react';
+import type { Goal, GoalReport, Job, TrackerState } from '@workspace/api-client-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { Dot, Empty, ErrorPage, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
+import { GoalDialog, JobDialog, StatusPill } from '@/components/steady/job-bits';
+import { DaysChart, GoalHistoryChart } from '@/components/steady/charts';
+import {
+  PERIOD_LABEL, addDays, ancestry, describeTargets, fmtDay, fmtDur, fmtPeriod, fmtPoints, fmtRate, isEvaluative,
+  jobTree, useNotify, usePageMeta, useSteadyActions, useTracker,
+} from '@/lib/steady';
+import { cn } from '@/lib/utils';
+
+function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: GoalReport; job: Job; data: TrackerState; onEdit: () => void }) {
+  const actions = useSteadyActions();
+  const notify = useNotify();
+  const [pastDate, setPastDate] = useState(addDays(data.today, -1));
+  const [historyOffset, setHistoryOffset] = useState(0);
+  const [checkboxOffset, setCheckboxOffset] = useState(0);
+  const cur = report?.current;
+  const archived = !!goal.archivedAt;
+  const evaluative = isEvaluative(goal);
+  const started = goal.startsOn <= data.today;
+  const checked = (date: string) => data.checkins.some((c) => c.goalId === goal.id && c.date === date && c.completed);
+  const todayChecked = checked(data.today);
+
+  const setCheck = (date: string, completed: boolean) => {
+    if (date > data.today) { notify.fail('Check-ins can’t be in the future.', 'Pick another date'); return; }
+    if (date < goal.startsOn) { notify.fail(`This goal starts ${fmtDay(goal.startsOn)}.`, 'Before the goal began'); return; }
+    actions.setCheckin.mutate(
+      { data: { goalId: goal.id, date, completed } },
+      { onSuccess: () => notify.ok(completed ? 'Checked off' : 'Check-in cleared', fmtDay(date)), onError: (e) => notify.fail(e) },
+    );
+  };
+  const patch = (data: { selected?: boolean; archived?: boolean }, msg: string) =>
+    actions.updateGoal.mutate({ id: goal.id, data }, { onSuccess: () => notify.ok(msg), onError: (e) => notify.fail(e) });
+
+  const maxT = goal.targets.find((t) => t.role === 'maximum');
+  const minT = goal.targets.find((t) => t.role === 'minimum');
+  const scaleMin = Math.max(1, (cur?.seconds ?? 0) / 60, ...goal.targets.map((t) => t.minutes)) * 1.1;
+  const histLimit = goal.period === 'day' ? 30 : goal.period === 'week' ? 16 : 12;
+  const history = report?.history ?? [];
+  const histEnd = Math.max(0, history.length - historyOffset * histLimit);
+  const histStart = Math.max(0, histEnd - histLimit);
+  const hist = history.slice(histStart, histEnd);
+  const checkboxEnd = addDays(data.today, -checkboxOffset * 28);
+  const recentDays = Array.from({ length: 28 }, (_, i) => addDays(checkboxEnd, i - 27));
+
+  return (
+    <li className={cn('rounded-2xl border border-card-border bg-card/60 p-4 md:p-5', archived && 'opacity-70')} data-testid={`card-goal-${goal.id}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-medium" data-testid={`text-goal-name-${goal.id}`}>{goal.name}</p>
+          <p className="text-xs text-muted-foreground">
+            {goal.kind === 'checkbox' ? 'Daily checkbox' : `${PERIOD_LABEL[goal.period].adverb[0].toUpperCase()}${PERIOD_LABEL[goal.period].adverb.slice(1)} · ${describeTargets(goal.targets)}`}
+            {' · since '}{fmtDay(goal.startsOn, { month: 'short', day: 'numeric', year: 'numeric' })}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {cur && <StatusPill status={cur.status} testId={`status-goal-${goal.id}`} />}
+          {!archived && <Button size="icon" variant="ghost" onClick={onEdit} aria-label="Edit goal" data-testid={`button-edit-goal-${goal.id}`}><Pencil /></Button>}
+          <Button size="icon" variant="ghost" onClick={() => patch({ archived: !archived }, archived ? 'Goal restored' : 'Goal archived; its history stays')} disabled={actions.updateGoal.isPending}
+            aria-label={archived ? 'Restore goal' : 'Archive goal'} data-testid={`button-archive-goal-${goal.id}`}>{archived ? <ArchiveRestore /> : <Archive />}</Button>
+        </div>
+      </div>
+
+      {cur && (
+        <p className="mt-3 text-xs text-muted-foreground" data-testid={`text-goal-period-${goal.id}`}>
+          This {PERIOD_LABEL[goal.period].noun}: <span className="text-foreground">{fmtPeriod(cur.periodStart, cur.periodEnd, goal.period)}</span>
+          {goal.kind === 'duration' && <> · <span className="font-mono text-foreground">{fmtDur(cur.seconds)}</span> focused</>}
+          {cur.reachedAt && <> · reached {new Date(cur.reachedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</>}
+        </p>
+      )}
+
+      {goal.kind === 'duration' && cur && (
+        <div className="relative mt-2 h-3 rounded-full bg-muted">
+          {minT && maxT && <div className="absolute inset-y-0 rounded-full opacity-25" style={{ left: `${(minT.minutes / scaleMin) * 100}%`, width: `${((maxT.minutes - minT.minutes) / scaleMin) * 100}%`, backgroundColor: job.color }} />}
+          <div className="grow-x absolute inset-y-0 left-0 w-full rounded-full" style={{ transform: `scaleX(${Math.min(1, cur.seconds / 60 / scaleMin)})`, backgroundColor: job.color }} />
+          {goal.targets.map((t, i) => (
+            <span key={i} className={cn('absolute -inset-y-1 w-0.5 rounded', t.role === 'maximum' ? 'bg-chart-2' : t.role === 'minimum' ? 'bg-primary' : 'bg-muted-foreground/50')} style={{ left: `${(t.minutes / scaleMin) * 100}%` }} title={`${t.role} ${t.minutes} min`} />
+          ))}
+        </div>
+      )}
+      {cur?.status === 'above-limit' && <p className="mt-2 text-xs text-accent-foreground">Past the ceiling you set. If something else is waiting, this might be a good moment to switch.</p>}
+      {cur?.status === 'pending' && maxT && !minT && <p className="mt-2 text-xs text-muted-foreground">Under the ceiling so far; a maximum is judged when the {PERIOD_LABEL[goal.period].noun} closes.</p>}
+      {!evaluative && <p className="mt-2 text-xs text-muted-foreground">Reference only: shown for comparison, never scored or counted toward status.</p>}
+
+      {!archived && (
+        <label className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+          <Switch checked={goal.selected} onCheckedChange={(v) => patch({ selected: v }, v ? 'Goal now counts toward status' : 'Goal no longer counts toward status')} disabled={actions.updateGoal.isPending || !evaluative} data-testid={`switch-select-goal-${goal.id}`} />
+          {evaluative ? `Counts toward ${job.name}’s status (${job.goalMode.toUpperCase()})` : 'Reference goals can’t count toward status'}
+        </label>
+      )}
+
+      {goal.kind === 'checkbox' && (
+        <div className="mt-4 space-y-3">
+          {!archived && (
+            <Button variant={todayChecked ? 'default' : 'outline'} onClick={() => setCheck(data.today, !todayChecked)} disabled={!started || actions.setCheckin.isPending} data-testid={`button-check-today-${goal.id}`}>
+              <Check /> {todayChecked ? 'Done today' : started ? 'Check off today' : `Starts ${fmtDay(goal.startsOn)}`}
+            </Button>
+          )}
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <p className="text-[11px] text-muted-foreground">{fmtDay(recentDays[0])} – {fmtDay(checkboxEnd)}</p>
+              <div className="flex gap-1">
+                <Button size="icon" variant="ghost" className="size-7" aria-label="Earlier checkbox history" disabled={recentDays[0] <= goal.startsOn}
+                  onClick={() => setCheckboxOffset((n) => n + 1)}><ChevronLeft /></Button>
+                <Button size="icon" variant="ghost" className="size-7" aria-label="Later checkbox history" disabled={checkboxOffset === 0}
+                  onClick={() => setCheckboxOffset((n) => Math.max(0, n - 1))}><ChevronRight /></Button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {recentDays.map((d) => {
+                const before = d < goal.startsOn;
+                const on = checked(d);
+                return (
+                  <button key={d} type="button" disabled={before || archived || actions.setCheckin.isPending} onClick={() => setCheck(d, !on)}
+                    title={`${fmtDay(d, { weekday: 'short', month: 'short', day: 'numeric' })}: ${before ? 'before start' : on ? 'done' : 'not checked'}`}
+                    className={cn('size-5 rounded-md border transition-transform hover:scale-110 disabled:hover:scale-100', before ? 'border-dashed border-input/60 bg-transparent' : on ? 'border-transparent' : 'border-input bg-muted/60', d === data.today && 'ring-1 ring-ring ring-offset-1 ring-offset-card')}
+                    style={on ? { backgroundColor: job.color } : undefined} data-testid={`button-checkin-${goal.id}-${d}`} aria-label={`Toggle ${d}`} />
+                );
+              })}
+            </div>
+          </div>
+          {!archived && (
+            <div className="flex flex-wrap items-end gap-2">
+              <div>
+                <label htmlFor={`past-${goal.id}`} className="mb-1 block text-[11px] text-muted-foreground">Any past date</label>
+                <Input id={`past-${goal.id}`} type="date" className="w-44" value={pastDate} min={goal.startsOn} max={data.today} onChange={(e) => setPastDate(e.target.value)} data-testid={`input-past-date-${goal.id}`} />
+              </div>
+              <Button variant="outline" size="sm" disabled={!pastDate || actions.setCheckin.isPending} onClick={() => setCheck(pastDate, true)} data-testid={`button-past-done-${goal.id}`}>Mark done</Button>
+              <Button variant="ghost" size="sm" disabled={!pastDate || actions.setCheckin.isPending} onClick={() => setCheck(pastDate, false)} data-testid={`button-past-clear-${goal.id}`}>Clear</Button>
+              {pastDate && <span className="pb-2 text-xs text-muted-foreground">{checked(pastDate) ? 'currently done' : 'currently not checked'}</span>}
+            </div>
+          )}
+        </div>
+      )}
+
+      {goal.kind === 'duration' && history.length > 0 && (
+        <div className="mt-4">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <p className="text-[11px] text-muted-foreground">
+              {histStart + 1}–{histEnd} of {history.length} {PERIOD_LABEL[goal.period].noun}{history.length === 1 ? '' : 's'}
+            </p>
+            <div className="flex gap-1">
+              <Button size="icon" variant="ghost" className="size-7" aria-label="Earlier goal history" disabled={histStart === 0}
+                onClick={() => setHistoryOffset((n) => n + 1)}><ChevronLeft /></Button>
+              <Button size="icon" variant="ghost" className="size-7" aria-label="Later goal history" disabled={historyOffset === 0}
+                onClick={() => setHistoryOffset((n) => Math.max(0, n - 1))}><ChevronRight /></Button>
+            </div>
+          </div>
+          <GoalHistoryChart history={hist} targets={goal.targets} period={goal.period} color={job.color} />
+          <p className="mt-5 text-[11px] text-muted-foreground">Target lines show current settings. Historical status uses the targets that applied in each period.</p>
+        </div>
+      )}
+      {report && evaluative && (
+        <p className="mt-3 text-xs text-muted-foreground">
+          {report.eligiblePeriods > 0
+            ? <>Met <span className="font-mono text-foreground">{report.completedPeriods}</span> of <span className="font-mono text-foreground">{report.eligiblePeriods}</span> closed {PERIOD_LABEL[goal.period].noun}s · {fmtRate(report.consistencyRate)}</>
+            : `No closed ${PERIOD_LABEL[goal.period].noun}s yet. The current one isn’t scored until it ends.`}
+        </p>
+      )}
+    </li>
+  );
+}
+
+export default function JobDetailPage() {
+  const params = useParams<{ id: string }>();
+  const q = useTracker();
+  const actions = useSteadyActions();
+  const notify = useNotify();
+  const data = q.data;
+  const job = data?.jobs.find((j) => j.id === params.id);
+  usePageMeta(job?.name ?? 'Job', 'Goals, history and tracked time for one job in Steady.');
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [childOpen, setChildOpen] = useState(false);
+  const [goalOpen, setGoalOpen] = useState(false);
+  const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
+  const [span, setSpan] = useState<30 | 90>(30);
+  const [offset, setOffset] = useState(0);
+  const report = useMemo(() => data?.jobReports.find((r) => r.jobId === params.id), [data, params.id]);
+
+  if (q.isLoading) return <LoadingPage />;
+  if (!data) return <ErrorPage error={q.error} onRetry={() => q.refetch()} />;
+  if (!job) {
+    return (
+      <div className="mx-auto mt-16 max-w-md">
+        <Empty title="This job isn’t here">It may belong to another browser’s records. <Link href="/jobs" className="text-primary underline">Back to jobs</Link></Empty>
+      </div>
+    );
+  }
+
+  const chain = ancestry(data.jobs, job.id);
+  const children = data.jobs.filter((j) => j.parentId === job.id);
+  const liveChildren = children.filter((j) => !j.archivedAt);
+  const parentArchived = chain.length > 0 && !!chain[chain.length - 1].archivedAt;
+  const goals = data.goals.filter((g) => g.jobId === job.id);
+  const liveGoals = goals.filter((g) => !g.archivedAt);
+  const archivedGoals = goals.filter((g) => g.archivedAt);
+  const greport = new Map((report?.goals ?? []).map((g) => [g.goalId, g]));
+  const reports = new Map(data.jobReports.map((r) => [r.jobId, r]));
+  const subtree = jobTree(data.jobs).filter((r) => chain.length >= 0 && r.job.id !== job.id);
+  const active = data.activeSession;
+  const isRunning = active?.activityId === job.id;
+
+  const allDays = report?.days ?? [];
+  const end = addDays(data.today, -offset * span);
+  const startD = addDays(end, -span + 1);
+  const visible = allDays.filter((d) => d.date >= startD && d.date <= end);
+  const firstDay = allDays[0]?.date;
+
+  const track = () => {
+    const h = { onSuccess: () => notify.ok(active ? `Switched to ${job.name}` : `Clocked in to ${job.name}`), onError: (e: unknown) => notify.fail(e) };
+    if (active) actions.switchTimer.mutate({ data: { activityId: job.id, expectedActiveId: active.id } }, h);
+    else actions.startTimer.mutate({ data: { activityId: job.id } }, h);
+  };
+  const toggleArchive = () => {
+    if (!job.archivedAt && liveChildren.length) { notify.fail('Archive or move its sub-jobs first.', 'This job still has active sub-jobs'); return; }
+    if (job.archivedAt && parentArchived) { notify.fail('Restore the parent job first.', 'Parent is archived'); return; }
+    actions.updateJob.mutate({ id: job.id, data: { archived: !job.archivedAt } }, { onSuccess: () => notify.ok(job.archivedAt ? 'Job restored' : 'Job archived; history stays'), onError: (e) => notify.fail(e) });
+  };
+
+  return (
+    <div>
+      <nav className="rise mb-2 flex flex-wrap items-center gap-1 text-xs text-muted-foreground" data-testid="nav-breadcrumb">
+        <Link href="/jobs" className="hover:text-primary">Jobs</Link>
+        {chain.map((a) => (<span key={a.id} className="flex items-center gap-1"><ChevronRight className="size-3" /><Link href={`/jobs/${a.id}`} className="hover:text-primary">{a.name}</Link></span>))}
+      </nav>
+      <PageHeader eyebrow={`${job.kind === 'obligation' ? 'Obligation' : 'Focused'} job${job.archivedAt ? ' · archived' : ''}`} title={job.name}>
+        {!job.archivedAt && (
+          <Button onClick={track} disabled={isRunning || actions.startTimer.isPending || actions.switchTimer.isPending} data-testid="button-track-job">
+            {active ? <ArrowRightLeft /> : <Play className="fill-current" />} {isRunning ? 'Running now' : active ? 'Switch here' : 'Clock in'}
+          </Button>
+        )}
+        <Button variant="outline" onClick={() => setEditOpen(true)} data-testid="button-edit-job"><Pencil /> Edit</Button>
+        {!job.archivedAt && <Button variant="outline" onClick={() => setChildOpen(true)} data-testid="button-add-subjob"><Plus /> Sub-job</Button>}
+        <Button variant="ghost" onClick={toggleArchive} disabled={actions.updateJob.isPending} data-testid="button-archive-job">
+          {job.archivedAt ? <><ArchiveRestore /> Restore</> : <><Archive /> Archive</>}
+        </Button>
+      </PageHeader>
+
+      <div className="rise rise-1 mb-5 grid grid-cols-2 gap-3 md:grid-cols-5">
+        {[
+          ['Today', report?.todaySeconds], ['This week', report?.weekSeconds], ['This month', report?.monthSeconds],
+          ['All time · total', report?.totalSeconds], ['All time · direct', report?.ownSeconds],
+        ].map(([label, s]) => (
+          <div key={label as string} className="rounded-2xl border border-card-border bg-card p-4">
+            <p className="text-xs text-muted-foreground">{label as string}</p>
+            <p className="font-display text-2xl tabular" data-testid={`text-stat-${(label as string).toLowerCase().replace(/[^a-z]+/g, '-')}`}>{fmtDur((s as number) ?? 0)}</p>
+          </div>
+        ))}
+      </div>
+      <p className="mb-6 max-w-3xl text-xs text-muted-foreground">
+        Total includes every descendant session once; direct is time logged on {job.name} itself.
+        {job.kind === 'obligation' ? ' This is an obligation, so its time is kept out of focused totals and goal progress.' : ' Obligation sub-jobs are logged but not counted toward focused time or goals.'}
+      </p>
+
+      <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+        <Panel title="Goals" aside={!job.archivedAt && <Button size="sm" onClick={() => { setEditingGoal(null); setGoalOpen(true); }} data-testid="button-add-goal"><Plus /> Goal</Button>}>
+          <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>Status mode</span>
+            <span className="rounded-full bg-muted px-2.5 py-0.5 font-semibold text-foreground" data-testid="text-goal-mode">{job.goalMode.toUpperCase()}</span>
+            <span>{job.goalMode === 'any' ? 'meeting any selected goal is enough.' : 'every selected goal needs to be met.'} Each goal is checked against the same time independently; targets never add up.</span>
+          </div>
+          {liveGoals.length === 0 ? (
+            <Empty title="No goals, and that’s fine">
+              Time is tracked either way. Add a time or checkbox goal when you want a reference.
+              {!job.archivedAt && <div className="mt-3"><Button size="sm" variant="outline" onClick={() => { setEditingGoal(null); setGoalOpen(true); }} data-testid="button-first-goal"><Plus /> Add a goal</Button></div>}
+            </Empty>
+          ) : (
+            <ul className="space-y-3">
+              {liveGoals.map((g) => <GoalCard key={g.id} goal={g} report={greport.get(g.id)} job={job} data={data} onEdit={() => { setEditingGoal(g); setGoalOpen(true); }} />)}
+            </ul>
+          )}
+          {archivedGoals.length > 0 && (
+            <details className="mt-4">
+              <summary className="cursor-pointer text-sm text-muted-foreground">Archived goals ({archivedGoals.length})</summary>
+              <ul className="mt-3 space-y-3">
+                {archivedGoals.map((g) => <GoalCard key={g.id} goal={g} report={greport.get(g.id)} job={job} data={data} onEdit={() => undefined} />)}
+              </ul>
+            </details>
+          )}
+        </Panel>
+
+        <div className="space-y-5">
+          <Panel title="Consistency">
+            {!report || report.eligiblePeriods === 0 ? (
+              <p className="text-sm text-muted-foreground">No closed goal periods yet. Consistency appears once a full day, week or month with a scored goal has ended.</p>
+            ) : (
+              <>
+                <div className="grid grid-cols-3 gap-3">
+                  <div><p className="text-xs text-muted-foreground">Last 28 days</p><p className="font-display text-2xl" data-testid="text-consistency">{fmtRate(report.consistencyRate)}</p><p className="text-[11px] text-muted-foreground">n = {report.recentPeriods}</p></div>
+                  <div><p className="text-xs text-muted-foreground">28 days before</p><p className="font-display text-2xl">{fmtRate(report.previousRate)}</p><p className="text-[11px] text-muted-foreground">n = {report.previousPeriods}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Change</p><p className="font-display text-2xl" data-testid="text-improvement">{fmtPoints(report.improvementPoints)}</p><p className="text-[11px] text-muted-foreground">{report.improvementPoints == null ? 'needs 4+ reviews in each window' : 'percentage points'}</p></div>
+                </div>
+                <p className="mt-3 text-xs text-muted-foreground">Met {report.completedPeriods} of {report.eligiblePeriods} closed reviews overall. Goals sharing a cadence are combined with {job.goalMode.toUpperCase()}; daily, weekly and monthly reviews are each counted once in their own period.</p>
+                {report.reviews.length > 0 && (
+                  <ul className="mt-3 max-h-48 space-y-1 overflow-y-auto pr-1 text-xs">
+                    {[...report.reviews].reverse().slice(0, 20).map((r) => (
+                      <li key={`${r.period}-${r.periodStart}`} className="flex items-center justify-between gap-2">
+                        <span className="text-muted-foreground"><span className="capitalize">{r.period}</span> · {fmtPeriod(r.periodStart, r.periodEnd, r.period)}</span>
+                        <StatusPill status={r.status} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </Panel>
+
+          <Panel title="Sub-jobs" aside={!job.archivedAt && <Button size="sm" variant="ghost" onClick={() => setChildOpen(true)} data-testid="button-add-subjob-panel"><Plus /> Add</Button>}>
+            {children.length === 0 ? (
+              <p className="text-sm text-muted-foreground">None. Split this job when you want to see its parts separately.</p>
+            ) : (
+              <ul className="space-y-0.5">
+                {subtree.filter((r) => isDescendant(data.jobs, r.job, job.id)).map(({ job: c, depth }) => (
+                  <li key={c.id}>
+                    <Link href={`/jobs/${c.id}`} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted" data-testid={`link-subjob-${c.id}`}>
+                      <span style={{ width: (depth - chain.length - 1) * 14 }} />
+                      <CornerDownRight className="size-3.5 text-muted-foreground/60" />
+                      <Dot color={c.color} />
+                      <span className="flex-1 truncate">{c.name}</span>
+                      <span className="font-mono text-xs tabular text-muted-foreground">{fmtDur(reports.get(c.id)?.weekSeconds ?? 0)} wk</span>
+                    </Link>
+                  </li>
+                ))}
+                {children.filter((c) => c.archivedAt).map((c) => (
+                  <li key={c.id}><Link href={`/jobs/${c.id}`} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-muted-foreground hover:bg-muted"><Dot color={c.color} className="opacity-50" />{c.name} · archived</Link></li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+
+        <Panel title="Daily time" className="lg:col-span-2" aside={
+          <div className="flex items-center gap-1">
+            {([30, 90] as const).map((n) => (
+              <Button key={n} size="sm" variant={span === n ? 'secondary' : 'ghost'} onClick={() => { setSpan(n); setOffset(0); }} data-testid={`button-span-${n}`}>{n}d</Button>
+            ))}
+            <Button size="icon" variant="ghost" onClick={() => setOffset(offset + 1)} disabled={!firstDay || startD <= firstDay} aria-label="Earlier" data-testid="button-days-earlier"><ChevronLeft /></Button>
+            <Button size="icon" variant="ghost" onClick={() => setOffset(Math.max(0, offset - 1))} disabled={offset === 0} aria-label="Later" data-testid="button-days-later"><ChevronRight /></Button>
+          </div>
+        }>
+          <p className="mb-2 text-xs text-muted-foreground" data-testid="text-days-range">
+            Showing {fmtDay(startD, { month: 'short', day: 'numeric', year: 'numeric' })} – {fmtDay(end, { month: 'short', day: 'numeric', year: 'numeric' })}
+            {firstDay ? ` · full history since ${fmtDay(firstDay, { month: 'short', day: 'numeric', year: 'numeric' })}, use the arrows for earlier days` : ''}
+          </p>
+          {visible.length === 0 ? <Empty title="No days in this window">Tracked time appears here once sessions are saved.</Empty> : <DaysChart days={visible} color={job.color} />}
+        </Panel>
+      </div>
+
+      <JobDialog open={editOpen} onOpenChange={setEditOpen} job={job} jobs={data.jobs} />
+      <JobDialog open={childOpen} onOpenChange={setChildOpen} job={null} jobs={data.jobs} defaultParentId={job.id} />
+      <GoalDialog open={goalOpen} onOpenChange={setGoalOpen} goal={editingGoal} job={job} today={data.today} />
+    </div>
+  );
+}
+
+function isDescendant(jobs: Job[], j: Job, rootId: string): boolean {
+  const byId = new Map(jobs.map((x) => [x.id, x]));
+  let p = j.parentId;
+  const seen = new Set<string>();
+  while (p && !seen.has(p)) { if (p === rootId) return true; seen.add(p); p = byId.get(p)?.parentId ?? null; }
+  return false;
+}

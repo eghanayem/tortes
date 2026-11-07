@@ -229,6 +229,240 @@ export interface WeekTotal {
   partial: boolean;
 }
 
+export type JobInputKind = typeof JobInputKind[keyof typeof JobInputKind];
+
+
+export const JobInputKind = {
+  focused: 'focused',
+  obligation: 'obligation',
+} as const;
+
+export type JobInputGoalMode = typeof JobInputGoalMode[keyof typeof JobInputGoalMode];
+
+
+export const JobInputGoalMode = {
+  any: 'any',
+  all: 'all',
+} as const;
+
+export interface JobInput {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  color: string;
+  kind: JobInputKind;
+  /** @nullable */
+  parentId: string | null;
+  goalMode: JobInputGoalMode;
+}
+
+export type Job = JobInput & ({
+  id: string;
+  createdAt: string;
+  /** @nullable */
+  archivedAt: string | null;
+});
+
+export type GoalInputKind = typeof GoalInputKind[keyof typeof GoalInputKind];
+
+
+export const GoalInputKind = {
+  duration: 'duration',
+  checkbox: 'checkbox',
+} as const;
+
+export type GoalInputPeriod = typeof GoalInputPeriod[keyof typeof GoalInputPeriod];
+
+
+export const GoalInputPeriod = {
+  day: 'day',
+  week: 'week',
+  month: 'month',
+} as const;
+
+export type GoalTargetRole = typeof GoalTargetRole[keyof typeof GoalTargetRole];
+
+
+export const GoalTargetRole = {
+  minimum: 'minimum',
+  maximum: 'maximum',
+  reference: 'reference',
+} as const;
+
+export interface GoalTarget {
+  /**
+     * @maximum 44640
+     * @exclusiveMinimum 0
+     */
+  minutes: number;
+  role: GoalTargetRole;
+}
+
+export interface GoalInput {
+  jobId: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  kind: GoalInputKind;
+  period: GoalInputPeriod;
+  /** @maxItems 4 */
+  targets: GoalTarget[];
+  selected: boolean;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  startsOn: string;
+}
+
+export type Goal = GoalInput & ({
+  id: string;
+  /** @nullable */
+  archivedAt: string | null;
+});
+
+export interface CheckinInput {
+  goalId: string;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  date: string;
+  completed: boolean;
+}
+
+export type Checkin = CheckinInput & ({
+  /** @nullable */
+  completedAt: string | null;
+});
+
+export type JobReportStatus = typeof JobReportStatus[keyof typeof JobReportStatus];
+
+
+export const JobReportStatus = {
+  met: 'met',
+  pending: 'pending',
+  missed: 'missed',
+  'above-limit': 'above-limit',
+  reference: 'reference',
+  inactive: 'inactive',
+} as const;
+
+export type GoalPeriodStatus = typeof GoalPeriodStatus[keyof typeof GoalPeriodStatus];
+
+
+export const GoalPeriodStatus = {
+  met: 'met',
+  pending: 'pending',
+  missed: 'missed',
+  'above-limit': 'above-limit',
+  reference: 'reference',
+  inactive: 'inactive',
+} as const;
+
+export interface GoalPeriod {
+  periodStart: string;
+  periodEnd: string;
+  seconds: number;
+  checked: boolean;
+  status: GoalPeriodStatus;
+  progressPercent: number;
+  closed: boolean;
+  /** @nullable */
+  reachedAt: string | null;
+}
+
+export interface GoalReport {
+  goalId: string;
+  current: GoalPeriod;
+  history: GoalPeriod[];
+  completedPeriods: number;
+  eligiblePeriods: number;
+  /** @nullable */
+  consistencyRate: number | null;
+}
+
+export type JobDayStatus = typeof JobDayStatus[keyof typeof JobDayStatus];
+
+
+export const JobDayStatus = {
+  met: 'met',
+  pending: 'pending',
+  missed: 'missed',
+  'above-limit': 'above-limit',
+  reference: 'reference',
+  inactive: 'inactive',
+} as const;
+
+export interface JobDay {
+  date: string;
+  seconds: number;
+  status: JobDayStatus;
+}
+
+export type JobReviewPeriod = typeof JobReviewPeriod[keyof typeof JobReviewPeriod];
+
+
+export const JobReviewPeriod = {
+  day: 'day',
+  week: 'week',
+  month: 'month',
+} as const;
+
+export type JobReviewStatus = typeof JobReviewStatus[keyof typeof JobReviewStatus];
+
+
+export const JobReviewStatus = {
+  met: 'met',
+  missed: 'missed',
+  'above-limit': 'above-limit',
+} as const;
+
+export interface JobReview {
+  period: JobReviewPeriod;
+  periodStart: string;
+  periodEnd: string;
+  status: JobReviewStatus;
+}
+
+export interface JobReport {
+  jobId: string;
+  ownSeconds: number;
+  totalSeconds: number;
+  todaySeconds: number;
+  weekSeconds: number;
+  monthSeconds: number;
+  status: JobReportStatus;
+  goals: GoalReport[];
+  days: JobDay[];
+  reviews: JobReview[];
+  /** @nullable */
+  consistencyRate: number | null;
+  /** @nullable */
+  previousRate: number | null;
+  /** @nullable */
+  improvementPoints: number | null;
+  completedPeriods: number;
+  eligiblePeriods: number;
+  recentPeriods: number;
+  previousPeriods: number;
+}
+
+export interface InsightEntry {
+  jobId: string;
+  consistencyRate: number;
+  /** @nullable */
+  improvementPoints: number | null;
+  eligiblePeriods: number;
+  recentPeriods: number;
+  previousPeriods: number;
+}
+
+export interface JobInsights {
+  mostImproved: InsightEntry[];
+  mostConsistent: InsightEntry[];
+  needsAttention: InsightEntry[];
+  methodology: string;
+}
+
 export interface TrackerState {
   timezone: string;
   today: string;
@@ -245,6 +479,53 @@ export interface TrackerState {
   budgets: BudgetProgress[];
   habitProgress: HabitProgress[];
   weekHistory: WeekTotal[];
+  jobs: Job[];
+  goals: Goal[];
+  checkins: Checkin[];
+  jobReports: JobReport[];
+  insights: JobInsights;
+}
+
+export type JobUpdateKind = typeof JobUpdateKind[keyof typeof JobUpdateKind];
+
+
+export const JobUpdateKind = {
+  focused: 'focused',
+  obligation: 'obligation',
+} as const;
+
+export type JobUpdateGoalMode = typeof JobUpdateGoalMode[keyof typeof JobUpdateGoalMode];
+
+
+export const JobUpdateGoalMode = {
+  any: 'any',
+  all: 'all',
+} as const;
+
+export interface JobUpdate {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name?: string;
+  color?: string;
+  kind?: JobUpdateKind;
+  /** @nullable */
+  parentId?: string | null;
+  goalMode?: JobUpdateGoalMode;
+  archived?: boolean;
+}
+
+export interface GoalUpdate {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name?: string;
+  /** @maxItems 4 */
+  targets?: GoalTarget[];
+  selected?: boolean;
+  archived?: boolean;
 }
 
 /**

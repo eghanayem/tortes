@@ -8,10 +8,15 @@
 import type { Activity } from './activity';
 import type { ActivityTotal } from './activityTotal';
 import type { BudgetProgress } from './budgetProgress';
+import type { Checkin } from './checkin';
 import type { DayTotal } from './dayTotal';
+import type { Goal } from './goal';
 import type { Group } from './group';
 import type { Habit } from './habit';
 import type { HabitProgress } from './habitProgress';
+import type { Job } from './job';
+import type { JobInsights } from './jobInsights';
+import type { JobReport } from './jobReport';
 import type { Session } from './session';
 import type { WeekTotal } from './weekTotal';
 
@@ -31,4 +36,9 @@ export interface TrackerState {
   budgets: BudgetProgress[];
   habitProgress: HabitProgress[];
   weekHistory: WeekTotal[];
+  jobs: Job[];
+  goals: Goal[];
+  checkins: Checkin[];
+  jobReports: JobReport[];
+  insights: JobInsights;
 }

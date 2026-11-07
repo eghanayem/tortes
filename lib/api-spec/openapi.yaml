@@ -151,6 +151,60 @@ paths:
             schema: { $ref: "#/components/schemas/TimerInput" }
       responses:
         "200": { $ref: "#/components/responses/Saved" }
+  /steady/jobs:
+    post:
+      operationId: createJob
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JobInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/jobs/{id}:
+    patch:
+      operationId: updateJob
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JobUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/goals:
+    post:
+      operationId: createGoal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoalInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/goals/{id}:
+    patch:
+      operationId: updateGoal
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoalUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/checkins:
+    put:
+      operationId: setGoalCheckin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckinInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
 components:
   responses:
     Saved:
@@ -324,7 +378,7 @@ components:
         partial: { type: boolean }
     TrackerState:
       type: object
-      required: [timezone, today, weekStart, weekEnd, generatedAt, activities, groups, habits, sessions, activeSession, dayTotals, activityTotals, budgets, habitProgress, weekHistory]
+      required: [timezone, today, weekStart, weekEnd, generatedAt, activities, groups, habits, sessions, activeSession, dayTotals, activityTotals, budgets, habitProgress, weekHistory, jobs, goals, checkins, jobReports, insights]
       properties:
         timezone: { type: string }
         today: { type: string }
@@ -362,3 +416,185 @@ components:
         weekHistory:
           type: array
           items: { $ref: "#/components/schemas/WeekTotal" }
+        jobs:
+          type: array
+          items: { $ref: "#/components/schemas/Job" }
+        goals:
+          type: array
+          items: { $ref: "#/components/schemas/Goal" }
+        checkins:
+          type: array
+          items: { $ref: "#/components/schemas/Checkin" }
+        jobReports:
+          type: array
+          items: { $ref: "#/components/schemas/JobReport" }
+        insights: { $ref: "#/components/schemas/JobInsights" }
+    JobInput:
+      type: object
+      required: [name, color, kind, parentId, goalMode]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        color: { type: string }
+        kind: { type: string, enum: [focused, obligation] }
+        parentId: { type: [string, "null"] }
+        goalMode: { type: string, enum: [any, all] }
+    JobUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        color: { type: string }
+        kind: { type: string, enum: [focused, obligation] }
+        parentId: { type: [string, "null"] }
+        goalMode: { type: string, enum: [any, all] }
+        archived: { type: boolean }
+    Job:
+      allOf:
+        - { $ref: "#/components/schemas/JobInput" }
+        - type: object
+          required: [id, createdAt, archivedAt]
+          properties:
+            id: { type: string }
+            createdAt: { type: string }
+            archivedAt: { type: [string, "null"] }
+    GoalTarget:
+      type: object
+      required: [minutes, role]
+      properties:
+        minutes: { type: number, exclusiveMinimum: 0, maximum: 44640 }
+        role: { type: string, enum: [minimum, maximum, reference] }
+    GoalInput:
+      type: object
+      required: [jobId, name, kind, period, targets, selected, startsOn]
+      properties:
+        jobId: { type: string }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        kind: { type: string, enum: [duration, checkbox] }
+        period: { type: string, enum: [day, week, month] }
+        targets:
+          type: array
+          maxItems: 4
+          items: { $ref: "#/components/schemas/GoalTarget" }
+        selected: { type: boolean }
+        startsOn: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+    GoalUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        targets:
+          type: array
+          maxItems: 4
+          items: { $ref: "#/components/schemas/GoalTarget" }
+        selected: { type: boolean }
+        archived: { type: boolean }
+    Goal:
+      allOf:
+        - { $ref: "#/components/schemas/GoalInput" }
+        - type: object
+          required: [id, archivedAt]
+          properties:
+            id: { type: string }
+            archivedAt: { type: [string, "null"] }
+    CheckinInput:
+      type: object
+      required: [goalId, date, completed]
+      properties:
+        goalId: { type: string }
+        date: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+        completed: { type: boolean }
+    Checkin:
+      allOf:
+        - { $ref: "#/components/schemas/CheckinInput" }
+        - type: object
+          required: [completedAt]
+          properties:
+            completedAt: { type: [string, "null"] }
+    GoalPeriod:
+      type: object
+      required: [periodStart, periodEnd, seconds, checked, status, progressPercent, closed, reachedAt]
+      properties:
+        periodStart: { type: string }
+        periodEnd: { type: string }
+        seconds: { type: number }
+        checked: { type: boolean }
+        status: { type: string, enum: [met, pending, missed, above-limit, reference, inactive] }
+        progressPercent: { type: number }
+        closed: { type: boolean }
+        reachedAt: { type: [string, "null"] }
+    GoalReport:
+      type: object
+      required: [goalId, current, history, completedPeriods, eligiblePeriods, consistencyRate]
+      properties:
+        goalId: { type: string }
+        current: { $ref: "#/components/schemas/GoalPeriod" }
+        history:
+          type: array
+          items: { $ref: "#/components/schemas/GoalPeriod" }
+        completedPeriods: { type: integer }
+        eligiblePeriods: { type: integer }
+        consistencyRate: { type: [number, "null"] }
+    JobDay:
+      type: object
+      required: [date, seconds, status]
+      properties:
+        date: { type: string }
+        seconds: { type: number }
+        status: { type: string, enum: [met, pending, missed, above-limit, reference, inactive] }
+    JobReview:
+      type: object
+      required: [period, periodStart, periodEnd, status]
+      properties:
+        period: { type: string, enum: [day, week, month] }
+        periodStart: { type: string }
+        periodEnd: { type: string }
+        status: { type: string, enum: [met, missed, above-limit] }
+    JobReport:
+      type: object
+      required: [jobId, ownSeconds, totalSeconds, todaySeconds, weekSeconds, monthSeconds, status, goals, days, reviews, consistencyRate, previousRate, improvementPoints, completedPeriods, eligiblePeriods, recentPeriods, previousPeriods]
+      properties:
+        jobId: { type: string }
+        ownSeconds: { type: number }
+        totalSeconds: { type: number }
+        todaySeconds: { type: number }
+        weekSeconds: { type: number }
+        monthSeconds: { type: number }
+        status: { type: string, enum: [met, pending, missed, above-limit, reference, inactive] }
+        goals:
+          type: array
+          items: { $ref: "#/components/schemas/GoalReport" }
+        days:
+          type: array
+          items: { $ref: "#/components/schemas/JobDay" }
+        reviews:
+          type: array
+          items: { $ref: "#/components/schemas/JobReview" }
+        consistencyRate: { type: [number, "null"] }
+        previousRate: { type: [number, "null"] }
+        improvementPoints: { type: [number, "null"] }
+        completedPeriods: { type: integer }
+        eligiblePeriods: { type: integer }
+        recentPeriods: { type: integer }
+        previousPeriods: { type: integer }
+    InsightEntry:
+      type: object
+      required: [jobId, consistencyRate, improvementPoints, eligiblePeriods, recentPeriods, previousPeriods]
+      properties:
+        jobId: { type: string }
+        consistencyRate: { type: number }
+        improvementPoints: { type: [number, "null"] }
+        eligiblePeriods: { type: integer }
+        recentPeriods: { type: integer }
+        previousPeriods: { type: integer }
+    JobInsights:
+      type: object
+      required: [mostImproved, mostConsistent, needsAttention, methodology]
+      properties:
+        mostImproved:
+          type: array
+          items: { $ref: "#/components/schemas/InsightEntry" }
+        mostConsistent:
+          type: array
+          items: { $ref: "#/components/schemas/InsightEntry" }
+        needsAttention:
+          type: array
+          items: { $ref: "#/components/schemas/InsightEntry" }
+        methodology: { type: string }

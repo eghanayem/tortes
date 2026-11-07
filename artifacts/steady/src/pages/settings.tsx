@@ -10,7 +10,7 @@ export default function SettingsPage() {
         <Panel title="Timezone">
           <p className="text-sm">Steady uses your browser’s timezone automatically:</p>
           <p className="mt-2 font-mono text-lg" data-testid="text-timezone">{browserTimezone}</p>
-          <p className="mt-2 text-sm text-muted-foreground">Days, weeks (Monday to Sunday) and habit dates are calculated in this zone. Sessions that cross midnight or a week boundary are split automatically.</p>
+          <p className="mt-2 text-sm text-muted-foreground">Days, weeks (Monday to Sunday), months and checkbox dates are calculated in this zone. Sessions that cross midnight or a week boundary are split automatically.</p>
         </Panel>
         <Panel title="Where your records live">
           <ul className="space-y-2 text-sm text-muted-foreground">
@@ -24,8 +24,13 @@ export default function SettingsPage() {
           <ul className="space-y-2 text-sm text-muted-foreground">
             <li>Clock in starts a timer; clock out saves the session. To take a break, clock out. Breaks aren’t counted.</li>
             <li>Switching ends the current session and starts the next at the same moment, so nothing overlaps.</li>
-            <li>Focused sessions count toward their group’s range. Obligations are tracked separately.</li>
-            <li>A habit day is complete once its linked activity reaches the goal, whatever the number of sessions. Habit time isn’t added on top of planning time.</li>
+            <li>Jobs can nest. A parent’s total includes each sub-job session exactly once; direct time is only what was logged on the job itself.</li>
+            <li>Moving a job under a new parent changes future rollups. Saved sessions keep the parent path they were recorded under.</li>
+            <li>Only focused jobs count toward goal time. Obligations are logged and shown separately.</li>
+            <li>Each goal is judged in its own day, week or month against the same tracked time. Targets never add up: with ALL, goals of 2h and 3h need 3h.</li>
+            <li>Maximums are judged when their period closes. Going over is a suggestion to switch focus, never a penalty. Reference targets are never scored.</li>
+            <li>Editing targets affects the current and future periods; closed periods keep their result. Archived goals keep their history and can be restored.</li>
+            <li>Checkbox goals are ticked per day and never turn into time.</li>
             <li>Weekly averages only use completed weeks; the current week is shown on its own.</li>
           </ul>
         </Panel>

@@ -44,7 +44,7 @@ function SessionDialog({
   const pending = actions.createSession.isPending || actions.updateSession.isPending;
 
   const submit = () => {
-    if (!d.activityId) return setError('Choose an activity.');
+    if (!d.activityId) return setError('Choose a job.');
     if (Number.isNaN(startMs) || Number.isNaN(endMs)) return setError('Enter both a start and an end.');
     if (endMs <= startMs) return setError('End must be after start.');
     if (endMs > Date.now()) return setError('Sessions can’t end in the future.');
@@ -67,9 +67,9 @@ function SessionDialog({
         </DialogHeader>
         <div className="space-y-4">
           <div>
-            <FieldLabel>Activity</FieldLabel>
+            <FieldLabel>Job</FieldLabel>
             <Select value={d.activityId} onValueChange={(v) => setD({ ...d, activityId: v })}>
-              <SelectTrigger data-testid="select-session-activity"><SelectValue placeholder="Choose an activity" /></SelectTrigger>
+              <SelectTrigger data-testid="select-session-activity"><SelectValue placeholder="Choose a job" /></SelectTrigger>
               <SelectContent>
                 {options.map((a) => (
                   <SelectItem key={a.id} value={a.id}><span className="flex items-center gap-2"><Dot color={a.color} />{a.name}{a.archivedAt ? ' (archived)' : ''}</span></SelectItem>
@@ -148,7 +148,7 @@ export default function SessionsPage() {
           <Select value={activityFilter} onValueChange={setActivityFilter}>
             <SelectTrigger data-testid="select-filter-activity"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All activities</SelectItem>
+              <SelectItem value="all">All jobs</SelectItem>
               {data.activities.map((a) => <SelectItem key={a.id} value={a.id}><span className="flex items-center gap-2"><Dot color={a.color} />{a.name}</span></SelectItem>)}
             </SelectContent>
           </Select>
@@ -214,7 +214,7 @@ export default function SessionsPage() {
             <AlertDialogTitle className="font-display text-2xl font-medium">Delete this session?</AlertDialogTitle>
             <AlertDialogDescription>
               {toDelete && `${byId.get(toDelete.activityId)?.name ?? 'Session'}, ${fmtTime(toDelete.start)} – ${toDelete.end ? fmtTime(toDelete.end) : ''}. `}
-              It will be removed from totals, habits and planning. This can’t be undone.
+              It will be removed from totals, goals and planning. This can’t be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

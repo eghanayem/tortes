@@ -1,38 +1,19 @@
 import { useMemo, useState } from 'react';
-import { ArrowRightLeft, Play, Square } from 'lucide-react';
-import type { Activity, TrackerState } from '@workspace/api-client-react';
+import { ArrowRightLeft, Check, CornerDownRight, Play, Plus, Square } from 'lucide-react';
+import { Link } from 'wouter';
+import type { Job, TrackerState } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dot, Empty, ErrorPage, FieldLabel, LoadingPage, PageHeader, Panel, useNow } from '@/components/steady/bits';
-import { fmtClock, fmtDay, fmtDur, fmtTime, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
+import { JobDialog, JobSelect, StatusPill } from '@/components/steady/job-bits';
+import { Dot, ErrorPage, FieldLabel, LoadingPage, PageHeader, Panel, useNow } from '@/components/steady/bits';
+import { PERIOD_LABEL, describeTargets, fmtClock, fmtDay, fmtDur, fmtTime, jobTree, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
 import { cn } from '@/lib/utils';
 
-function ActivitySelect({ activities, value, onChange, testId }: { activities: Activity[]; value: string; onChange: (v: string) => void; testId: string }) {
-  return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger data-testid={testId}>
-        <SelectValue placeholder="Choose an activity" />
-      </SelectTrigger>
-      <SelectContent>
-        {activities.map((a) => (
-          <SelectItem key={a.id} value={a.id}>
-            <span className="flex items-center gap-2">
-              <Dot color={a.color} /> {a.name}
-              <span className="text-xs text-muted-foreground">{a.kind === 'obligation' ? 'obligation' : ''}</span>
-            </span>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
-function TimerPanel({ data }: { data: TrackerState }) {
+function TimerPanel({ data, onCreate }: { data: TrackerState; onCreate: () => void }) {
   const actions = useSteadyActions();
   const notify = useNotify();
-  const live = data.activities.filter((a) => !a.archivedAt);
+  const live = data.jobs.filter((a) => !a.archivedAt);
   const active = data.activeSession;
   const now = useNow(!!active);
   const [activityId, setActivityId] = useState('');
@@ -41,7 +22,7 @@ function TimerPanel({ data }: { data: TrackerState }) {
   const [stopNotes, setStopNotes] = useState('');
   const [switching, setSwitching] = useState(false);
 
-  const current = active ? data.activities.find((a) => a.id === active.activityId) : undefined;
+  const current = active ? data.jobs.find((a) => a.id === active.activityId) : undefined;
   const elapsed = active ? (now - new Date(active.start).getTime()) / 1000 : 0;
   const busy = actions.startTimer.isPending || actions.stopTimer.isPending || actions.switchTimer.isPending;
 
@@ -88,7 +69,7 @@ function TimerPanel({ data }: { data: TrackerState }) {
               <span className="breathe absolute inset-0 rounded-full" style={{ backgroundColor: color }} />
               <span className="relative size-2.5 rounded-full" style={{ backgroundColor: color }} />
             </span>
-            Clocked in to <span className="font-semibold text-foreground" data-testid="text-active-activity">{current?.name ?? 'Unknown activity'}</span>
+            Clocked in to <span className="font-semibold text-foreground" data-testid="text-active-activity">{current?.name ?? 'Unknown job'}</span>
           </div>
           <div className="mt-3 font-mono text-6xl font-medium tracking-tight tabular md:text-7xl" data-testid="text-timer">
             {fmtClock(elapsed)}
@@ -110,7 +91,7 @@ function TimerPanel({ data }: { data: TrackerState }) {
                   <Square className="fill-current" /> Clock out
                 </Button>
                 <Button size="lg" variant="outline" onClick={() => { setSwitching(true); setActivityId(''); }} disabled={busy} data-testid="button-open-switch">
-                  <ArrowRightLeft /> Switch activity
+                  <ArrowRightLeft /> Switch job
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">Taking a break? Clock out. Breaks aren't counted, and you can clock back in any time.</p>
@@ -119,7 +100,7 @@ function TimerPanel({ data }: { data: TrackerState }) {
             <div className="mt-6 space-y-3 rounded-xl border border-dashed border-input bg-muted/40 p-4">
               <p className="text-sm">Switch ends this session and starts the next at the same server moment, so nothing overlaps.</p>
               <div className="grid gap-3 sm:grid-cols-2">
-                <ActivitySelect activities={live.filter((a) => a.id !== active.activityId)} value={activityId} onChange={setActivityId} testId="select-switch-activity" />
+                <JobSelect jobs={data.jobs} exclude={active.activityId} value={activityId} onChange={setActivityId} testId="select-switch-job" />
                 <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Task (optional)" maxLength={500} data-testid="input-switch-task" />
               </div>
               <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes for the new session (optional)" data-testid="input-switch-notes" />
@@ -137,11 +118,15 @@ function TimerPanel({ data }: { data: TrackerState }) {
           <p className="text-sm text-muted-foreground">Off the clock</p>
           <div className="mt-2 font-mono text-6xl font-medium tracking-tight text-muted-foreground/50 tabular md:text-7xl">00:00:00</div>
           {live.length === 0 ? (
-            <div className="mt-6"><Empty title="No activities yet">Add one on the Activities page to start tracking.</Empty></div>
+            <div className="mt-6 rounded-xl border border-dashed border-input bg-muted/40 p-5">
+              <p className="font-display text-lg">Nothing to clock into yet</p>
+              <p className="mt-1 text-sm text-muted-foreground">Steady starts empty on purpose. Name the first thing you spend time on, a class, a project, a habit, and the clock is ready.</p>
+              <Button className="mt-4" onClick={onCreate} data-testid="button-create-first-job-timer"><Plus /> Create your first job</Button>
+            </div>
           ) : (
             <div className="mt-6 space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
-                <ActivitySelect activities={live} value={activityId} onChange={setActivityId} testId="select-start-activity" />
+                <JobSelect jobs={data.jobs} value={activityId} onChange={setActivityId} testId="select-start-job" />
                 <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Task (optional)" maxLength={500} data-testid="input-start-task" />
               </div>
               <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes (optional)" data-testid="input-start-notes" />
@@ -156,26 +141,51 @@ function TimerPanel({ data }: { data: TrackerState }) {
   );
 }
 
+function CheckRow({ data, goalId, job, name }: { data: TrackerState; goalId: string; job: Job; name: string }) {
+  const actions = useSteadyActions();
+  const notify = useNotify();
+  const done = data.checkins.some((c) => c.goalId === goalId && c.date === data.today && c.completed);
+  const toggle = () =>
+    actions.setCheckin.mutate(
+      { data: { goalId, date: data.today, completed: !done } },
+      { onSuccess: () => notify.ok(done ? 'Unchecked' : 'Checked off', name), onError: (e) => notify.fail(e) },
+    );
+  return (
+    <li className="flex items-center gap-3">
+      <button type="button" onClick={toggle} disabled={actions.setCheckin.isPending} aria-pressed={done} aria-label={`${done ? 'Uncheck' : 'Check off'} ${name}`}
+        className={cn('flex size-6 shrink-0 items-center justify-center rounded-md border-2 transition-all', done ? 'border-transparent text-white' : 'border-input hover:border-primary')}
+        style={done ? { backgroundColor: job.color } : undefined} data-testid={`button-check-${goalId}`}>
+        {done && <Check className="size-4" strokeWidth={3} />}
+      </button>
+      <span className={cn('flex-1 text-sm', done && 'text-muted-foreground line-through decoration-1')}>{name}</span>
+      <Link href={`/jobs/${job.id}`} className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary"><Dot color={job.color} />{job.name}</Link>
+    </li>
+  );
+}
+
 export default function TodayPage() {
-  usePageMeta('Today', 'Clock in, see today’s activities and habits, and glance at your current week in Steady.');
+  usePageMeta('Today', 'Clock in, see today’s jobs and goals, and glance at your current week in Steady.');
   const q = useTracker();
   const actions = useSteadyActions();
   const notify = useNotify();
+  const [createOpen, setCreateOpen] = useState(false);
   const data = q.data;
 
-  const totals = useMemo(() => new Map((data?.activityTotals ?? []).map((t) => [t.activityId, t])), [data]);
+  const reports = useMemo(() => new Map((data?.jobReports ?? []).map((r) => [r.jobId, r])), [data]);
 
   if (q.isLoading) return <LoadingPage />;
   if (!data) return <ErrorPage error={q.error} onRetry={() => q.refetch()} />;
 
-  const live = data.activities.filter((a) => !a.archivedAt);
+  const rows = jobTree(data.jobs);
+  const jobsById = new Map(data.jobs.map((j) => [j.id, j]));
   const active = data.activeSession;
-  const habits = data.habits.filter((h) => !h.archivedAt);
+  const checks = data.goals.filter((g) => g.kind === 'checkbox' && !g.archivedAt && g.startsOn <= data.today && jobsById.get(g.jobId) && !jobsById.get(g.jobId)?.archivedAt);
+  const durationGoals = data.goals.filter((g) => g.kind === 'duration' && !g.archivedAt && g.startsOn <= data.today && !jobsById.get(g.jobId)?.archivedAt);
   const maxDay = Math.max(1, ...data.dayTotals.map((d) => d.focusedSeconds + d.obligationSeconds));
   const weekFocused = data.dayTotals.reduce((s, d) => s + d.focusedSeconds, 0);
   const weekObl = data.dayTotals.reduce((s, d) => s + d.obligationSeconds, 0);
 
-  const quick = (a: Activity) => {
+  const quick = (a: Job) => {
     if (active?.activityId === a.id) return;
     const handlers = { onError: (e: unknown) => notify.fail(e), onSuccess: () => notify.ok(active ? `Switched to ${a.name}` : `Clocked in to ${a.name}`) };
     if (active) actions.switchTimer.mutate({ data: { activityId: a.id, expectedActiveId: active.id } }, handlers);
@@ -185,78 +195,84 @@ export default function TodayPage() {
 
   return (
     <div>
-      <PageHeader eyebrow={fmtDay(data.today, { weekday: 'long', month: 'long', day: 'numeric' })} title="Today" />
+      <PageHeader eyebrow={fmtDay(data.today, { weekday: 'long', month: 'long', day: 'numeric' })} title="Today">
+        {rows.length > 0 && <Button variant="outline" onClick={() => setCreateOpen(true)} data-testid="button-new-job-today"><Plus /> New job</Button>}
+      </PageHeader>
       <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
-        <TimerPanel data={data} />
+        <TimerPanel data={data} onCreate={() => setCreateOpen(true)} />
 
-        <Panel title="Activities" className="rise-1" aside={<span className="text-xs text-muted-foreground">today · this week</span>}>
-          {live.length === 0 ? (
-            <Empty title="Nothing to track yet">Create activities on the Activities page.</Empty>
+        <Panel title="Jobs" className="rise-1" aside={<span className="text-xs text-muted-foreground">today · this week</span>}>
+          {rows.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-input/80 bg-muted/40 px-5 py-8 text-center">
+              <p className="font-display text-lg">No jobs yet</p>
+              <p className="mt-1 text-sm text-muted-foreground">No presets, no guesses. Jobs can nest, so “Semester” can hold each class.</p>
+              <Button size="sm" variant="outline" className="mt-4" onClick={() => setCreateOpen(true)} data-testid="button-create-first-job-list"><Plus /> Create a job</Button>
+            </div>
           ) : (
             <ul className="-mx-2 space-y-0.5">
-              {live.map((a) => {
-                const t = totals.get(a.id);
+              {rows.map(({ job: a, depth }) => {
+                const r = reports.get(a.id);
                 const isActive = active?.activityId === a.id;
                 return (
-                  <li key={a.id}>
-                    <button
-                      type="button"
-                      onClick={() => quick(a)}
-                      disabled={quickBusy || isActive}
-                      data-testid={`button-quick-${a.id}`}
-                      className={cn(
-                        'group flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted disabled:cursor-default',
-                        isActive && 'bg-accent/60',
-                      )}
-                    >
+                  <li key={a.id} className="group flex items-center gap-1 rounded-lg transition-colors hover:bg-muted" style={{ paddingLeft: depth * 16 }}>
+                    <Link href={`/jobs/${a.id}`} className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2', isActive && 'bg-accent/60')} data-testid={`link-today-job-${a.id}`}>
+                      {depth > 0 && <CornerDownRight className="size-3 shrink-0 text-muted-foreground/50" />}
                       <Dot color={a.color} />
                       <span className="flex-1 truncate text-sm font-medium">{a.name}</span>
-                      <span className="font-mono text-xs tabular text-muted-foreground">
-                        {fmtDur(t?.todaySeconds ?? 0)} · {fmtDur(t?.weekSeconds ?? 0)}
-                      </span>
-                      <span className="w-14 text-right text-xs font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">
-                        {isActive ? 'running' : active ? 'switch' : 'start'}
-                      </span>
+                      {r && r.status !== 'inactive' && <StatusPill status={r.status} className="hidden sm:inline-flex" />}
+                      <span className="font-mono text-xs tabular text-muted-foreground">{fmtDur(r?.todaySeconds ?? 0)} · {fmtDur(r?.weekSeconds ?? 0)}</span>
+                    </Link>
+                    <button type="button" onClick={() => quick(a)} disabled={quickBusy || isActive} data-testid={`button-quick-${a.id}`}
+                      className="w-14 shrink-0 pr-2 text-right text-xs font-medium text-primary disabled:text-muted-foreground md:opacity-0 md:group-hover:opacity-100">
+                      {isActive ? 'running' : active ? 'switch' : 'start'}
                     </button>
                   </li>
                 );
               })}
             </ul>
           )}
-          <p className="mt-3 text-xs text-muted-foreground">Totals include saved sessions; a running timer is folded in at each refresh.</p>
+          {rows.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Parent totals include sub-jobs. A running timer is folded in at each refresh.</p>}
         </Panel>
 
-        <Panel title="Daily habits" className="rise-2">
-          {habits.length === 0 ? (
-            <Empty title="No habits running">Habits are optional. Add one on the Habits page if it helps.</Empty>
+        <Panel title="Check off today" className="rise-2">
+          {checks.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Checkbox goals show up here for a one-tap tick, no timer needed. {rows.length > 0 ? 'Add one from any job’s page.' : 'Create a job first, then give it a checkbox goal if you like.'}
+            </p>
           ) : (
-            <ul className="space-y-4">
-              {habits.map((h) => {
-                const p = data.habitProgress.find((x) => x.habitId === h.id);
-                const a = data.activities.find((x) => x.id === h.activityId);
-                const sec = p?.todaySeconds ?? 0;
-                const goal = h.goalMinutes * 60;
-                const pct = Math.min(1, sec / goal);
-                const done = sec >= goal;
-                return (
-                  <li key={h.id} data-testid={`habit-today-${h.id}`}>
-                    <div className="flex items-baseline justify-between gap-2 text-sm">
-                      <span className="flex items-center gap-2 font-medium"><Dot color={a?.color ?? '#999'} />{h.name}</span>
-                      <span className="font-mono text-xs tabular text-muted-foreground">
-                        {fmtDur(sec)} / {fmtDur(goal)}{done && sec > goal ? ` · +${fmtDur(sec - goal)}` : ''}
-                      </span>
-                    </div>
-                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
-                      <div className="grow-x h-full rounded-full" style={{ transform: `scaleX(${pct})`, backgroundColor: a?.color ?? 'hsl(var(--primary))' }} />
-                    </div>
-                    {done && <p className="mt-1 text-xs text-primary">Done for today</p>}
-                  </li>
-                );
-              })}
+            <ul className="space-y-3">
+              {checks.map((g) => <CheckRow key={g.id} data={data} goalId={g.id} name={g.name} job={jobsById.get(g.jobId)!} />)}
             </ul>
           )}
+          <p className="mt-3 text-xs text-muted-foreground">Missed a day? Earlier dates can be checked from the job’s page.</p>
+          {durationGoals.length > 0 && (
+            <div className="mt-5 border-t border-border pt-4">
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Time goals, each in its own period</p>
+              <ul className="space-y-3">
+                {durationGoals.map((g) => {
+                  const job = jobsById.get(g.jobId);
+                  const gr = reports.get(g.jobId)?.goals.find((x) => x.goalId === g.id);
+                  const cur = gr?.current;
+                  const top = Math.max(1, ...g.targets.map((t) => t.minutes)) * 60;
+                  return (
+                    <li key={g.id} data-testid={`goal-today-${g.id}`}>
+                      <div className="flex items-baseline justify-between gap-2 text-sm">
+                        <Link href={`/jobs/${g.jobId}`} className="flex min-w-0 items-center gap-2 font-medium hover:text-primary"><Dot color={job?.color ?? '#999'} /><span className="truncate">{g.name}</span></Link>
+                        {cur && <StatusPill status={cur.status} />}
+                      </div>
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                        <div className="grow-x h-full rounded-full" style={{ transform: `scaleX(${Math.min(1, (cur?.seconds ?? 0) / top)})`, backgroundColor: job?.color }} />
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        This {PERIOD_LABEL[g.period].noun}: <span className="font-mono text-foreground">{fmtDur(cur?.seconds ?? 0)}</span> · {describeTargets(g.targets)}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </Panel>
-
         <Panel title="This week" className="rise-3" aside={<span className="text-xs text-muted-foreground">{fmtDay(data.weekStart, { month: 'short', day: 'numeric' })} – {fmtDay(data.dayTotals[data.dayTotals.length - 1]?.date ?? data.weekStart, { month: 'short', day: 'numeric' })}</span>}>
           <div className="mb-4 flex gap-6 text-sm">
             <div><p className="text-xs text-muted-foreground">Focused</p><p className="font-display text-2xl" data-testid="text-week-focused">{fmtDur(weekFocused)}</p></div>
@@ -284,6 +300,7 @@ export default function TodayPage() {
           </div>
         </Panel>
       </div>
+    <JobDialog open={createOpen} onOpenChange={setCreateOpen} job={null} jobs={data.jobs} />
     </div>
   );
 }
