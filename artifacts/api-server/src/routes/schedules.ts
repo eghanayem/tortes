@@ -4,6 +4,7 @@ import type { MutationRegistrar } from "./jobs";
 import { canTrackJob } from "../lib/jobs-model";
 import { requireValue, checkName } from "../lib/tracker-records";
 import { occurrence, recurrenceIndex, validateRecurrence } from "../lib/recurrence";
+import { migrateNotes, setScheduleNotes } from "../lib/session-notes";
 
 export function installScheduleRoutes(mutate: MutationRegistrar): void {
   mutate("post", "/steady/schedules", CreateScheduleBody, (records, input) => {
@@ -15,9 +16,12 @@ export function installScheduleRoutes(mutate: MutationRegistrar): void {
     requireValue(input.durationMinutes * 60000 <= occurrence(input.every, 1, input.timezone) - Date.parse(input.start),
       "Scheduled duration cannot be longer than its repeat interval.");
     const id = randomUUID();
-    (records.schedules ??= []).push({
+    const schedule = {
       ...input, name: checkName(input.name), id, enabled: true, nextStart: input.start, skipped: 0, lastIssue: null,
-    });
+    };
+    migrateNotes(schedule, id);
+    setScheduleNotes(schedule, schedule.noteEntries!);
+    (records.schedules ??= []).push(schedule);
     (records.scheduleCursors ??= {})[id] = 0;
   });
   mutate("patch", "/steady/schedules/:id", UpdateScheduleBody, (records, input, req) => {
@@ -25,7 +29,10 @@ export function installScheduleRoutes(mutate: MutationRegistrar): void {
     const schedule = records.schedules?.find(s => s.id === id);
     requireValue(schedule, "Schedule not found.", 404);
     if (input.name !== undefined) schedule.name = checkName(input.name);
-    if (input.notes !== undefined) schedule.notes = input.notes;
+    if (input.noteEntries !== undefined) setScheduleNotes(schedule, input.noteEntries);
+    else if (input.notes !== undefined) {
+      requireValue(input.notes === schedule.notes, "Refresh the page to edit phase-separated schedule notes.", 410);
+    }
     if (input.enabled !== undefined && input.enabled !== schedule.enabled) {
       if (input.enabled) {
         canTrackJob(records, schedule.jobId);

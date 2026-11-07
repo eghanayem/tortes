@@ -1,16 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRightLeft, Check, CornerDownRight, Play, Plus, Square } from 'lucide-react';
 import { Link } from 'wouter';
-import type { Job, TrackerState } from '@workspace/api-client-react';
+import type { Job, SessionNote, TrackerState } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { ConflictNotice, NoteListEditor, NotesView, cleanNotes, isConflict, notesKey, validateNotes } from '@/components/steady/notes';
 import { JobDialog, JobSelect, Memberships, StatusPill } from '@/components/steady/job-bits';
-import { Dot, ErrorPage, FieldLabel, LoadingPage, PageHeader, Panel, useNow } from '@/components/steady/bits';
-import { describeGoal, goalWindowNoun, isTrackable, fmtClock, fmtDay, fmtDur, fmtTime, jobTree, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
+import { Dot, ErrorPage, FormError, LoadingPage, PageHeader, Panel, useNow } from '@/components/steady/bits';
+import { describeGoal, errMsg, goalWindowNoun, isTrackable, fmtClock, fmtDay, fmtDur, fmtTime, jobTree, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
 import { cn } from '@/lib/utils';
 
-function TimerPanel({ data, onCreate }: { data: TrackerState; onCreate: () => void }) {
+function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onCreate: () => void; onDirtyChange: (dirty: boolean) => void }) {
   const actions = useSteadyActions();
   const notify = useNotify();
   const live = data.jobs.filter((a) => isTrackable(data.jobs, a));
@@ -18,39 +18,95 @@ function TimerPanel({ data, onCreate }: { data: TrackerState; onCreate: () => vo
   const now = useNow(!!active);
   const [activityId, setActivityId] = useState('');
   const [task, setTask] = useState('');
-  const [notes, setNotes] = useState('');
-  const [stopNotes, setStopNotes] = useState('');
+  const [beforeNotes, setBeforeNotes] = useState<SessionNote[]>([]);
+  const [afterNotes, setAfterNotes] = useState<SessionNote[]>([]);
   const [switching, setSwitching] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // During-notes draft for the running session; never overwritten by polling while dirty.
+  const allSaved = active?.noteEntries ?? [];
+  const serverDuring = allSaved.filter((n) => n.phase === 'during');
+  const serverKey = notesKey(serverDuring);
+  const serverRev = active?.notesRevision ?? 0;
+  const [draft, setDraft] = useState<SessionNote[]>([]);
+  const [baseKey, setBaseKey] = useState('[]');
+  const [baseRev, setBaseRev] = useState(0);
+  const [forId, setForId] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const [duringError, setDuringError] = useState<string | null>(null);
+  const dirty = !!active && notesKey(cleanNotes(draft)) !== baseKey;
+  const saving = actions.updateSessionNotes.isPending;
+
+  if (active && forId !== active.id) {
+    setForId(active.id); setDraft(serverDuring); setBaseKey(serverKey); setBaseRev(serverRev); setConflict(false); setDuringError(null);
+  } else if (active && !dirty && !saving && !conflict && serverRev > baseRev) {
+    setDraft(serverDuring); setBaseKey(serverKey); setBaseRev(serverRev);
+  }
+
+  const dirtyRef = useRef(onDirtyChange);
+  dirtyRef.current = onDirtyChange;
+  const hasTimerDrafts = dirty || saving || cleanNotes(afterNotes).length > 0 || cleanNotes(beforeNotes).length > 0 || task.trim().length > 0;
+  useEffect(() => { dirtyRef.current(hasTimerDrafts); }, [hasTimerDrafts]);
 
   const current = active ? data.jobs.find((a) => a.id === active.activityId) : undefined;
   const elapsed = active ? (now - new Date(active.start).getTime()) / 1000 : 0;
-  const busy = actions.startTimer.isPending || actions.stopTimer.isPending || actions.switchTimer.isPending;
+  const busy = actions.startTimer.isPending || actions.stopTimer.isPending || actions.switchTimer.isPending || saving;
 
-  const reset = () => {
-    setTask('');
-    setNotes('');
-    setSwitching(false);
+  const reset = () => { setTask(''); setBeforeNotes([]); setSwitching(false); setFormError(null); };
+
+  const saveDuring = () => {
+    if (!active) return;
+    const clean = cleanNotes(draft);
+    const others = allSaved.filter((n) => n.phase !== 'during');
+    const err = validateNotes([...others, ...clean]);
+    if (err) return setDuringError(err);
+    setDuringError(null);
+    const savedKey = notesKey(clean);
+    actions.updateSessionNotes.mutate(
+      { id: active.id, data: { noteEntries: [...others, ...clean], expectedNotesRevision: baseRev, expectedActiveId: active.id } },
+      {
+        onSuccess: () => { setDraft(clean); setBaseKey(savedKey); setBaseRev(baseRev + 1); setConflict(false); notify.ok('During notes saved', 'The timer is still running.'); },
+        onError: (e) => { if (isConflict(e)) setConflict(true); else setDuringError(errMsg(e)); },
+      },
+    );
+  };
+  const discardDuring = () => { setDraft(serverDuring); setBaseKey(serverKey); setBaseRev(serverRev); setConflict(false); setDuringError(null); };
+  const blockIfDirty = () => {
+    if (!dirty) return false;
+    setDuringError('You have unsaved during notes. Save or discard them first, so nothing is lost.');
+    return true;
   };
 
   const start = () => {
     if (!activityId) return;
+    const clean = cleanNotes(beforeNotes);
+    const err = validateNotes(clean);
+    if (err) return setFormError(err);
     actions.startTimer.mutate(
-      { data: { activityId, task: task.trim() || undefined, notes: notes.trim() || undefined } },
-      { onSuccess: () => { reset(); notify.ok('Clocked in'); }, onError: (e) => notify.fail(e, 'Could not clock in') },
+      { data: { activityId, task: task.trim() || undefined, notes: '', noteEntries: clean } },
+      { onSuccess: () => { reset(); notify.ok('Clocked in'); }, onError: (e) => setFormError(errMsg(e)) },
     );
   };
   const stop = () => {
-    if (!active) return;
+    if (!active || blockIfDirty()) return;
+    const clean = cleanNotes(afterNotes);
+    const err = validateNotes([...allSaved, ...clean]);
+    if (err) return setFormError(err);
+    setFormError(null);
     actions.stopTimer.mutate(
-      { data: { expectedActiveId: active.id, afterNotes: stopNotes.trim() || undefined } },
-      { onSuccess: () => { setStopNotes(''); notify.ok('Clocked out', 'Session saved to your records.'); }, onError: (e) => notify.fail(e, 'Could not clock out') },
+      { data: { expectedActiveId: active.id, afterNoteEntries: clean } },
+      { onSuccess: () => { setAfterNotes([]); notify.ok('Clocked out', 'Session saved to your records.'); }, onError: (e) => setFormError(errMsg(e)) },
     );
   };
   const doSwitch = () => {
-    if (!active || !activityId) return;
+    if (!active || !activityId || blockIfDirty()) return;
+    if (cleanNotes(afterNotes).length) return setFormError('Your after notes belong to the current session. Clock out to save them, or remove them before switching.');
+    const clean = cleanNotes(beforeNotes);
+    const err = validateNotes(clean);
+    if (err) return setFormError(err);
     actions.switchTimer.mutate(
-      { data: { activityId, task: task.trim() || undefined, notes: notes.trim() || undefined, expectedActiveId: active.id } },
-      { onSuccess: () => { reset(); notify.ok('Switched', 'Previous session saved; new one started at the same moment.'); }, onError: (e) => notify.fail(e, 'Could not switch') },
+      { data: { activityId, task: task.trim() || undefined, notes: '', noteEntries: clean, expectedActiveId: active.id } },
+      { onSuccess: () => { reset(); notify.ok('Switched', 'Previous session saved with its notes; new one started at the same moment.'); }, onError: (e) => setFormError(errMsg(e)) },
     );
   };
 
@@ -78,32 +134,46 @@ function TimerPanel({ data, onCreate }: { data: TrackerState; onCreate: () => vo
             Started {fmtTime(active.start)}
             {active.task && <> · <span className="text-foreground">{active.task}</span></>}
           </p>
-          {active.notes && <p className="mt-1 text-sm italic text-muted-foreground">{active.notes}</p>}
+          <div className="mt-4"><NotesView notes={allSaved} phases={['before', 'legacy']} compact testId="text-active-saved-notes" /></div>
+
+          <div className="mt-5 rounded-xl border border-input/70 bg-card/60 p-3.5" data-testid="panel-during-notes">
+            <NoteListEditor notes={draft} onChange={(n) => { setDraft(n); setDuringError(null); }} phases={['during']} addable={['during']}
+              extra={allSaved.filter((n) => n.phase !== 'during')} idBase="during" disabled={saving} />
+            {conflict && <div className="mt-3"><ConflictNotice onReload={discardDuring} onKeep={() => { setBaseRev(serverRev); setConflict(false); }} /></div>}
+            {duringError && <p role="alert" className="mt-2 text-xs text-destructive" data-testid="text-during-error">{duringError}</p>}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Button type="button" size="sm" onClick={saveDuring} disabled={!dirty || saving || conflict} data-testid="button-save-during">{saving ? 'Saving…' : 'Save during notes'}</Button>
+              {dirty && <Button type="button" size="sm" variant="ghost" onClick={discardDuring} disabled={saving} data-testid="button-discard-during">Discard changes</Button>}
+              <span className="text-xs text-muted-foreground" aria-live="polite">{dirty ? 'Unsaved changes' : 'Saved'}</span>
+            </div>
+          </div>
 
           {!switching ? (
-            <div className="mt-6 space-y-3">
-              <div>
-                <FieldLabel htmlFor="stop-notes">Notes after (optional)</FieldLabel>
-                <Textarea id="stop-notes" rows={2} value={stopNotes} onChange={(e) => setStopNotes(e.target.value)} placeholder="How it went, what's next. Your earlier notes are kept." data-testid="input-stop-notes" />
+            <div className="mt-5 space-y-3">
+              <div className="rounded-xl border border-dashed border-input p-3.5">
+                <NoteListEditor notes={afterNotes} onChange={setAfterNotes} phases={['after']} addable={['after']} extra={allSaved} idBase="after" disabled={busy} />
+                <p className="mt-1 text-xs text-muted-foreground">After notes are added when you clock out. Earlier notes stay as they are.</p>
               </div>
+              <FormError message={formError} />
               <div className="flex flex-wrap gap-2">
                 <Button size="lg" onClick={stop} disabled={busy} data-testid="button-clock-out">
                   <Square className="fill-current" /> Clock out
                 </Button>
-                <Button size="lg" variant="outline" onClick={() => { setSwitching(true); setActivityId(''); }} disabled={busy} data-testid="button-open-switch">
+                <Button size="lg" variant="outline" onClick={() => { setSwitching(true); setActivityId(''); setBeforeNotes([]); setFormError(null); }} disabled={busy} data-testid="button-open-switch">
                   <ArrowRightLeft /> Switch job
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">Taking a break? Clock out. Breaks aren't counted, and you can clock back in any time.</p>
             </div>
           ) : (
-            <div className="mt-6 space-y-3 rounded-xl border border-dashed border-input bg-muted/40 p-4">
-              <p className="text-sm">Switch ends this session and starts the next at the same server moment, so nothing overlaps.</p>
+            <div className="mt-5 space-y-3 rounded-xl border border-dashed border-input bg-muted/40 p-4">
+              <p className="text-sm">Switch ends this session with its notes as saved, and starts the next at the same server moment, so nothing overlaps.</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <JobSelect jobs={data.jobs} exclude={active.activityId} value={activityId} onChange={setActivityId} testId="select-switch-job" />
                 <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Session label (optional)" maxLength={500} data-testid="input-switch-task" />
               </div>
-              <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes for the new session (optional)" data-testid="input-switch-notes" />
+              <NoteListEditor notes={beforeNotes} onChange={setBeforeNotes} phases={['before']} addable={['before']} idBase="switch-before" disabled={busy} />
+              <FormError message={formError} />
               <div className="flex gap-2">
                 <Button onClick={doSwitch} disabled={!activityId || busy} data-testid="button-confirm-switch">
                   <ArrowRightLeft /> Switch now
@@ -129,7 +199,9 @@ function TimerPanel({ data, onCreate }: { data: TrackerState; onCreate: () => vo
                 <JobSelect jobs={data.jobs} value={activityId} onChange={setActivityId} testId="select-start-job" />
                 <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Session label (optional)" maxLength={500} data-testid="input-start-task" />
               </div>
-              <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes before / during (optional)" data-testid="input-start-notes" />
+              <NoteListEditor notes={beforeNotes} onChange={setBeforeNotes} phases={['before']} addable={['before']} idBase="start-before" disabled={busy} />
+              <p className="text-xs text-muted-foreground">During notes can be added once the timer is running; after notes when you clock out.</p>
+              <FormError message={formError} />
               <Button size="lg" onClick={start} disabled={!activityId || busy} data-testid="button-clock-in">
                 <Play className="fill-current" /> Clock in
               </Button>
@@ -169,6 +241,7 @@ export default function TodayPage() {
   const actions = useSteadyActions();
   const notify = useNotify();
   const [createOpen, setCreateOpen] = useState(false);
+  const [duringDirty, setDuringDirty] = useState(false);
   const data = q.data;
 
   const reports = useMemo(() => new Map((data?.jobReports ?? []).map((r) => [r.jobId, r])), [data]);
@@ -187,6 +260,7 @@ export default function TodayPage() {
 
   const quick = (a: Job) => {
     if (active?.activityId === a.id) return;
+    if (duringDirty) { notify.fail('Use the timer controls to include your draft notes and label, or clear them before using a quick action.', 'Unsaved session details'); return; }
     const handlers = { onError: (e: unknown) => notify.fail(e), onSuccess: () => notify.ok(active ? `Switched to ${a.name}` : `Clocked in to ${a.name}`) };
     if (active) actions.switchTimer.mutate({ data: { activityId: a.id, expectedActiveId: active.id } }, handlers);
     else actions.startTimer.mutate({ data: { activityId: a.id } }, handlers);
@@ -199,7 +273,7 @@ export default function TodayPage() {
         {rows.length > 0 && <Button variant="outline" onClick={() => setCreateOpen(true)} data-testid="button-new-job-today"><Plus /> New job</Button>}
       </PageHeader>
       <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
-        <TimerPanel data={data} onCreate={() => setCreateOpen(true)} />
+        <TimerPanel data={data} onCreate={() => setCreateOpen(true)} onDirtyChange={setDuringDirty} />
 
         <Panel title="Jobs" className="rise-1" aside={<span className="text-xs text-muted-foreground">today · this week</span>}>
           {rows.length === 0 ? (

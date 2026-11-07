@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { Recurrence } from './recurrence';
+import type { SessionNote } from './sessionNote';
 
 export interface ScheduleInput {
   jobId: string;
@@ -24,4 +25,6 @@ export interface ScheduleInput {
   timezone: string;
   /** @maxLength 5000 */
   notes: string;
+  /** @maxItems 100 */
+  noteEntries?: SessionNote[];
 }

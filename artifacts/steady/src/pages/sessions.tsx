@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import type { Job, Session } from '@workspace/api-client-react';
+import type { Job, Session, SessionNote } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { ConflictNotice, NoteListEditor, NotesView, cleanNotes, isConflict, validateNotes } from '@/components/steady/notes';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -16,7 +16,7 @@ import {
   browserTimezone, combineLocal, errMsg, fmtDay, fmtDur, fmtTime, jobTree, localYmd, sessionSeconds, splitLocal, useNotify, usePageMeta, useSteadyActions, useTracker,
 } from '@/lib/steady';
 
-type Draft = { activityId: string; startDate: string; startTime: string; endDate: string; endTime: string; task: string; notes: string; afterNotes: string };
+type Draft = { activityId: string; startDate: string; startTime: string; endDate: string; endTime: string; task: string; noteEntries: SessionNote[] };
 
 const SOURCE_META: Record<string, { label: string; tone: string }> = {
   timer: { label: 'timer', tone: 'bg-primary/10 text-primary' },
@@ -25,30 +25,37 @@ const SOURCE_META: Record<string, { label: string; tone: string }> = {
 };
 
 function SessionDialog({
-  open, onOpenChange, session, jobs,
-}: { open: boolean; onOpenChange: (o: boolean) => void; session: Session | null; jobs: Job[] }) {
+  open, onOpenChange, session, jobs, sessions,
+}: { open: boolean; onOpenChange: (o: boolean) => void; session: Session | null; jobs: Job[]; sessions: Session[] }) {
   const actions = useSteadyActions();
   const notify = useNotify();
   const [error, setError] = useState<string | null>(null);
   const initial = (): Draft => {
     if (session) {
       const st = splitLocal(session.start); const en = splitLocal(session.end ?? new Date());
-      return { activityId: session.activityId, startDate: st.date, startTime: st.time, endDate: en.date, endTime: en.time, task: session.task, notes: session.notes, afterNotes: session.afterNotes ?? '' };
+      return { activityId: session.activityId, startDate: st.date, startTime: st.time, endDate: en.date, endTime: en.time, task: session.task, noteEntries: session.noteEntries ?? [] };
     }
     const en = splitLocal(new Date());
     const st = splitLocal(new Date(Date.now() - 3600_000));
-    return { activityId: '', startDate: en.date, startTime: st.date === en.date ? st.time : '00:00', endDate: en.date, endTime: en.time, task: '', notes: '', afterNotes: '' };
+    return { activityId: '', startDate: en.date, startTime: st.date === en.date ? st.time : '00:00', endDate: en.date, endTime: en.time, task: '', noteEntries: [] };
   };
   const [d, setD] = useState<Draft>(initial);
+  const [rev, setRev] = useState(0);
+  const [conflict, setConflict] = useState(false);
+  const latest = session ? sessions.find((x) => x.id === session.id) : undefined;
   const [lastKey, setLastKey] = useState<string>('');
   const key = `${open}-${session?.id ?? 'new'}`;
   if (key !== lastKey) {
     setLastKey(key);
-    if (open) { setD(initial()); setError(null); }
+    if (open) { setD(initial()); setError(null); setRev(session?.notesRevision ?? 0); setConflict(false); }
   }
 
-  const startIso = combineLocal(d.startDate, d.startTime);
-  const endIso = combineLocal(d.endDate, d.endTime);
+  const orig = session ? { s: splitLocal(session.start), e: session.end ? splitLocal(session.end) : null } : null;
+  const startSame = !!orig && orig.s.date === d.startDate && orig.s.time === d.startTime;
+  const endSame = !!orig?.e && orig.e.date === d.endDate && orig.e.time === d.endTime;
+  // Unchanged fields keep the exact original timestamps so seconds are never truncated.
+  const startIso = startSame && session ? session.start : combineLocal(d.startDate, d.startTime);
+  const endIso = endSame && session?.end ? session.end : combineLocal(d.endDate, d.endTime);
   const startMs = startIso ? new Date(startIso).getTime() : NaN;
   const endMs = endIso ? new Date(endIso).getTime() : NaN;
   const dur = (endMs - startMs) / 1000;
@@ -60,14 +67,17 @@ function SessionDialog({
     if (!startIso) return setError('Enter a start date and time.');
     if (!endIso) return setError('Enter an end date and time.');
     if (endMs <= startMs) return setError('End must be after start.');
-    if (endMs > Date.now() + 60_000) return setError('Sessions can’t end in the future.');
+    if (!endSame && endMs > Date.now() + 60_000) return setError('Sessions can’t end in the future.');
+    const noteEntries = cleanNotes(d.noteEntries);
+    const nerr = validateNotes(noteEntries);
+    if (nerr) return setError(nerr);
     setError(null);
-    const data = { activityId: d.activityId, start: startIso, end: endIso, task: d.task.trim(), notes: d.notes.trim(), afterNotes: d.afterNotes.trim() };
+    const data = { activityId: d.activityId, start: startIso, end: endIso, task: d.task.trim(), notes: '', noteEntries };
     const h = {
       onSuccess: () => { notify.ok(session ? 'Session updated' : 'Session added'); onOpenChange(false); },
-      onError: (e: unknown) => setError(errMsg(e)),
+      onError: (e: unknown) => { if (session && isConflict(e)) setConflict(true); else setError(errMsg(e)); },
     };
-    if (session) actions.updateSession.mutate({ id: session.id, data }, h);
+    if (session) actions.updateSession.mutate({ id: session.id, data: { ...data, expectedNotesRevision: rev } }, h);
     else actions.createSession.mutate({ data }, h);
   };
 
@@ -92,8 +102,13 @@ function SessionDialog({
           </div>
           <p className="text-sm text-muted-foreground">Duration <span className="font-mono text-foreground" data-testid="text-session-duration">{dur > 0 ? fmtDur(dur) : '—'}</span></p>
           <div><FieldLabel htmlFor="s-task">Session label</FieldLabel><Input id="s-task" maxLength={500} value={d.task} onChange={(e) => setD({ ...d, task: e.target.value })} placeholder="Optional, e.g. Problem set 4" data-testid="input-session-task" /></div>
-          <div><FieldLabel htmlFor="s-notes">Notes before / during</FieldLabel><Textarea id="s-notes" rows={2} maxLength={5000} value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} placeholder="Optional" data-testid="input-session-notes" /></div>
-          <div><FieldLabel htmlFor="s-after">Notes after</FieldLabel><Textarea id="s-after" rows={2} maxLength={5000} value={d.afterNotes} onChange={(e) => setD({ ...d, afterNotes: e.target.value })} placeholder="Optional, how it went" data-testid="input-session-after-notes" /></div>
+          <div>
+            <FieldLabel>Notes</FieldLabel>
+            <NoteListEditor notes={d.noteEntries} onChange={(n) => setD({ ...d, noteEntries: n })} phases={['before', 'during', 'after', 'legacy']} addable={['before', 'during', 'after']} idBase="s-note" disabled={pending} />
+          </div>
+          {conflict && <ConflictNotice
+            onReload={() => { setD({ ...d, noteEntries: latest?.noteEntries ?? [] }); setRev(latest?.notesRevision ?? 0); setConflict(false); }}
+            onKeep={() => { setRev(latest?.notesRevision ?? 0); setConflict(false); }} />}
           <FormError message={error} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} data-testid="button-cancel-session">Cancel</Button>
@@ -126,7 +141,7 @@ export default function SessionsPage() {
       .filter((x) => x.end)
       .filter((x) => activityFilter === 'all' || x.activityId === activityFilter)
       .filter((x) => { const day = localYmd(x.start); return (!from || day >= from) && (!to || day <= to); })
-      .filter((x) => { const t = search.trim().toLowerCase(); return !t || x.task.toLowerCase().includes(t) || x.notes.toLowerCase().includes(t) || (x.afterNotes ?? '').toLowerCase().includes(t); })
+      .filter((x) => { const t = search.trim().toLowerCase(); return !t || x.task.toLowerCase().includes(t) || (x.noteEntries ?? []).some((n) => n.text.toLowerCase().includes(t)) || x.notes.toLowerCase().includes(t) || (x.afterNotes ?? '').toLowerCase().includes(t); })
       .sort((a, b) => b.start.localeCompare(a.start));
     const map = new Map<string, Session[]>();
     for (const x of s) { const k = localYmd(x.start); map.set(k, [...(map.get(k) ?? []), x]); }
@@ -201,8 +216,7 @@ export default function SessionsPage() {
                         </div>
                         <p className="font-mono text-xs tabular text-muted-foreground">{fmtTime(s.start)} – {s.end ? fmtTime(s.end) : ''}</p>
                         {s.source && SOURCE_META[s.source] && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-medium ${SOURCE_META[s.source].tone}`} data-testid={`status-source-${s.id}`}>{SOURCE_META[s.source].label}{s.source === 'scheduled' && s.scheduleId && !(data.schedules ?? []).some((x) => x.id === s.scheduleId) ? ' · schedule deleted' : ''}</span>}
-                        {s.notes && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground"><span className="text-[10px] uppercase tracking-wider">before / during </span>{s.notes}</p>}
-                        {s.afterNotes && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground"><span className="text-[10px] uppercase tracking-wider">after </span>{s.afterNotes}</p>}
+                        {(s.noteEntries ?? []).length > 0 && <div className="mt-2"><NotesView notes={s.noteEntries ?? []} compact testId={`text-session-notes-${s.id}`} /></div>}
                       </div>
                       <span className="font-mono text-sm tabular">{fmtDur(sessionSeconds(s.start, s.end))}</span>
                       <div className="flex gap-1 md:opacity-0 md:transition-opacity md:group-hover:opacity-100">
@@ -218,7 +232,7 @@ export default function SessionsPage() {
         </div>
       )}
 
-      <SessionDialog open={dialogOpen} onOpenChange={setDialogOpen} session={editing} jobs={data.jobs} />
+      <SessionDialog open={dialogOpen} onOpenChange={setDialogOpen} session={editing} jobs={data.jobs} sessions={data.sessions} />
 
       <AlertDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)}>
         <AlertDialogContent>

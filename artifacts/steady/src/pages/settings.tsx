@@ -52,7 +52,10 @@ export default function SettingsPage() {
             <li>Editing targets affects the current and future periods; closed periods keep their result. Archived goals keep their history and can be restored.</li>
             <li>Days goals count distinct days in a window. A day counts with a manual check-in or enough focused time; a check-in never becomes timer time.</li>
             <li>Custom cadences start from an anchor date and time. Minute and hour windows are exact lengths; calendar day and month windows keep the same local clock time.</li>
-            <li>Notes before / during are written when you start; notes after are added when you clock out. Both can be edited later.</li>
+            <li>Notes are kept as separate entries in three phases. Before notes are written when you clock in, during notes can be added, edited or removed while the timer runs (save them without stopping), and after notes are added when you clock out. Every phase can be edited later in Sessions.</li>
+            <li>Older records that combined before and during notes in one field are shown as Legacy notes (previously combined), never guessed into a phase. Older after notes became after-phase entries.</li>
+            <li>Schedules can carry before notes that are copied into each future scheduled entry. Editing a schedule never changes entries it already recorded.</li>
+            <li>A session holds at most 100 notes and 50,000 characters in total; one note holds up to 5,000.</li>
             <li>Sessions are labelled by where they came from: timer, entered by hand, or scheduled. Schedules record planned blocks after they end; they don’t detect anything on your devices.</li>
             <li>Archived jobs keep their history and take no new work. Permanent deletion in the archive removes the job’s own sessions, goals, check-ins and schedules; sub-jobs are kept and detached.</li>
             <li>Weekly averages only use completed weeks; the current week is shown on its own.</li>

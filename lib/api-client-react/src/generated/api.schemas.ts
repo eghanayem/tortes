@@ -5,6 +5,38 @@
  * Steady personal time tracking API
  * OpenAPI spec version: 0.1.0
  */
+export type SessionNotePhase = typeof SessionNotePhase[keyof typeof SessionNotePhase];
+
+
+export const SessionNotePhase = {
+  before: 'before',
+  during: 'during',
+  after: 'after',
+  legacy: 'legacy',
+} as const;
+
+export interface SessionNote {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  id: string;
+  phase: SessionNotePhase;
+  /**
+     * @minLength 1
+     * @maxLength 5000
+     */
+  text: string;
+}
+
+export interface SessionNotesInput {
+  /** @maxItems 100 */
+  noteEntries: SessionNote[];
+  /** @minimum 0 */
+  expectedNotesRevision: number;
+  expectedActiveId?: string;
+}
+
 export interface PreferencesInput {
   /**
      * Sunday is 0 and Saturday is 6
@@ -172,6 +204,8 @@ export interface ScheduleInput {
   timezone: string;
   /** @maxLength 5000 */
   notes: string;
+  /** @maxItems 100 */
+  noteEntries?: SessionNote[];
 }
 
 export interface ScheduleUpdate {
@@ -183,6 +217,8 @@ export interface ScheduleUpdate {
   name?: string;
   /** @maxLength 5000 */
   notes?: string;
+  /** @maxItems 100 */
+  noteEntries?: SessionNote[];
 }
 
 export type Schedule = ScheduleInput & ({
@@ -204,6 +240,10 @@ export interface SessionInput {
   notes: string;
   /** @maxLength 5000 */
   afterNotes?: string;
+  /** @maxItems 100 */
+  noteEntries?: SessionNote[];
+  /** @minimum 0 */
+  expectedNotesRevision?: number;
 }
 
 export type SessionKind = typeof SessionKind[keyof typeof SessionKind];
@@ -235,6 +275,9 @@ export interface Session {
   /** @nullable */
   groupId: string | null;
   afterNotes?: string;
+  noteEntries?: SessionNote[];
+  /** @minimum 0 */
+  notesRevision?: number;
   source?: SessionSource;
   /** @nullable */
   scheduleId?: string | null;
@@ -248,6 +291,8 @@ export interface TimerInput {
   notes?: string;
   /** @nullable */
   expectedActiveId?: string | null;
+  /** @maxItems 100 */
+  noteEntries?: SessionNote[];
 }
 
 export interface TimerStopInput {
@@ -256,6 +301,8 @@ export interface TimerStopInput {
   notes?: string;
   /** @maxLength 5000 */
   afterNotes?: string;
+  /** @maxItems 100 */
+  afterNoteEntries?: SessionNote[];
 }
 
 export interface DayTotal {

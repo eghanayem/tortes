@@ -1,14 +1,16 @@
 import { createHash } from "node:crypto";
 import { db, trackerWorkspaces } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
-import type { Records } from "./tracker-records";
+import type { Records, SessionRecord } from "./tracker-records";
 import { canTrackJob, sessionJobPath, sessionJobEdges, migrateJobs, syncJobActivities, upgradeJobModel } from "./jobs-model";
 import { occurrence } from "./recurrence";
 import { logger } from "./logger";
+import { migrateRecordNotes, notesProjection } from "./session-notes";
 
 // The cursor is advanced in the same locked transaction as every generated
 // session. Deleted/corrected generated sessions are never regenerated.
 export function materializeSchedules(records: Records, now = Date.now()): void {
+  migrateRecordNotes(records);
   for (const schedule of records.schedules ?? []) {
     if (!schedule.enabled) continue;
     try { canTrackJob(records, schedule.jobId); }
@@ -31,12 +33,17 @@ export function materializeSchedules(records: Records, now = Date.now()): void {
         if (conflict) {
           schedule.skipped++;
           schedule.lastIssue = `Skipped ${new Date(start).toISOString()}: overlaps a recorded or running session.`;
-        } else records.sessions.push({
+        } else {
+          const session: SessionRecord = {
           id, activityId: job.id, start: new Date(start).toISOString(), end: new Date(end).toISOString(),
           task: schedule.name, notes: schedule.notes, afterNotes: "", source: "scheduled",
           scheduleId: schedule.id, kind: job.kind, groupId: null, jobPath: sessionJobPath(records, job.id),
           jobEdges: sessionJobEdges(records, job.id),
-        });
+          noteEntries: structuredClone(schedule.noteEntries ?? []), notesRevision: 0,
+          };
+          notesProjection(session);
+          records.sessions.push(session);
+        }
       }
       index++;
     }

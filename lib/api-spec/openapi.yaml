@@ -141,6 +141,18 @@ paths:
             schema: { $ref: "#/components/schemas/TimerInput" }
       responses:
         "200": { $ref: "#/components/responses/Saved" }
+  /steady/sessions/{id}/notes:
+    patch:
+      operationId: updateSessionNotes
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SessionNotesInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
   /steady/timer/stop:
     post:
       operationId: stopTimer
@@ -257,6 +269,23 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/SaveResult" }
   schemas:
+    SessionNote:
+      type: object
+      required: [id, phase, text]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 100 }
+        phase: { type: string, enum: [before, during, after, legacy] }
+        text: { type: string, minLength: 1, maxLength: 5000 }
+    SessionNotesInput:
+      type: object
+      required: [noteEntries, expectedNotesRevision]
+      properties:
+        noteEntries:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/SessionNote" }
+        expectedNotesRevision: { type: integer, minimum: 0 }
+        expectedActiveId: { type: string }
     PreferencesInput:
       type: object
       required: [weekStartsOn]
@@ -353,12 +382,20 @@ components:
         every: { $ref: "#/components/schemas/Recurrence" }
         timezone: { type: string }
         notes: { type: string, maxLength: 5000 }
+        noteEntries:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/SessionNote" }
     ScheduleUpdate:
       type: object
       properties:
         enabled: { type: boolean }
         name: { type: string, minLength: 1, maxLength: 100 }
         notes: { type: string, maxLength: 5000 }
+        noteEntries:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/SessionNote" }
     Schedule:
       allOf:
         - { $ref: "#/components/schemas/ScheduleInput" }
@@ -380,6 +417,11 @@ components:
         task: { type: string, maxLength: 500 }
         notes: { type: string, maxLength: 5000 }
         afterNotes: { type: string, maxLength: 5000 }
+        noteEntries:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/SessionNote" }
+        expectedNotesRevision: { type: integer, minimum: 0 }
     Session:
       type: object
       required: [id, activityId, start, end, task, notes, kind, groupId]
@@ -393,6 +435,10 @@ components:
         kind: { type: string, enum: [focused, obligation] }
         groupId: { type: [string, "null"] }
         afterNotes: { type: string }
+        noteEntries:
+          type: array
+          items: { $ref: "#/components/schemas/SessionNote" }
+        notesRevision: { type: integer, minimum: 0 }
         source: { type: string, enum: [manual, timer, scheduled] }
         scheduleId: { type: [string, "null"] }
     TimerInput:
@@ -403,6 +449,10 @@ components:
         task: { type: string, maxLength: 500 }
         notes: { type: string, maxLength: 5000 }
         expectedActiveId: { type: [string, "null"] }
+        noteEntries:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/SessionNote" }
     TimerStopInput:
       type: object
       required: [expectedActiveId]
@@ -410,6 +460,10 @@ components:
         expectedActiveId: { type: string }
         notes: { type: string, maxLength: 5000 }
         afterNotes: { type: string, maxLength: 5000 }
+        afterNoteEntries:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/SessionNote" }
     DayTotal:
       type: object
       required: [date, focusedSeconds, obligationSeconds]

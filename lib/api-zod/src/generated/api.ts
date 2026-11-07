@@ -38,6 +38,18 @@ export const getTrackerStateResponseHabitsItemOneNameMax = 100;
 export const getTrackerStateResponseHabitsItemOneGoalMinutesMax = 1440;
 
 export const getTrackerStateResponseHabitsItemOneStartDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getTrackerStateResponseSessionsItemNoteEntriesItemIdMax = 100;
+
+export const getTrackerStateResponseSessionsItemNoteEntriesItemTextMax = 5000;
+
+export const getTrackerStateResponseSessionsItemNotesRevisionMin = 0;
+
+export const getTrackerStateResponseActiveSessionOneNoteEntriesItemIdMax = 100;
+
+export const getTrackerStateResponseActiveSessionOneNoteEntriesItemTextMax = 5000;
+
+export const getTrackerStateResponseActiveSessionOneNotesRevisionMin = 0;
+
 export const getTrackerStateResponseJobsItemOneNameMax = 100;
 
 export const getTrackerStateResponseGoalsItemOneNameMax = 100;
@@ -64,6 +76,12 @@ export const getTrackerStateResponseSchedulesItemOneDurationMinutesMax = 525600;
 export const getTrackerStateResponseSchedulesItemOneEveryCountMax = 10000;
 
 export const getTrackerStateResponseSchedulesItemOneNotesMax = 5000;
+
+export const getTrackerStateResponseSchedulesItemOneNoteEntriesItemIdMax = 100;
+
+export const getTrackerStateResponseSchedulesItemOneNoteEntriesItemTextMax = 5000;
+
+export const getTrackerStateResponseSchedulesItemOneNoteEntriesMax = 100;
 
 
 
@@ -112,6 +130,12 @@ export const GetTrackerStateResponse = zod.object({
   "kind": zod.enum(['focused', 'obligation']),
   "groupId": zod.string().nullable(),
   "afterNotes": zod.string().optional(),
+  "noteEntries": zod.array(zod.object({
+  "id": zod.string().min(1).max(getTrackerStateResponseSessionsItemNoteEntriesItemIdMax),
+  "phase": zod.enum(['before', 'during', 'after', 'legacy']),
+  "text": zod.string().min(1).max(getTrackerStateResponseSessionsItemNoteEntriesItemTextMax)
+})).optional(),
+  "notesRevision": zod.number().int().min(getTrackerStateResponseSessionsItemNotesRevisionMin).optional(),
   "source": zod.enum(['manual', 'timer', 'scheduled']).optional(),
   "scheduleId": zod.string().nullish()
 })),
@@ -125,6 +149,12 @@ export const GetTrackerStateResponse = zod.object({
   "kind": zod.enum(['focused', 'obligation']),
   "groupId": zod.string().nullable(),
   "afterNotes": zod.string().optional(),
+  "noteEntries": zod.array(zod.object({
+  "id": zod.string().min(1).max(getTrackerStateResponseActiveSessionOneNoteEntriesItemIdMax),
+  "phase": zod.enum(['before', 'during', 'after', 'legacy']),
+  "text": zod.string().min(1).max(getTrackerStateResponseActiveSessionOneNoteEntriesItemTextMax)
+})).optional(),
+  "notesRevision": zod.number().int().min(getTrackerStateResponseActiveSessionOneNotesRevisionMin).optional(),
   "source": zod.enum(['manual', 'timer', 'scheduled']).optional(),
   "scheduleId": zod.string().nullish()
 }),zod.null()]),
@@ -317,7 +347,12 @@ export const GetTrackerStateResponse = zod.object({
   "anchor": zod.string()
 }),
   "timezone": zod.string(),
-  "notes": zod.string().max(getTrackerStateResponseSchedulesItemOneNotesMax)
+  "notes": zod.string().max(getTrackerStateResponseSchedulesItemOneNotesMax),
+  "noteEntries": zod.array(zod.object({
+  "id": zod.string().min(1).max(getTrackerStateResponseSchedulesItemOneNoteEntriesItemIdMax),
+  "phase": zod.enum(['before', 'during', 'after', 'legacy']),
+  "text": zod.string().min(1).max(getTrackerStateResponseSchedulesItemOneNoteEntriesItemTextMax)
+})).max(getTrackerStateResponseSchedulesItemOneNoteEntriesMax).optional()
 }).and(zod.object({
   "id": zod.string(),
   "enabled": zod.boolean(),
@@ -476,6 +511,14 @@ export const createSessionBodyNotesMax = 5000;
 
 export const createSessionBodyAfterNotesMax = 5000;
 
+export const createSessionBodyNoteEntriesItemIdMax = 100;
+
+export const createSessionBodyNoteEntriesItemTextMax = 5000;
+
+export const createSessionBodyNoteEntriesMax = 100;
+
+export const createSessionBodyExpectedNotesRevisionMin = 0;
+
 
 
 export const CreateSessionBody = zod.object({
@@ -484,7 +527,13 @@ export const CreateSessionBody = zod.object({
   "end": zod.string(),
   "task": zod.string().max(createSessionBodyTaskMax),
   "notes": zod.string().max(createSessionBodyNotesMax),
-  "afterNotes": zod.string().max(createSessionBodyAfterNotesMax).optional()
+  "afterNotes": zod.string().max(createSessionBodyAfterNotesMax).optional(),
+  "noteEntries": zod.array(zod.object({
+  "id": zod.string().min(1).max(createSessionBodyNoteEntriesItemIdMax),
+  "phase": zod.enum(['before', 'during', 'after', 'legacy']),
+  "text": zod.string().min(1).max(createSessionBodyNoteEntriesItemTextMax)
+})).max(createSessionBodyNoteEntriesMax).optional(),
+  "expectedNotesRevision": zod.number().int().min(createSessionBodyExpectedNotesRevisionMin).optional()
 })
 
 export const CreateSessionResponse = zod.object({
@@ -502,6 +551,14 @@ export const updateSessionBodyNotesMax = 5000;
 
 export const updateSessionBodyAfterNotesMax = 5000;
 
+export const updateSessionBodyNoteEntriesItemIdMax = 100;
+
+export const updateSessionBodyNoteEntriesItemTextMax = 5000;
+
+export const updateSessionBodyNoteEntriesMax = 100;
+
+export const updateSessionBodyExpectedNotesRevisionMin = 0;
+
 
 
 export const UpdateSessionBody = zod.object({
@@ -510,7 +567,13 @@ export const UpdateSessionBody = zod.object({
   "end": zod.string(),
   "task": zod.string().max(updateSessionBodyTaskMax),
   "notes": zod.string().max(updateSessionBodyNotesMax),
-  "afterNotes": zod.string().max(updateSessionBodyAfterNotesMax).optional()
+  "afterNotes": zod.string().max(updateSessionBodyAfterNotesMax).optional(),
+  "noteEntries": zod.array(zod.object({
+  "id": zod.string().min(1).max(updateSessionBodyNoteEntriesItemIdMax),
+  "phase": zod.enum(['before', 'during', 'after', 'legacy']),
+  "text": zod.string().min(1).max(updateSessionBodyNoteEntriesItemTextMax)
+})).max(updateSessionBodyNoteEntriesMax).optional(),
+  "expectedNotesRevision": zod.number().int().min(updateSessionBodyExpectedNotesRevisionMin).optional()
 })
 
 export const UpdateSessionResponse = zod.object({
@@ -531,16 +594,56 @@ export const startTimerBodyTaskMax = 500;
 
 export const startTimerBodyNotesMax = 5000;
 
+export const startTimerBodyNoteEntriesItemIdMax = 100;
+
+export const startTimerBodyNoteEntriesItemTextMax = 5000;
+
+export const startTimerBodyNoteEntriesMax = 100;
+
 
 
 export const StartTimerBody = zod.object({
   "activityId": zod.string(),
   "task": zod.string().max(startTimerBodyTaskMax).optional(),
   "notes": zod.string().max(startTimerBodyNotesMax).optional(),
-  "expectedActiveId": zod.string().nullish()
+  "expectedActiveId": zod.string().nullish(),
+  "noteEntries": zod.array(zod.object({
+  "id": zod.string().min(1).max(startTimerBodyNoteEntriesItemIdMax),
+  "phase": zod.enum(['before', 'during', 'after', 'legacy']),
+  "text": zod.string().min(1).max(startTimerBodyNoteEntriesItemTextMax)
+})).max(startTimerBodyNoteEntriesMax).optional()
 })
 
 export const StartTimerResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const UpdateSessionNotesParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const updateSessionNotesBodyNoteEntriesItemIdMax = 100;
+
+export const updateSessionNotesBodyNoteEntriesItemTextMax = 5000;
+
+export const updateSessionNotesBodyNoteEntriesMax = 100;
+
+export const updateSessionNotesBodyExpectedNotesRevisionMin = 0;
+
+
+
+export const UpdateSessionNotesBody = zod.object({
+  "noteEntries": zod.array(zod.object({
+  "id": zod.string().min(1).max(updateSessionNotesBodyNoteEntriesItemIdMax),
+  "phase": zod.enum(['before', 'during', 'after', 'legacy']),
+  "text": zod.string().min(1).max(updateSessionNotesBodyNoteEntriesItemTextMax)
+})).max(updateSessionNotesBodyNoteEntriesMax),
+  "expectedNotesRevision": zod.number().int().min(updateSessionNotesBodyExpectedNotesRevisionMin),
+  "expectedActiveId": zod.string().optional()
+})
+
+export const UpdateSessionNotesResponse = zod.object({
   "ok": zod.boolean()
 })
 
@@ -549,12 +652,23 @@ export const stopTimerBodyNotesMax = 5000;
 
 export const stopTimerBodyAfterNotesMax = 5000;
 
+export const stopTimerBodyAfterNoteEntriesItemIdMax = 100;
+
+export const stopTimerBodyAfterNoteEntriesItemTextMax = 5000;
+
+export const stopTimerBodyAfterNoteEntriesMax = 100;
+
 
 
 export const StopTimerBody = zod.object({
   "expectedActiveId": zod.string(),
   "notes": zod.string().max(stopTimerBodyNotesMax).optional(),
-  "afterNotes": zod.string().max(stopTimerBodyAfterNotesMax).optional()
+  "afterNotes": zod.string().max(stopTimerBodyAfterNotesMax).optional(),
+  "afterNoteEntries": zod.array(zod.object({
+  "id": zod.string().min(1).max(stopTimerBodyAfterNoteEntriesItemIdMax),
+  "phase": zod.enum(['before', 'during', 'after', 'legacy']),
+  "text": zod.string().min(1).max(stopTimerBodyAfterNoteEntriesItemTextMax)
+})).max(stopTimerBodyAfterNoteEntriesMax).optional()
 })
 
 export const StopTimerResponse = zod.object({
@@ -566,13 +680,24 @@ export const switchTimerBodyTaskMax = 500;
 
 export const switchTimerBodyNotesMax = 5000;
 
+export const switchTimerBodyNoteEntriesItemIdMax = 100;
+
+export const switchTimerBodyNoteEntriesItemTextMax = 5000;
+
+export const switchTimerBodyNoteEntriesMax = 100;
+
 
 
 export const SwitchTimerBody = zod.object({
   "activityId": zod.string(),
   "task": zod.string().max(switchTimerBodyTaskMax).optional(),
   "notes": zod.string().max(switchTimerBodyNotesMax).optional(),
-  "expectedActiveId": zod.string().nullish()
+  "expectedActiveId": zod.string().nullish(),
+  "noteEntries": zod.array(zod.object({
+  "id": zod.string().min(1).max(switchTimerBodyNoteEntriesItemIdMax),
+  "phase": zod.enum(['before', 'during', 'after', 'legacy']),
+  "text": zod.string().min(1).max(switchTimerBodyNoteEntriesItemTextMax)
+})).max(switchTimerBodyNoteEntriesMax).optional()
 })
 
 export const SwitchTimerResponse = zod.object({
@@ -725,6 +850,12 @@ export const createScheduleBodyEveryCountMax = 10000;
 
 export const createScheduleBodyNotesMax = 5000;
 
+export const createScheduleBodyNoteEntriesItemIdMax = 100;
+
+export const createScheduleBodyNoteEntriesItemTextMax = 5000;
+
+export const createScheduleBodyNoteEntriesMax = 100;
+
 
 
 export const CreateScheduleBody = zod.object({
@@ -738,7 +869,12 @@ export const CreateScheduleBody = zod.object({
   "anchor": zod.string()
 }),
   "timezone": zod.string(),
-  "notes": zod.string().max(createScheduleBodyNotesMax)
+  "notes": zod.string().max(createScheduleBodyNotesMax),
+  "noteEntries": zod.array(zod.object({
+  "id": zod.string().min(1).max(createScheduleBodyNoteEntriesItemIdMax),
+  "phase": zod.enum(['before', 'during', 'after', 'legacy']),
+  "text": zod.string().min(1).max(createScheduleBodyNoteEntriesItemTextMax)
+})).max(createScheduleBodyNoteEntriesMax).optional()
 })
 
 export const CreateScheduleResponse = zod.object({
@@ -754,12 +890,23 @@ export const updateScheduleBodyNameMax = 100;
 
 export const updateScheduleBodyNotesMax = 5000;
 
+export const updateScheduleBodyNoteEntriesItemIdMax = 100;
+
+export const updateScheduleBodyNoteEntriesItemTextMax = 5000;
+
+export const updateScheduleBodyNoteEntriesMax = 100;
+
 
 
 export const UpdateScheduleBody = zod.object({
   "enabled": zod.boolean().optional(),
   "name": zod.string().min(1).max(updateScheduleBodyNameMax).optional(),
-  "notes": zod.string().max(updateScheduleBodyNotesMax).optional()
+  "notes": zod.string().max(updateScheduleBodyNotesMax).optional(),
+  "noteEntries": zod.array(zod.object({
+  "id": zod.string().min(1).max(updateScheduleBodyNoteEntriesItemIdMax),
+  "phase": zod.enum(['before', 'during', 'after', 'legacy']),
+  "text": zod.string().min(1).max(updateScheduleBodyNoteEntriesItemTextMax)
+})).max(updateScheduleBodyNoteEntriesMax).optional()
 })
 
 export const UpdateScheduleResponse = zod.object({

@@ -5,6 +5,7 @@
  * Steady personal time tracking API
  * OpenAPI spec version: 0.1.0
  */
+import type { SessionNote } from './sessionNote';
 
 export interface ScheduleUpdate {
   enabled?: boolean;
@@ -15,4 +16,6 @@ export interface ScheduleUpdate {
   name?: string;
   /** @maxLength 5000 */
   notes?: string;
+  /** @maxItems 100 */
+  noteEntries?: SessionNote[];
 }

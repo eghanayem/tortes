@@ -5,6 +5,7 @@
  * Steady personal time tracking API
  * OpenAPI spec version: 0.1.0
  */
+import type { SessionNote } from './sessionNote';
 
 export interface TimerInput {
   activityId: string;
@@ -14,4 +15,6 @@ export interface TimerInput {
   notes?: string;
   /** @nullable */
   expectedActiveId?: string | null;
+  /** @maxItems 100 */
+  noteEntries?: SessionNote[];
 }

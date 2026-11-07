@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { SessionKind } from './sessionKind';
+import type { SessionNote } from './sessionNote';
 import type { SessionSource } from './sessionSource';
 
 export interface Session {
@@ -20,6 +21,9 @@ export interface Session {
   /** @nullable */
   groupId: string | null;
   afterNotes?: string;
+  noteEntries?: SessionNote[];
+  /** @minimum 0 */
+  notesRevision?: number;
   source?: SessionSource;
   /** @nullable */
   scheduleId?: string | null;

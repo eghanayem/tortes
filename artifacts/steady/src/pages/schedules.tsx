@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { AlertTriangle, CalendarClock, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react';
-import type { Job, RecurrenceUnit, Schedule } from '@workspace/api-client-react';
+import type { Job, RecurrenceUnit, Schedule, SessionNote } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { NoteListEditor, NotesView, cleanNotes, validateNotes } from '@/components/steady/notes';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -19,7 +19,7 @@ import {
 } from '@/lib/steady';
 import { cn } from '@/lib/utils';
 
-type Draft = { jobId: string; name: string; date: string; time: string; hours: string; minutes: string; count: string; unit: RecurrenceUnit; notes: string };
+type Draft = { jobId: string; name: string; date: string; time: string; hours: string; minutes: string; count: string; unit: RecurrenceUnit; noteEntries: SessionNote[] };
 
 function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean; onOpenChange: (o: boolean) => void; jobs: Job[]; schedule: Schedule | null }) {
   const actions = useSteadyActions();
@@ -27,10 +27,10 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
   const init = (): Draft => {
     if (schedule) {
       const s = splitLocal(schedule.start);
-      return { jobId: schedule.jobId, name: schedule.name, date: s.date, time: s.time, hours: String(Math.floor(schedule.durationMinutes / 60)), minutes: String(schedule.durationMinutes % 60), count: String(schedule.every.count), unit: schedule.every.unit, notes: schedule.notes };
+      return { jobId: schedule.jobId, name: schedule.name, date: s.date, time: s.time, hours: String(Math.floor(schedule.durationMinutes / 60)), minutes: String(schedule.durationMinutes % 60), count: String(schedule.every.count), unit: schedule.every.unit, noteEntries: schedule.noteEntries ?? [] };
     }
     const s = splitLocal(new Date(Date.now() + 3600_000));
-    return { jobId: '', name: '', date: s.date, time: `${s.time.slice(0, 2)}:00`, hours: '1', minutes: '0', count: '1', unit: 'week', notes: '' };
+    return { jobId: '', name: '', date: s.date, time: `${s.time.slice(0, 2)}:00`, hours: '1', minutes: '0', count: '1', unit: 'week', noteEntries: [] };
   };
   const [d, setD] = useState<Draft>(init);
   const [error, setError] = useState<string | null>(null);
@@ -47,9 +47,12 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
   const submit = () => {
     const name = d.name.trim();
     if (!name) return setError('Give the schedule a name, like “Tuesday lab”.');
+    const noteEntries = cleanNotes(d.noteEntries);
+    const nerr = validateNotes(noteEntries);
+    if (nerr) return setError(nerr);
     const h = { onSuccess: () => { notify.ok(editing ? 'Schedule updated' : 'Schedule created', editing ? undefined : 'Entries appear after each occurrence ends.'); onOpenChange(false); }, onError: (e: unknown) => setError(errMsg(e)) };
     if (schedule) {
-      actions.updateSchedule.mutate({ id: schedule.id, data: { name, notes: d.notes.trim() } }, h);
+      actions.updateSchedule.mutate({ id: schedule.id, data: { name, notes: '', noteEntries } }, h);
       return;
     }
     if (!d.jobId) return setError('Choose a job.');
@@ -60,7 +63,7 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
     if (dur > 525600) return setError('One occurrence can last at most a year.');
     if (!Number.isInteger(countN) || countN < 1 || countN > 10000) return setError('Repeat every 1 to 10,000 units, in whole numbers.');
     actions.createSchedule.mutate({
-      data: { jobId: d.jobId, name, start, durationMinutes: Math.round(dur), every: { count: countN, unit: d.unit, anchor: start }, timezone: browserTimezone, notes: d.notes.trim() },
+      data: { jobId: d.jobId, name, start, durationMinutes: Math.round(dur), every: { count: countN, unit: d.unit, anchor: start }, timezone: browserTimezone, notes: '', noteEntries },
     }, h);
   };
 
@@ -70,7 +73,7 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
         <DialogHeader>
           <DialogTitle className="font-display text-2xl font-medium">{editing ? 'Edit schedule' : 'New schedule'}</DialogTitle>
           <DialogDescription>
-            {editing ? 'Name and notes can change. Timing stays fixed so past entries keep their meaning; to change timing, create a new schedule.' : 'A planned, repeating block that Steady records for you once each occurrence has ended.'}
+            {editing ? 'Name and notes can change; note changes apply to future entries only. Timing stays fixed so past entries keep their meaning; to change timing, create a new schedule.' : 'A planned, repeating block that Steady records for you once each occurrence has ended.'}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
@@ -112,7 +115,11 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
               This start is in the past. Saving will backfill a scheduled session for every finished occurrence since then (up to 10,000 per pass), skipping any that overlap existing records.
             </p>) : null; })()}
-          <div><FieldLabel htmlFor="sch-notes">Notes for each entry</FieldLabel><Textarea id="sch-notes" rows={2} maxLength={5000} value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} placeholder="Optional" data-testid="input-schedule-notes" /></div>
+          <div>
+            <FieldLabel>Notes copied into each future entry</FieldLabel>
+            <NoteListEditor notes={d.noteEntries} onChange={(n) => setD({ ...d, noteEntries: n })} phases={['before', 'legacy']} addable={['before']} idBase="sch-note" disabled={pending} />
+            <p className="mt-1 text-xs text-muted-foreground">Copied as before notes. Entries already recorded keep the notes they were created with.</p>
+          </div>
           <FormError message={error} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} data-testid="button-cancel-schedule">Cancel</Button>
@@ -207,7 +214,7 @@ export default function SchedulesPage() {
                             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />{s.lastIssue}
                           </p>
                         )}
-                        {s.notes && <p className="mt-1 text-xs italic text-muted-foreground">{s.notes}</p>}
+                        {(s.noteEntries ?? []).length > 0 && <div className="mt-2"><NotesView notes={s.noteEntries ?? []} phases={['before', 'legacy']} compact testId={`text-schedule-notes-${s.id}`} /></div>}
                       </div>
                       <div className="flex gap-1">
                         <Button size="sm" variant="outline" onClick={() => setEnabled(s, !s.enabled)} disabled={actions.updateSchedule.isPending} data-testid={`button-toggle-schedule-${s.id}`}>
@@ -231,6 +238,7 @@ export default function SchedulesPage() {
             <li>If an occurrence would overlap time already recorded, it is skipped and the reason shown here. Nothing is doubled.</li>
             <li>The server catches up after downtime, a large batch at a time, so long gaps fill in over a few refreshes.</li>
             <li>Archiving a job pauses its schedules. Restoring the job does not resume them; you choose when.</li>
+            <li>Notes on a schedule are copied as before notes into each entry it records from then on. Editing them never changes entries already recorded; edit those in Sessions.</li>
             <li>Deleting a schedule keeps every session it already recorded. Edit or delete those in Sessions like any other.</li>
           </ul>
         </Panel>
