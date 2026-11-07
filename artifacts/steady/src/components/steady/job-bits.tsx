@@ -42,15 +42,15 @@ export function StatusPill({ status, className, testId }: { status: JobReportSta
  * grouping-only jobs (trackDirect off with active children) are left out.
  */
 export function JobSelect({
-  jobs, value, onChange, testId, placeholder = 'Choose a job', exclude, includeArchivedId, trackableOnly = true,
+  jobs, value, onChange, testId, placeholder = 'Choose a job', exclude, includeArchivedId, trackableOnly = true, clockInOnly = false,
 }: {
-  jobs: Job[]; value: string; onChange: (v: string) => void; testId: string; placeholder?: string; exclude?: string; includeArchivedId?: string; trackableOnly?: boolean;
+  jobs: Job[]; value: string; onChange: (v: string) => void; testId: string; placeholder?: string; exclude?: string; includeArchivedId?: string; trackableOnly?: boolean; clockInOnly?: boolean;
 }) {
   const rows = jobTree(jobs, true, true).filter((r) => {
     if (r.job.id === exclude) return false;
     if (r.job.id === includeArchivedId) return true;
     if (r.job.archivedAt) return false;
-    return !trackableOnly || isTrackable(jobs, r.job);
+    return (!trackableOnly || isTrackable(jobs, r.job)) && (!clockInOnly || r.job.clockInEnabled !== false);
   });
   return (
     <Select value={value} onValueChange={onChange}>
@@ -86,7 +86,7 @@ export function Memberships({ job, jobs, className }: { job: Job; jobs: Job[]; c
 
 /* ---------- job dialog ---------- */
 
-type JobDraft = { name: string; color: string; kind: Job['kind']; parentIds: string[]; trackDirect: boolean; eligibility: DateEligibility };
+type JobDraft = { name: string; color: string; kind: Job['kind']; parentIds: string[]; trackDirect: boolean; clockInEnabled: boolean; eligibility: DateEligibility };
 const ruleKey = (r: DateEligibility | null | undefined) => (r ? JSON.stringify([[...r.weekdays].sort(), [...r.excludedMonthDays].sort((a, b) => a - b), [...r.excludedYearDates].sort()]) : 'inherit');
 const sameRule = (a: DateEligibility | null | undefined, b: DateEligibility | null | undefined) => ruleKey(a) === ruleKey(b);
 
@@ -99,8 +99,8 @@ export function JobDialog({
   const notify = useNotify();
   const init = (): JobDraft =>
     job
-      ? { name: job.name, color: job.color, kind: job.kind, parentIds: parentsOf(job), trackDirect: job.trackDirect !== false, eligibility: job.eligibility ?? ALL_DAYS }
-      : { name: '', color: SWATCHES[jobs.length % SWATCHES.length], kind: 'focused', parentIds: defaultParentId ? [defaultParentId] : [], trackDirect: true, eligibility: ALL_DAYS };
+      ? { name: job.name, color: job.color, kind: job.kind, parentIds: parentsOf(job), trackDirect: job.trackDirect !== false, clockInEnabled: job.clockInEnabled !== false, eligibility: job.eligibility ?? ALL_DAYS }
+      : { name: '', color: SWATCHES[jobs.length % SWATCHES.length], kind: 'focused', parentIds: defaultParentId ? [defaultParentId] : [], trackDirect: true, clockInEnabled: true, eligibility: ALL_DAYS };
   const [d, setD] = useState<JobDraft>(init);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -134,6 +134,7 @@ export function JobDialog({
       name, eligibility: d.eligibility, color: d.color, kind: d.kind,
       parentId: d.parentIds[0] ?? null, parentIds: d.parentIds,
       trackDirect: showTrackDirect ? d.trackDirect : job ? job.trackDirect !== false : true,
+      clockInEnabled: d.clockInEnabled,
       goalMode: job?.goalMode ?? 'all',
     };
     const handlers = {
@@ -216,6 +217,18 @@ export function JobDialog({
             </label>
           )}
 
+          <label className="flex items-start gap-3 rounded-xl bg-muted/50 p-3 text-sm">
+            <Switch checked={d.clockInEnabled} onCheckedChange={(v) => setD({ ...d, clockInEnabled: v })} data-testid="switch-clockin-enabled" />
+            <span>
+              <span className="font-medium">Allow clock-ins to this job</span>
+              <span className="block text-xs text-muted-foreground">
+                {d.clockInEnabled
+                  ? 'You can use the timer and automatic schedules here.'
+                  : 'Timer and automatic schedules are off. Checkbox and quantity completions still work; you can still add a timed record explicitly.'}
+              </span>
+            </span>
+          </label>
+
           <div>
             <FieldLabel>Days its goals count on</FieldLabel>
             <EligibilityEditor value={d.eligibility} onChange={(v) => setD({ ...d, eligibility: v })} idBase="job" />
@@ -259,6 +272,7 @@ type Cadence = 'day' | 'week' | 'month' | 'custom';
 type GoalDraft = {
   name: string; kind: Goal['kind']; cadence: Cadence; count: string; unit: RecurrenceUnit; anchorDate: string; anchorTime: string;
   startsOn: string; selected: boolean; targets: TargetRow[]; daysRequired: string; qualifyingMinutes: string;
+  quantityTarget: string; quantityUnit: string;
   ruleMode: 'inherit' | 'own'; eligibility: DateEligibility;
 };
 
@@ -279,7 +293,7 @@ export function GoalDialog({
     const base: GoalDraft = {
       name: '', kind: 'duration', cadence: 'week', count: '1', unit: 'week', anchorDate: today, anchorTime: '00:00',
       startsOn: today, selected: true, targets: [{ value: '', unit: 'hours', role: 'minimum' }], daysRequired: '1', qualifyingMinutes: '',
-      ruleMode: 'inherit', eligibility: job.eligibility ?? ALL_DAYS,
+      quantityTarget: '1', quantityUnit: '', ruleMode: 'inherit', eligibility: job.eligibility ?? ALL_DAYS,
     };
     if (!goal) return base;
     const a = goal.recurrence ? splitLocal(goal.recurrence.anchor) : null;
@@ -289,6 +303,7 @@ export function GoalDialog({
       anchorDate: a?.date ?? goal.startsOn, anchorTime: a?.time ?? '00:00',
       startsOn: goal.startsOn, selected: goal.selected, targets: (goal.targets ?? []).map(toRow),
       daysRequired: String(goal.daysRequired ?? 1), qualifyingMinutes: goal.qualifyingMinutes != null ? String(goal.qualifyingMinutes) : '',
+      quantityTarget: String(goal.quantityTarget ?? 1), quantityUnit: goal.quantityUnit ?? '',
       ruleMode: goal.eligibility ? 'own' : 'inherit', eligibility: goal.eligibility ?? job.eligibility ?? ALL_DAYS,
     };
   };
@@ -302,6 +317,7 @@ export function GoalDialog({
 
   const pending = actions.createGoal.isPending || actions.updateGoal.isPending;
   const isDuration = d.kind === 'duration';
+  const isQuantity = d.kind === 'quantity';
   const isCustom = d.cadence === 'custom';
   const setRow = (i: number, patch: Partial<TargetRow>) => setD({ ...d, targets: d.targets.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   const countN = Number(d.count);
@@ -338,6 +354,13 @@ export function GoalDialog({
     } else {
       targets = [];
     }
+    const quantityTarget = Number(d.quantityTarget);
+    if (isQuantity) {
+      if (!Number.isSafeInteger(quantityTarget) || quantityTarget < 1 || quantityTarget > 1_000_000)
+        return setError('Quantity targets must be a whole number from 1 to 1,000,000.');
+      if (!d.quantityUnit.trim() || d.quantityUnit.trim().length > 40)
+        return setError('Enter a unit name of 1 to 40 characters.');
+    }
     const handlers = {
       onSuccess: () => { notify.ok(goal ? 'Goal updated' : 'Goal added'); onOpenChange(false); },
       onError: (e: unknown) => setError(errMsg(e)),
@@ -346,14 +369,24 @@ export function GoalDialog({
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d.startsOn)) return setError('Pick a start date.');
       if (d.startsOn < '2000-01-01') return setError('Goals can’t start before the year 2000.');
       const upd: GoalUpdate = { name };
-      if (!archivedGoal) { upd.targets = targets; upd.selected = d.selected; }
+      if (!archivedGoal) {
+        upd.selected = d.selected;
+        if (goal.kind === 'duration') upd.targets = targets;
+        if (goal.kind === 'quantity') {
+          upd.quantityTarget = quantityTarget;
+          upd.quantityUnit = d.quantityUnit.trim();
+        }
+      }
       if (startChanged) upd.startsOn = d.startsOn;
       if (ruleChanged) upd.eligibility = ruleOut;
       actions.updateGoal.mutate({ id: goal.id, data: upd }, handlers);
       return;
     }
 
-    const data: GoalInput = { jobId: job.id, name, kind: d.kind, period: 'week', targets, selected: d.selected, startsOn: d.startsOn, eligibility: ruleOut };
+    const data: GoalInput = {
+      jobId: job.id, name, kind: d.kind, period: 'week', targets, selected: d.selected, startsOn: d.startsOn, eligibility: ruleOut,
+      ...(isQuantity ? { quantityTarget, quantityUnit: d.quantityUnit.trim() } : {}),
+    };
     if (isCustom) {
       if (!Number.isInteger(countN) || countN < 1 || countN > 10000) return setError('Repeat every 1 to 10,000 units, in whole numbers.');
       const anchor = combineLocal(d.anchorDate, d.anchorTime);
@@ -366,7 +399,7 @@ export function GoalDialog({
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d.startsOn)) return setError('Pick a start date.');
       data.period = d.cadence as Goal['period'];
     }
-    if (!isDuration) {
+    if (d.kind === 'checkbox') {
       if (!Number.isInteger(daysN) || daysN < 1 || daysN > 100000) return setError('Days required must be a whole number from 1.');
       data.daysRequired = daysN;
       if (d.qualifyingMinutes.trim()) {
@@ -399,19 +432,21 @@ export function GoalDialog({
 
           {goal ? (
             <div className="rounded-xl border border-dashed border-input px-3 py-2 text-xs text-muted-foreground" data-testid="text-goal-fixed">
-              <span className="font-medium text-foreground">{goal.kind === 'duration' ? 'Time goal' : 'Days goal'}</span>, {goal.kind === 'checkbox' ? describeFrequency(goal) : goalCadence(goal)}.
+              <span className="font-medium text-foreground">{goal.kind === 'duration' ? 'Time goal' : goal.kind === 'quantity' ? 'Quantity goal' : 'Days goal'}</span>, {goal.kind === 'checkbox' ? describeFrequency(goal) : goalCadence(goal)}.
             </div>
           ) : (
             <>
               <div>
                 <FieldLabel>Type</FieldLabel>
                 <div className="grid grid-cols-2 gap-2">
-                  {(['duration', 'checkbox'] as const).map((k) => (
+                  {(['duration', 'quantity', 'checkbox'] as const).map((k) => (
                     <button type="button" key={k} data-testid={`button-goalkind-${k}`}
-                      onClick={() => setD({ ...d, kind: k, targets: k === 'checkbox' ? [] : d.targets.length ? d.targets : [{ value: '', unit: 'hours', role: 'minimum' }] })}
+                      onClick={() => setD({ ...d, kind: k, targets: k === 'duration' ? d.targets.length ? d.targets : [{ value: '', unit: 'hours', role: 'minimum' }] : [] })}
                       className={cn('rounded-xl border px-3 py-2 text-left text-sm transition-colors', d.kind === k ? 'border-primary bg-primary/5' : 'border-input hover:bg-muted')}>
-                      <span className="font-medium">{k === 'duration' ? 'Time' : 'Days'}</span>
-                      <span className="block text-xs text-muted-foreground">{k === 'duration' ? 'Measured from tracked sessions' : 'Count days you showed up, by check-in or tracked time'}</span>
+                      <span className="font-medium">{k === 'duration' ? 'Time' : k === 'quantity' ? 'Quantity' : 'Checkbox'}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {k === 'duration' ? 'Measured from tracked sessions' : k === 'quantity' ? 'Count a custom unit, with or without a timer' : 'One check-off per eligible day'}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -457,7 +492,23 @@ export function GoalDialog({
                 )}
               </div>
 
-              {!isDuration && (
+              {isQuantity && (
+                <div className="grid gap-3 rounded-xl border border-input/70 bg-card/50 p-3 sm:grid-cols-2" data-testid="fields-quantity-goal">
+                  <div>
+                    <FieldLabel htmlFor="goal-quantity-target">Target per period</FieldLabel>
+                    <Input id="goal-quantity-target" type="number" inputMode="numeric" min={1} max={1_000_000} step={1} value={d.quantityTarget} onChange={(e) => setD({ ...d, quantityTarget: e.target.value })} data-testid="input-quantity-target" />
+                  </div>
+                  <div>
+                    <FieldLabel htmlFor="goal-quantity-unit">Counted as</FieldLabel>
+                    <Input id="goal-quantity-unit" maxLength={40} value={d.quantityUnit} onChange={(e) => setD({ ...d, quantityUnit: e.target.value })} placeholder="problems, pages, reps" data-testid="input-quantity-unit" />
+                  </div>
+                  <p className="text-xs leading-relaxed text-muted-foreground sm:col-span-2">
+                    Entries add toward this target within each period. Tracked session time stays separate and is counted only once.
+                  </p>
+                </div>
+              )}
+
+              {d.kind === 'checkbox' && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <FieldLabel htmlFor="goal-days">Days required per window</FieldLabel>

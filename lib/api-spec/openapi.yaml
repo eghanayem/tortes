@@ -352,6 +352,34 @@ paths:
             schema: { $ref: "#/components/schemas/CheckinInput" }
       responses:
         "200": { $ref: "#/components/responses/Saved" }
+  /steady/goal-entries:
+    post:
+      operationId: createGoalEntry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoalEntryInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/goal-entries/{id}:
+    patch:
+      operationId: updateGoalEntry
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoalEntryUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+    delete:
+      operationId: deleteGoalEntry
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
   /steady/schedules:
     post:
       operationId: createSchedule
@@ -695,7 +723,7 @@ components:
         partial: { type: boolean }
     TrackerState:
       type: object
-      required: [timezone, today, weekStart, weekEnd, generatedAt, activities, groups, habits, sessions, activeSession, dayTotals, activityTotals, budgets, habitProgress, weekHistory, jobs, goals, checkins, jobReports, insights]
+      required: [timezone, today, weekStart, weekEnd, generatedAt, activities, groups, habits, sessions, activeSession, dayTotals, activityTotals, budgets, habitProgress, weekHistory, jobs, goals, checkins, goalEntries, jobReports, insights]
       properties:
         weekStartsOn: { type: integer, minimum: 0, maximum: 6 }
         timezone: { type: string }
@@ -743,6 +771,9 @@ components:
         checkins:
           type: array
           items: { $ref: "#/components/schemas/Checkin" }
+        goalEntries:
+          type: array
+          items: { $ref: "#/components/schemas/GoalEntry" }
         jobReports:
           type: array
           items: { $ref: "#/components/schemas/JobReport" }
@@ -782,6 +813,7 @@ components:
           uniqueItems: true
           items: { type: string }
         trackDirect: { type: boolean }
+        clockInEnabled: { type: boolean }
         eligibility: { $ref: "#/components/schemas/DateEligibility" }
         goalMode: { type: string, enum: [any, all] }
     JobUpdate:
@@ -796,6 +828,7 @@ components:
           uniqueItems: true
           items: { type: string }
         trackDirect: { type: boolean }
+        clockInEnabled: { type: boolean }
         eligibility: { $ref: "#/components/schemas/DateEligibility" }
         goalMode: { type: string, enum: [any, all] }
         archived: { type: boolean }
@@ -820,11 +853,13 @@ components:
       properties:
         jobId: { type: string }
         name: { type: string, minLength: 1, maxLength: 100 }
-        kind: { type: string, enum: [duration, checkbox] }
+        kind: { type: string, enum: [duration, checkbox, quantity] }
         period: { type: string, enum: [day, week, month] }
         recurrence: { $ref: "#/components/schemas/Recurrence" }
         daysRequired: { type: integer, minimum: 1, maximum: 100000 }
         qualifyingMinutes: { type: number, minimum: 0, maximum: 5256000 }
+        quantityTarget: { type: integer, minimum: 1, maximum: 1000000 }
+        quantityUnit: { type: string, minLength: 1, maxLength: 40 }
         targets:
           type: array
           maxItems: 4
@@ -845,6 +880,8 @@ components:
           items: { $ref: "#/components/schemas/GoalTarget" }
         selected: { type: boolean }
         archived: { type: boolean }
+        quantityTarget: { type: integer, minimum: 1, maximum: 1000000 }
+        quantityUnit: { type: string, minLength: 1, maxLength: 40 }
         startsOn: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
         eligibility:
           anyOf:
@@ -872,6 +909,34 @@ components:
           required: [completedAt]
           properties:
             completedAt: { type: [string, "null"] }
+    GoalEntryInput:
+      type: object
+      required: [goalId, amount]
+      properties:
+        goalId: { type: string }
+        amount: { type: integer, minimum: 1, maximum: 1000000 }
+        occurredAt: { type: string }
+        sessionId: { type: [string, "null"] }
+        start: { type: string }
+        end: { type: string }
+    GoalEntryUpdate:
+      type: object
+      properties:
+        amount: { type: integer, minimum: 1, maximum: 1000000 }
+        occurredAt: { type: string }
+        sessionId: { type: [string, "null"] }
+        start: { type: [string, "null"] }
+        end: { type: [string, "null"] }
+    GoalEntry:
+      type: object
+      required: [id, goalId, amount, occurredAt, sessionId, ownsSession]
+      properties:
+        id: { type: string }
+        goalId: { type: string }
+        amount: { type: integer, minimum: 1, maximum: 1000000 }
+        occurredAt: { type: string }
+        sessionId: { type: [string, "null"] }
+        ownsSession: { type: boolean }
     GoalPeriod:
       type: object
       required: [periodStart, periodEnd, seconds, checked, status, progressPercent, closed, reachedAt]
@@ -886,9 +951,32 @@ components:
         reachedAt: { type: [string, "null"] }
         completedDays: { type: integer }
         requiredDays: { type: integer }
+        quantity: { type: integer }
+        quantityTarget: { type: integer }
+        quantityUnit: { type: string }
+    StreakRun:
+      type: object
+      required: [start, end, periods]
+      properties:
+        start: { type: string }
+        end: { type: string }
+        periods: { type: integer }
+    StreakSummary:
+      type: object
+      required: [currentSuccessful, bestSuccessful, successfulRunCount, successfulRuns, shortestSuccessful, longestMissed, periodPending]
+      properties:
+        currentSuccessful: { type: integer }
+        bestSuccessful: { type: integer }
+        successfulRunCount: { type: integer }
+        successfulRuns:
+          type: array
+          items: { $ref: "#/components/schemas/StreakRun" }
+        shortestSuccessful: { type: [integer, "null"] }
+        longestMissed: { type: integer }
+        periodPending: { type: boolean }
     GoalReport:
       type: object
-      required: [goalId, current, history, completedPeriods, eligiblePeriods, consistencyRate]
+      required: [goalId, current, history, completedPeriods, eligiblePeriods, consistencyRate, streaks]
       properties:
         goalId: { type: string }
         current: { $ref: "#/components/schemas/GoalPeriod" }
@@ -898,6 +986,7 @@ components:
         completedPeriods: { type: integer }
         eligiblePeriods: { type: integer }
         consistencyRate: { type: [number, "null"] }
+        streaks: { $ref: "#/components/schemas/StreakSummary" }
     JobDay:
       type: object
       required: [date, seconds, status]

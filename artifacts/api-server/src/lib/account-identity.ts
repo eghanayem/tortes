@@ -18,7 +18,7 @@ export function browserWorkspaceId(req: Request): string | null {
     ? digest(token) : null;
 }
 export function populated(records: Records): boolean {
-  return [records.jobs, records.goals, records.sessions, records.checkins, records.schedules,
+  return [records.jobs, records.goals, records.sessions, records.checkins, records.goalEntries, records.schedules,
     records.activities, records.groups, records.habits].some(list => !!list?.length)
     || (records.weekStartHistory?.length ?? 0) > 1 || (records.weekStartsOn ?? 0) !== 0;
 }

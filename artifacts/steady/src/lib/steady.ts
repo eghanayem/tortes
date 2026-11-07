@@ -3,10 +3,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   getGetTrackerStateQueryKey,
   useCreateGoal,
+  useCreateGoalEntry,
   useCreateJob,
   useCreateSchedule,
   useCreateSession,
   useDeleteGoal,
+  useDeleteGoalEntry,
   useDeleteJob,
   useDeleteSchedule,
   useDeleteSession,
@@ -17,6 +19,7 @@ import {
   useSwitchTimer,
   useSetGoalCheckin,
   useUpdateGoal,
+  useUpdateGoalEntry,
   useUpdateJob,
   useUpdateSession,
   useUpdateSessionNotes,
@@ -70,6 +73,9 @@ export function useSteadyActions() {
     deleteSchedule: useDeleteSchedule(opts),
     createGoal: useCreateGoal(opts),
     updateGoal: useUpdateGoal(opts),
+    createGoalEntry: useCreateGoalEntry(opts),
+    updateGoalEntry: useUpdateGoalEntry(opts),
+    deleteGoalEntry: useDeleteGoalEntry(opts),
     deleteGoal: useDeleteGoal(opts),
     setCheckin: useSetGoalCheckin(opts),
     createSession: useCreateSession(opts),
@@ -124,6 +130,18 @@ export function fmtDur(totalSeconds: number): string {
   if (h === 0 && m === 0) return s > 0 ? '<1m' : '0m';
   if (h === 0) return `${m}m`;
   return m === 0 ? `${h}h` : `${h}h ${m}m`;
+}
+
+export function dayInTimezone(instant: string, timezone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en', {
+      timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date(instant));
+    const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+    return `${part('year')}-${part('month')}-${part('day')}`;
+  } catch {
+    return instant.slice(0, 10);
+  }
 }
 
 export function fmtClock(totalSeconds: number): string {
@@ -291,7 +309,9 @@ export function fmtMinutes(min: number): string {
 }
 
 export function describeGoal(goal: Goal): string {
-  return goal.kind === 'checkbox' ? describeFrequency(goal) : `${goalCadence(goal)} · ${describeTargets(goal.targets ?? [])}`;
+  if (goal.kind === 'checkbox') return describeFrequency(goal);
+  if (goal.kind === 'quantity') return `${goalCadence(goal)} · ${goal.quantityTarget ?? 1} ${goal.quantityUnit ?? 'items'}`;
+  return `${goalCadence(goal)} · ${describeTargets(goal.targets ?? [])}`;
 }
 
 export function describeTargets(targets: GoalTarget[]): string {
@@ -308,7 +328,7 @@ export function describeTargets(targets: GoalTarget[]): string {
 }
 
 export function isEvaluative(goal: Goal): boolean {
-  return goal.kind === 'checkbox' || (goal.targets ?? []).some((t) => t.role !== 'reference');
+  return goal.kind === 'checkbox' || goal.kind === 'quantity' || (goal.targets ?? []).some((t) => t.role !== 'reference');
 }
 
 const isIsoTs = (s: string) => s.length > 10;

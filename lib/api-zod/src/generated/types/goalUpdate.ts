@@ -18,6 +18,16 @@ export interface GoalUpdate {
   targets?: GoalTarget[];
   selected?: boolean;
   archived?: boolean;
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  quantityTarget?: number;
+  /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  quantityUnit?: string;
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
   startsOn?: string;
   eligibility?: DateEligibility | null;

@@ -41,7 +41,7 @@ export function sessionTitle(records: Records, session: SessionRecord): string {
     ?? records.activities.find(j => j.id === session.activityId)?.name ?? "Deleted job";
   return session.task.trim() ? `${name}: ${session.task.trim()}` : name;
 }
-export function sessionDescription(session: SessionRecord): string {
+export function sessionDescription(session: SessionRecord, records?: Records): string {
   const sections = (["before", "during", "after", "legacy"] as const).map(phase => {
     const entries = session.noteEntries?.filter(n => n.phase === phase) ?? [];
     if (phase === "legacy" && !entries.length) return null;
@@ -49,12 +49,23 @@ export function sessionDescription(session: SessionRecord): string {
       : phase[0].toUpperCase() + phase.slice(1);
     return `${heading}\n${entries.length ? entries.map(n => n.text).join("\n\n") : "(No notes)"}`;
   }).filter(Boolean);
+  const achievements = (records?.goalEntries ?? [])
+    .filter(entry => entry.sessionId === session.id)
+    .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id))
+    .map(entry => {
+      const goal = records?.goals?.find(g => g.id === entry.goalId);
+      if (!goal) return null;
+      return goal.kind === "quantity"
+        ? `${goal.name}: ${entry.amount} ${goal.quantityUnit}`
+        : `${goal.name}: completed`;
+    }).filter((item): item is string => !!item);
+  if (achievements.length) sections.push(`Habit completions\n${achievements.join("\n")}`);
   return sections.join("\n\n");
 }
 export function eventBody(owner: string, records: Records, session: SessionRecord, now = Date.now()): GoogleEvent {
   const provisional = Math.max(Date.parse(session.start) + 30 * 60000,
     (Math.floor(now / (15 * 60000)) + 2) * 15 * 60000);
-  const description = sessionDescription(session) + (!session.end
+  const description = sessionDescription(session, records) + (!session.end
     ? "\n\nIn progress — the end is a provisional calendar display only. Steady records actual elapsed time and replaces this end when you clock out." : "");
   return {
     summary: sessionTitle(records, session),
@@ -122,7 +133,7 @@ export function renderIcs(owner: string, records: Records, modified: Date): stri
     lines.push("BEGIN:VEVENT", `UID:${session.id}.${hash(owner).slice(0, 20)}@steady`,
       `DTSTAMP:${icsDate(modified.toISOString())}`, `LAST-MODIFIED:${icsDate(modified.toISOString())}`,
       `DTSTART:${icsDate(session.start)}`, `DTEND:${icsDate(session.end!)}`,
-      `SUMMARY:${icsText(sessionTitle(records, session))}`, `DESCRIPTION:${icsText(sessionDescription(session))}`,
+      `SUMMARY:${icsText(sessionTitle(records, session))}`, `DESCRIPTION:${icsText(sessionDescription(session, records))}`,
       "CLASS:PRIVATE", "TRANSP:TRANSPARENT", "END:VEVENT");
   }
   lines.push("END:VCALENDAR"); return lines.map(foldLine).join("\r\n") + "\r\n";

@@ -11,6 +11,7 @@ import type { BudgetProgress } from './budgetProgress';
 import type { Checkin } from './checkin';
 import type { DayTotal } from './dayTotal';
 import type { Goal } from './goal';
+import type { GoalEntry } from './goalEntry';
 import type { Group } from './group';
 import type { Habit } from './habit';
 import type { HabitProgress } from './habitProgress';
@@ -45,6 +46,7 @@ export interface TrackerState {
   jobs: Job[];
   goals: Goal[];
   checkins: Checkin[];
+  goalEntries: GoalEntry[];
   jobReports: JobReport[];
   insights: JobInsights;
   schedules?: Schedule[];

@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import type { Request } from "express";
 import {
   CreateJobBody, UpdateJobBody, UpdateJobParams, CreateGoalBody, UpdateGoalBody,
-  UpdateGoalParams, SetGoalCheckinBody,
-  DeleteJobParams, DeleteGoalParams,
+  UpdateGoalParams, SetGoalCheckinBody, CreateGoalEntryBody, UpdateGoalEntryBody, UpdateGoalEntryParams,
+  DeleteJobParams, DeleteGoalParams, DeleteGoalEntryParams,
 } from "@workspace/api-zod";
-import { type Records, checkName, checkColor, requireValue, activeSession } from "../lib/tracker-records";
+import { type Records, checkName, checkColor, requireValue, activeSession, validateSessionTimes } from "../lib/tracker-records";
 import {
   jobById, jobPath, eraseJob, validateParent, validateTargets, goalById, saveGoalVersion, validateGoalStart,
-  correctGoalStart, eraseGoal,
+  correctGoalStart, eraseGoal, canTrackJob, sessionJobPath, sessionJobEdges, validateQuantityGoal,
 } from "../lib/jobs-model";
 import { dayKey, validDay } from "../lib/tracker-time";
 import { validateRecurrence } from "../lib/recurrence";
@@ -27,7 +27,8 @@ export function installJobRoutes(mutate: MutationRegistrar): void {
     const id = randomUUID(), now = new Date().toISOString();
     records.jobs!.push({
       ...input, id, name: checkName(input.name), color: checkColor(input.color),
-      parentIds: parents, parentId: parents[0] ?? null, trackDirect: input.trackDirect ?? true, goalMode: "all",
+      parentIds: parents, parentId: parents[0] ?? null, trackDirect: input.trackDirect ?? true,
+      clockInEnabled: input.clockInEnabled ?? true, goalMode: "all",
       createdAt: now, archivedAt: null,
     });
     records.activePeriods[id] = [{ start: now, end: null }];
@@ -50,6 +51,11 @@ export function installJobRoutes(mutate: MutationRegistrar): void {
       requireValue(input.trackDirect || activeSession(records)?.activityId !== id,
         "Clock out before disabling direct tracking.");
       job.trackDirect = input.trackDirect;
+    }
+    if (input.clockInEnabled !== undefined) {
+      requireValue(input.clockInEnabled || activeSession(records)?.activityId !== id,
+        "Clock out of this job before disabling its clock-in.");
+      job.clockInEnabled = input.clockInEnabled;
     }
     if (input.name !== undefined) job.name = checkName(input.name);
     if (input.eligibility !== undefined) {
@@ -88,6 +94,7 @@ export function installJobRoutes(mutate: MutationRegistrar): void {
     jobById(records, input.jobId);
     validateGoalStart(input.startsOn);
     validateTargets(input.kind, input.targets);
+    validateQuantityGoal(input.kind, input.quantityTarget, input.quantityUnit);
     if (input.eligibility) validateEligibility(input.eligibility);
     if (input.recurrence) {
       validateRecurrence(input.recurrence, records.timezone);
@@ -100,6 +107,8 @@ export function installJobRoutes(mutate: MutationRegistrar): void {
     (records.goalPeriods ??= {})[id] = [{ start: input.startsOn, end: null }];
     (records.goalVersions ??= {})[id] = [{
       effectiveOn: input.startsOn, selected: input.selected, targets: structuredClone(input.targets),
+      ...(input.quantityTarget !== undefined ? { quantityTarget: input.quantityTarget } : {}),
+      ...(input.quantityUnit !== undefined ? { quantityUnit: input.quantityUnit } : {}),
     }];
   });
 
@@ -116,8 +125,16 @@ export function installJobRoutes(mutate: MutationRegistrar): void {
       validateTargets(goal.kind, input.targets);
       goal.targets = input.targets;
     }
+    if (input.quantityTarget !== undefined || input.quantityUnit !== undefined) {
+      const quantityTarget = input.quantityTarget ?? goal.quantityTarget;
+      const quantityUnit = input.quantityUnit ?? goal.quantityUnit;
+      validateQuantityGoal(goal.kind, quantityTarget, quantityUnit);
+      goal.quantityTarget = quantityTarget;
+      goal.quantityUnit = quantityUnit?.trim();
+    }
     if (input.selected !== undefined) goal.selected = input.selected;
-    if (input.selected !== undefined || input.targets !== undefined) saveGoalVersion(records, goal);
+    if (input.selected !== undefined || input.targets !== undefined ||
+      input.quantityTarget !== undefined || input.quantityUnit !== undefined) saveGoalVersion(records, goal);
     const today = dayKey(Date.now(), records.timezone);
     const periods = (records.goalPeriods ??= {})[id] ??= [{ start: goal.startsOn, end: null }];
     if (input.archived === true && !goal.archivedAt) {
@@ -159,4 +176,187 @@ export function installJobRoutes(mutate: MutationRegistrar): void {
       }
     } else checkins.push({ ...input, completedAt: input.completed ? new Date().toISOString() : null });
   });
+
+  mutate("post", "/steady/goal-entries", CreateGoalEntryBody, (records, input) => {
+    const goal = goalById(records, input.goalId);
+    requireValue(goal.kind === "quantity" || goal.kind === "checkbox", "Only checkbox and quantity goals accept completion entries.");
+    const amount = input.amount;
+    validateEntryAmount(goal.kind, amount);
+    const hasStart = input.start !== undefined, hasEnd = input.end !== undefined;
+    requireValue(hasStart === hasEnd, "Provide both a start and end time.");
+    requireValue(!input.sessionId || !hasStart, "Link an existing session or provide a new time range, not both.");
+    const start = hasStart ? normalizeInstant(input.start!) : null;
+    const end = hasEnd ? normalizeInstant(input.end!) : null;
+    const occurredAt = normalizeInstant(input.occurredAt ?? start ?? new Date().toISOString());
+    validateEntryDate(records, goal, occurredAt);
+
+    let sessionId: string | null = input.sessionId ?? null;
+    let ownsSession = false;
+    if (sessionId) {
+      const session = records.sessions.find(s => s.id === sessionId);
+      requireValue(session, "The linked session was not found.", 404);
+      validateEntrySession(records, goal.jobId, session, Date.parse(occurredAt));
+    } else if (start && end) {
+      canTrackJob(records, goal.jobId);
+      validateSessionTimes(records, start, end);
+      requireValue(Date.parse(occurredAt) >= Date.parse(start) && Date.parse(occurredAt) <= Date.parse(end),
+        "The completion time must fall inside its tracked time range.");
+      const session = makeEntrySession(records, goal.jobId, goal.name, start, end);
+      records.sessions.push(session);
+      sessionId = session.id;
+      ownsSession = true;
+    }
+    if (goal.kind === "checkbox") {
+      const date = dayKey(occurredAt, records.timezone);
+      requireValue(!records.checkins?.some(c => c.goalId === goal.id && c.date === date && c.completed) &&
+        !(records.goalEntries ?? []).some(e => e.goalId === goal.id && dayKey(e.occurredAt, records.timezone) === date),
+      "This checkbox is already complete for that date.");
+    }
+    (records.goalEntries ??= []).push({
+      id: randomUUID(), goalId: goal.id, amount, occurredAt, sessionId, ownsSession,
+    });
+  });
+
+  mutate("patch", "/steady/goal-entries/:id", UpdateGoalEntryBody, (records, input, req) => {
+    const { id } = UpdateGoalEntryParams.parse(req.params);
+    const entry = (records.goalEntries ?? []).find(e => e.id === id);
+    requireValue(entry, "Completion entry not found.", 404);
+    const goal = goalById(records, entry.goalId);
+    requireValue(!goal.archivedAt, "Restore this goal before editing its completion.");
+    jobById(records, goal.jobId);
+
+    const amount = input.amount ?? entry.amount;
+    validateEntryAmount(goal.kind, amount);
+    const timeFields = input.start !== undefined || input.end !== undefined;
+    if (timeFields) {
+      requireValue((input.start === null) === (input.end === null),
+        "To remove a time range, clear both its start and end.");
+      requireValue((input.start == null) === (input.end == null),
+        "Provide both a start and end time.");
+    }
+    const clearingRange = input.start === null && input.end === null;
+    const start = timeFields && !clearingRange
+      ? normalizeInstant(input.start ?? records.sessions.find(s => s.id === entry.sessionId)?.start ?? "")
+      : null;
+    const end = timeFields && !clearingRange
+      ? normalizeInstant(input.end ?? records.sessions.find(s => s.id === entry.sessionId)?.end ?? "")
+      : null;
+    const occurredAt = normalizeInstant(input.occurredAt ?? start ?? entry.occurredAt);
+    validateEntryDate(records, goal, occurredAt);
+    const currentSession = entry.sessionId
+      ? records.sessions.find(s => s.id === entry.sessionId)
+      : undefined;
+    const unlink = clearingRange || input.sessionId === null;
+    let nextSessionId = input.sessionId === undefined ? entry.sessionId : input.sessionId;
+    let ownsSession = entry.ownsSession;
+
+    if (clearingRange) {
+      if (entry.ownsSession && currentSession) deleteOwnedSession(records, currentSession.id);
+      nextSessionId = null;
+      ownsSession = false;
+    } else if (start && end) {
+      if (entry.ownsSession && currentSession && input.sessionId !== null) {
+        validateSessionTimes(records, start, end, currentSession.id);
+        Object.assign(currentSession, { start, end });
+        nextSessionId = currentSession.id;
+        ownsSession = true;
+      } else {
+        requireValue(!nextSessionId || unlink,
+          "This completion is linked to another session. Unlink it before adding a separate time range.");
+        if (entry.ownsSession && currentSession) deleteOwnedSession(records, currentSession.id);
+        canTrackJob(records, goal.jobId);
+        validateSessionTimes(records, start, end);
+        requireValue(Date.parse(occurredAt) >= Date.parse(start) && Date.parse(occurredAt) <= Date.parse(end),
+          "The completion time must fall inside its tracked time range.");
+        const session = makeEntrySession(records, goal.jobId, goal.name, start, end);
+        records.sessions.push(session);
+        nextSessionId = session.id;
+        ownsSession = true;
+      }
+    } else if (input.sessionId !== undefined) {
+      if (input.sessionId === null) {
+        if (entry.ownsSession && currentSession) deleteOwnedSession(records, currentSession.id);
+        nextSessionId = null;
+        ownsSession = false;
+      } else {
+        const session = records.sessions.find(s => s.id === input.sessionId);
+        requireValue(session, "The linked session was not found.", 404);
+        validateEntrySession(records, goal.jobId, session, Date.parse(occurredAt));
+        if (entry.ownsSession && currentSession && currentSession.id !== session.id)
+          deleteOwnedSession(records, currentSession.id);
+        nextSessionId = session.id;
+        ownsSession = false;
+      }
+    }
+
+    const linked = nextSessionId ? records.sessions.find(s => s.id === nextSessionId) : undefined;
+    if (linked) validateEntrySession(records, goal.jobId, linked, Date.parse(occurredAt));
+    if (goal.kind === "checkbox") {
+      const date = dayKey(occurredAt, records.timezone);
+      requireValue(!(records.checkins ?? []).some(c => c.goalId === goal.id && c.date === date && c.completed) &&
+        !(records.goalEntries ?? []).some(e => e.id !== id && e.goalId === goal.id &&
+          dayKey(e.occurredAt, records.timezone) === date),
+      "This checkbox is already complete for that date.");
+    }
+    Object.assign(entry, { amount, occurredAt, sessionId: nextSessionId, ownsSession });
+  });
+
+  mutate("delete", "/steady/goal-entries/:id", { parse: () => ({}) }, (records, _input, req) => {
+    const { id } = DeleteGoalEntryParams.parse(req.params);
+    const entry = (records.goalEntries ?? []).find(e => e.id === id);
+    requireValue(entry, "Completion entry not found.", 404);
+    if (entry.ownsSession && entry.sessionId) deleteOwnedSession(records, entry.sessionId);
+    records.goalEntries = (records.goalEntries ?? []).filter(e => e.id !== id);
+  });
+}
+
+function validateEntryAmount(kind: string, amount: number): void {
+  requireValue(Number.isSafeInteger(amount) && amount >= 1 && amount <= 1_000_000,
+    "Enter a whole completion amount from 1 to 1,000,000.");
+  requireValue(kind !== "checkbox" || amount === 1, "Checkbox completions have an amount of one.");
+}
+
+function normalizeInstant(value: string): string {
+  const instant = Date.parse(value);
+  requireValue(Number.isFinite(instant) && /(?:Z|[+-]\d{2}:\d{2})$/i.test(value),
+    "Enter a valid date and time with its timezone.");
+  return new Date(instant).toISOString();
+}
+
+function validateEntryDate(records: Records, goal: NonNullable<Records["goals"]>[number], occurredAt: string): void {
+  const date = dayKey(occurredAt, records.timezone);
+  requireValue(Date.parse(occurredAt) <= Date.now(), "Completion times cannot be in the future.");
+  requireValue(!goal.archivedAt && goal.startsOn <= date, "This goal is archived or has not started on that date.");
+  jobById(records, goal.jobId);
+  const periods = records.goalPeriods?.[goal.id] ?? [{ start: goal.startsOn, end: null }];
+  requireValue(periods.some(p => date >= p.start && (!p.end || date <= p.end)),
+    "This goal was not active on that date.");
+  requireValue(goalEligibleOn(records, goal, date), "This date is excluded from the goal.");
+}
+
+function validateEntrySession(
+  records: Records, goalJobId: string, session: NonNullable<Records["sessions"]>[number], occurredAt: number,
+): void {
+  const path = session.jobPath ?? sessionJobPath(records, session.activityId);
+  requireValue(path.includes(goalJobId), "Log this amount against a goal included in the session’s job hierarchy.");
+  const start = Date.parse(session.start);
+  const end = session.end ? Date.parse(session.end) : Date.now();
+  requireValue(occurredAt >= start && occurredAt <= end, "The completion time must fall inside its linked session.");
+}
+
+function makeEntrySession(records: Records, jobId: string, label: string, start: string, end: string) {
+  const job = canTrackJob(records, jobId);
+  return {
+    id: randomUUID(), activityId: jobId, start, end, task: label, notes: "", afterNotes: "",
+    noteEntries: [], notesRevision: 0, kind: job.kind, groupId: null, source: "manual" as const,
+    jobPath: sessionJobPath(records, jobId), jobEdges: sessionJobEdges(records, jobId),
+  };
+}
+
+function deleteOwnedSession(records: Records, sessionId: string): void {
+  records.sessions = records.sessions.filter(session => session.id !== sessionId);
+  for (const entry of records.goalEntries ?? []) if (entry.sessionId === sessionId) {
+    entry.sessionId = null;
+    entry.ownsSession = false;
+  }
 }

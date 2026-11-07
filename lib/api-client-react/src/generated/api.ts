@@ -35,6 +35,8 @@ import type {
   CalendarSyncInput,
   CheckinInput,
   GetTrackerStateParams,
+  GoalEntryInput,
+  GoalEntryUpdate,
   GoalInput,
   GoalUpdate,
   GoogleCalendarCallbackParams,
@@ -3068,6 +3070,239 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getSetGoalCheckinMutationOptions(options), queryClient);
+    }
+
+export const getCreateGoalEntryUrl = () => {
+
+
+
+
+  return `/api/steady/goal-entries`
+}
+
+export const createGoalEntry = async (goalEntryInput: GoalEntryInput, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SavedResponse>(getCreateGoalEntryUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(goalEntryInput)
+  }
+);}
+
+
+
+
+
+export const getCreateGoalEntryMutationKey = () => ['createGoalEntry'] as const;
+
+export const getCreateGoalEntryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createGoalEntry>>, TError,CreateGoalEntryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createGoalEntry>>, TError,CreateGoalEntryMutationVariables, TContext> => {
+
+const mutationKey = getCreateGoalEntryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createGoalEntry>>, CreateGoalEntryMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createGoalEntry(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateGoalEntryMutationResult = NonNullable<Awaited<ReturnType<typeof createGoalEntry>>>
+    export type CreateGoalEntryMutationBody = BodyType<GoalEntryInput>
+    export type CreateGoalEntryMutationError = ErrorType<unknown>
+    export type CreateGoalEntryMutationVariables = {data: BodyType<GoalEntryInput>}
+
+    export const useCreateGoalEntry = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createGoalEntry>>, TError,CreateGoalEntryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createGoalEntry>>,
+        TError,
+        CreateGoalEntryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateGoalEntryMutationOptions(options), queryClient);
+    }
+
+export const getUpdateGoalEntryUrl = (id: string,) => {
+
+
+
+
+  return `/api/steady/goal-entries/${id}`
+}
+
+export const updateGoalEntry = async (id: string,
+    goalEntryUpdate: GoalEntryUpdate, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SavedResponse>(getUpdateGoalEntryUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(goalEntryUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateGoalEntryMutationKey = () => ['updateGoalEntry'] as const;
+
+export const getUpdateGoalEntryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateGoalEntry>>, TError,UpdateGoalEntryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateGoalEntry>>, TError,UpdateGoalEntryMutationVariables, TContext> => {
+
+const mutationKey = getUpdateGoalEntryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateGoalEntry>>, UpdateGoalEntryMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateGoalEntry(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateGoalEntryMutationResult = NonNullable<Awaited<ReturnType<typeof updateGoalEntry>>>
+    export type UpdateGoalEntryMutationBody = BodyType<GoalEntryUpdate>
+    export type UpdateGoalEntryMutationError = ErrorType<unknown>
+    export type UpdateGoalEntryMutationVariables = {id: string;data: BodyType<GoalEntryUpdate>}
+
+    export const useUpdateGoalEntry = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateGoalEntry>>, TError,UpdateGoalEntryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateGoalEntry>>,
+        TError,
+        UpdateGoalEntryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateGoalEntryMutationOptions(options), queryClient);
+    }
+
+export const getDeleteGoalEntryUrl = (id: string,) => {
+
+
+
+
+  return `/api/steady/goal-entries/${id}`
+}
+
+export const deleteGoalEntry = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+  return customFetch<SavedResponse>(getDeleteGoalEntryUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteGoalEntryMutationKey = () => ['deleteGoalEntry'] as const;
+
+export const getDeleteGoalEntryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteGoalEntry>>, TError,DeleteGoalEntryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteGoalEntry>>, TError,DeleteGoalEntryMutationVariables, TContext> => {
+
+const mutationKey = getDeleteGoalEntryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteGoalEntry>>, DeleteGoalEntryMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteGoalEntry(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteGoalEntryMutationResult = NonNullable<Awaited<ReturnType<typeof deleteGoalEntry>>>
+
+    export type DeleteGoalEntryMutationError = ErrorType<unknown>
+    export type DeleteGoalEntryMutationVariables = {id: string}
+
+    export const useDeleteGoalEntry = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteGoalEntry>>, TError,DeleteGoalEntryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteGoalEntry>>,
+        TError,
+        DeleteGoalEntryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteGoalEntryMutationOptions(options), queryClient);
     }
 
 export const getCreateScheduleUrl = () => {

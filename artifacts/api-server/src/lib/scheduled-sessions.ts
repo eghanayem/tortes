@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { db, trackerWorkspaces } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import type { Records, SessionRecord } from "./tracker-records";
-import { canTrackJob, sessionJobPath, sessionJobEdges, migrateJobs, syncJobActivities, upgradeJobModel } from "./jobs-model";
+import { canClockInJob, sessionJobPath, sessionJobEdges, migrateJobs, syncJobActivities, upgradeJobModel } from "./jobs-model";
 import { occurrence } from "./recurrence";
 import { logger } from "./logger";
 import { migrateRecordNotes, notesProjection } from "./session-notes";
@@ -17,10 +17,10 @@ export function materializeSchedules(records: Records, now = Date.now()): void {
     const cutoff = scheduleCutoff(schedule);
     schedule.exhausted = Date.parse(schedule.nextStart) > cutoff;
     if (schedule.exhausted) continue;
-    try { canTrackJob(records, schedule.jobId); }
+    try { canClockInJob(records, schedule.jobId); }
     catch {
       schedule.enabled = false;
-      schedule.lastIssue = "Paused: this job is archived or requires choosing a sub-job.";
+      schedule.lastIssue = "Paused: this job no longer permits scheduled time tracking.";
       continue;
     }
     const job = records.jobs!.find(j => j.id === schedule.jobId)!;

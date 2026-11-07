@@ -17,7 +17,7 @@ import {
 } from "../lib/tracker-records";
 import { report } from "../lib/tracker-report";
 import { dayKey, validDay, validTimezone } from "../lib/tracker-time";
-import { migrateJobs, upgradeJobModel, canTrackJob, syncJobActivities, sessionJobPath, sessionJobEdges } from "../lib/jobs-model";
+import { migrateJobs, upgradeJobModel, canTrackJob, canClockInJob, syncJobActivities, sessionJobPath, sessionJobEdges } from "../lib/jobs-model";
 import { installJobRoutes } from "./jobs";
 import { installScheduleRoutes } from "./schedules";
 import { materializeSchedules } from "../lib/scheduled-sessions";
@@ -192,11 +192,23 @@ mutate("patch", "/steady/sessions/:id", UpdateSessionBody, (records, input, req)
   requireValue(session, "Session not found.", 404);
   requireValue(session.end, "Clock out before editing the active session.");
   const activity = activityById(records, input.activityId, true);
-  if (input.activityId !== session.activityId) canTrackJob(records, input.activityId);
+  const sameActivity = session.activityId === activity.id;
+  if (!sameActivity) canTrackJob(records, input.activityId);
   validateSessionTimes(records, input.start, input.end, id);
+  const nextPath = sameActivity ? session.jobPath ?? sessionJobPath(records, activity.id) : sessionJobPath(records, activity.id);
+  for (const entry of (records.goalEntries ?? []).filter(e => e.sessionId === id)) {
+    const goalJobId = records.goals?.find(goal => goal.id === entry.goalId)?.jobId;
+    if (!goalJobId || !nextPath.includes(goalJobId)) {
+      entry.sessionId = null;
+      entry.ownsSession = false;
+      continue;
+    }
+    if (Date.parse(input.start) <= Date.parse(entry.occurredAt) && Date.parse(entry.occurredAt) <= Date.parse(input.end)) continue;
+    requireValue(entry.ownsSession, "Move or unlink attached goal completions before changing this session range.");
+    entry.occurredAt = new Date(input.start).toISOString();
+  }
   // Keep the historical focused/obligation and group classification unless
   // the correction explicitly assigns the work to a different activity.
-  const sameActivity = session.activityId === activity.id;
   const { noteEntries, expectedNotesRevision, notes, afterNotes, ...fields } = input;
   if (noteEntries !== undefined) {
     replaceSessionNotes(session, noteEntries, expectedNotesRevision);
@@ -208,7 +220,7 @@ mutate("patch", "/steady/sessions/:id", UpdateSessionBody, (records, input, req)
     start: new Date(input.start).toISOString(), end: new Date(input.end).toISOString(),
     kind: sameActivity ? session.kind : activity.kind,
     groupId: sameActivity ? session.groupId : activity.groupId ?? null,
-    jobPath: sameActivity ? session.jobPath : sessionJobPath(records, activity.id),
+    jobPath: nextPath,
     jobEdges: sameActivity ? session.jobEdges : sessionJobEdges(records, activity.id),
   });
 });
@@ -226,13 +238,17 @@ router.delete("/steady/sessions/:id", async (req, res): Promise<void> => {
     const session = records.sessions.find(s => s.id === id);
     requireValue(session, "Session not found.", 404);
     requireValue(session.end, "Clock out before deleting this session.");
+    for (const entry of records.goalEntries ?? []) if (entry.sessionId === id) {
+      entry.sessionId = null;
+      entry.ownsSession = false;
+    }
     records.sessions = records.sessions.filter(s => s.id !== id);
   });
   res.json(CreateActivityResponse.parse({ ok: true }));
 });
 
 function beginSession(records: Records, activityId: string, now: string, task = "", notes = "", entries?: Note[]): void {
-  canTrackJob(records, activityId);
+  canClockInJob(records, activityId);
   const activity = activityById(records, activityId);
   records.sessions.push({
     id: randomUUID(), activityId, start: now, end: null, task, notes: "",

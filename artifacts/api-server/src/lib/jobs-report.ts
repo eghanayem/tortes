@@ -30,8 +30,9 @@ export function combineStatuses(statuses: GoalStatus[], mode: "any" | "all"): Go
 }
 
 export function jobsReport(records: Records, selectedWeek: string, now = Date.now()):
-  Pick<Snapshot, "jobs" | "goals" | "checkins" | "jobReports" | "insights" | "schedules"> {
+  Pick<Snapshot, "jobs" | "goals" | "checkins" | "goalEntries" | "jobReports" | "insights" | "schedules"> {
   const jobs = records.jobs ?? [], goals = records.goals ?? [], checkins = records.checkins ?? [];
+  const goalEntries = records.goalEntries ?? [];
   const today = dayKey(now, records.timezone);
   const bounds = new Map<string, number>();
   const bound = (date: string) => {
@@ -68,10 +69,13 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
   const versionAt = (goal: Goal, from: string, to: string, asOf: string) => {
     const versions = records.goalVersions?.[goal.id] ?? [];
     return [...versions].reverse().find(v => v.effectiveOn < to && v.effectiveOn <= asOf) ??
-      versions[0] ?? { effectiveOn: from, targets: goal.targets, selected: goal.selected };
+      versions[0] ?? {
+        effectiveOn: from, targets: goal.targets, selected: goal.selected,
+        quantityTarget: goal.quantityTarget, quantityUnit: goal.quantityUnit,
+      };
   };
   const evaluative = (goal: Goal, targets: Goal["targets"]) =>
-    goal.kind === "checkbox" || targets.some(t => t.role !== "reference");
+    goal.kind === "checkbox" || goal.kind === "quantity" || targets.some(t => t.role !== "reference");
   const modeAt = (jobId: string, date: string) => {
     const versions = records.jobModes?.[jobId] ?? [];
     return [...versions].reverse().find(v => v.effectiveOn <= date)?.mode ??
@@ -83,10 +87,17 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
     if (cache.has(key)) return cache.get(key)!;
     const asOfDay = asOf.length === 10 ? asOf : dayKey(asOf, records.timezone);
     const cutoff = asOf.length === 10 ? Math.min(bound(addDays(asOfDay, 1)), now) : Math.min(Date.parse(asOf) + 1, now);
-    const window = goalWindow(goal, Math.min(cutoff - 1, now), records.timezone, records);
+    // Date-only snapshots represent the live instant, including an exact
+    // recurrence boundary. Historical snapshots are the final millisecond of
+    // their window, so keep them on the window that was just evaluated.
+    const windowInstant = asOf.length === 10 ? Math.min(cutoff, now) : Math.min(cutoff - 1, now);
+    const window = goalWindow(goal, windowInstant, records.timezone, records);
     const { from, to, start, end } = window;
     const closed = end <= cutoff;
-    const { targets } = versionAt(goal, from, to, asOfDay);
+    const version = versionAt(goal, from, to, asOfDay);
+    const { targets } = version;
+    const quantityTarget = version.quantityTarget ?? goal.quantityTarget;
+    const quantityUnit = version.quantityUnit ?? goal.quantityUnit;
     const firstDay = dayKey(start, records.timezone), lastDay = dayKey(end - 1, records.timezone);
     const dates = eachDay(firstDay, dayKey(Math.min(end, cutoff) - 1, records.timezone))
       .filter(d => activeGoalOn(goal, d) && goalEligibleOn(records, goal, d));
@@ -104,7 +115,17 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
       goalEligibleOn(records, goal, c.date) &&
       (!goal.recurrence || !["minute", "hour"].includes(goal.recurrence.unit) ||
         (!!c.completedAt && Date.parse(c.completedAt) >= start && Date.parse(c.completedAt) < end)));
-    const qualifiedDays = new Set(completedCheckins.map(c => c.date));
+    const completedEntries = goalEntries.filter(entry => entry.goalId === goal.id && goal.kind === "checkbox" &&
+      Date.parse(entry.occurredAt) >= start && Date.parse(entry.occurredAt) < Math.min(end, cutoff) &&
+      dayKey(entry.occurredAt, records.timezone) <= asOfDay &&
+      activeGoalOn(goal, dayKey(entry.occurredAt, records.timezone)) &&
+      goalEligibleOn(records, goal, dayKey(entry.occurredAt, records.timezone)) &&
+      (!goal.recurrence || !["minute", "hour"].includes(goal.recurrence.unit) ||
+        (Date.parse(entry.occurredAt) >= start && Date.parse(entry.occurredAt) < end)));
+    const qualifiedDays = new Set([
+      ...completedCheckins.map(c => c.date),
+      ...completedEntries.map(entry => dayKey(entry.occurredAt, records.timezone)),
+    ]);
     if (goal.daysRequired !== undefined) {
       const byDay = new Map<string, number>();
       for (const chunk of chunks) byDay.set(chunk.date, (byDay.get(chunk.date) ?? 0) + (chunk.end - chunk.start) / 60_000);
@@ -115,6 +136,12 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
     const min = targets.find(t => t.role === "minimum")?.minutes;
     const max = targets.find(t => t.role === "maximum")?.minutes;
     const reference = targets.find(t => t.role === "reference")?.minutes;
+    const quantityEntries = goal.kind === "quantity" ? goalEntries.filter(entry => entry.goalId === goal.id &&
+      Date.parse(entry.occurredAt) >= start && Date.parse(entry.occurredAt) < Math.min(end, cutoff) &&
+      dayKey(entry.occurredAt, records.timezone) <= asOfDay &&
+      activeGoalOn(goal, dayKey(entry.occurredAt, records.timezone)) &&
+      goalEligibleOn(records, goal, dayKey(entry.occurredAt, records.timezone))) : [];
+    const quantity = quantityEntries.reduce((sum, entry) => sum + entry.amount, 0);
     let status: GoalStatus = "pending";
     const scheduled = dates.length > 0 && (!goal.recurrence || start >= Date.parse(goal.recurrence.anchor));
     // Closed partial starting/archived periods are visible but unscored, rather
@@ -123,6 +150,7 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
       activeGoalOn(goal, d) && activeJobOn(goal.jobId, d));
     if (!scheduled || (closed && !fullSchedule)) status = "inactive";
     else if (!evaluative(goal, targets)) status = "reference";
+    else if (goal.kind === "quantity") status = quantity >= (quantityTarget ?? Infinity) ? "met" : closed ? "missed" : "pending";
     else if (goal.kind === "checkbox") status = checked ? "met" : closed ? "missed" : "pending";
     else if (max !== undefined && seconds > max * 60) status = "above-limit";
     else if (min !== undefined && seconds < min * 60) status = closed ? "missed" : "pending";
@@ -146,6 +174,12 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
         }).filter((n): n is number => n !== null).sort((a, b) => a - b);
         reachedAt = completions[requiredDays - 1] ? new Date(completions[requiredDays - 1]!).toISOString() : null;
       }
+    } else if (goal.kind === "quantity" && status === "met") {
+      let accumulated = 0;
+      for (const entry of [...quantityEntries].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))) {
+        accumulated += entry.amount;
+        if (accumulated >= (quantityTarget ?? Infinity)) { reachedAt = entry.occurredAt; break; }
+      }
     } else if (status === "met" && max !== undefined) {
       reachedAt = new Date(end).toISOString();
     } else if (min !== undefined && seconds >= min * 60) {
@@ -161,9 +195,12 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
     }
     const denominator = min ?? max ?? reference;
     const progressPercent = goal.kind === "checkbox" ? Math.min(100, completedDays / requiredDays * 100) :
-      denominator ? Math.min(100, seconds / (denominator * 60) * 100) : 0;
+      goal.kind === "quantity" ? Math.min(100, quantity / (quantityTarget ?? 1) * 100) :
+        denominator ? Math.min(100, seconds / (denominator * 60) * 100) : 0;
     const result = { periodStart: from, periodEnd: to, seconds, checked, status, progressPercent, closed, reachedAt,
-      completedDays, requiredDays };
+      completedDays, requiredDays, ...(goal.kind === "quantity" ? {
+        quantity, quantityTarget, quantityUnit,
+      } : {}) };
     cache.set(key, result);
     return result;
   };
@@ -191,6 +228,7 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
         goalId: goal.id, current: evaluate(goal, today), history,
         completedPeriods, eligiblePeriods: scored.length,
         consistencyRate: scored.length ? completedPeriods / scored.length * 100 : null,
+        streaks: summarizeStreaks(history),
       };
     });
     const reviewBuckets = new Map<string, { period: Goal["period"]; start: string; end: string; statuses: GoalStatus[] }>();
@@ -271,7 +309,7 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
       eligiblePeriods: r.eligiblePeriods, recentPeriods: r.recentPeriods, previousPeriods: r.previousPeriods,
     }));
   return {
-    jobs, goals, checkins, jobReports, schedules: records.schedules ?? [],
+    jobs, goals, checkins, goalEntries, jobReports, schedules: records.schedules ?? [],
     insights: {
       mostImproved: ranked.filter(r => r.improvementPoints !== null && r.improvementPoints > 0)
         .sort((a, b) => b.improvementPoints! - a.improvementPoints!),
@@ -288,5 +326,41 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
         "Allocation plans prorate other cadences over the displayed week; those references are not equivalent completion requirements. " +
         "Shared sub-jobs can overlap allocation rows, so their percentages need not sum to 100%.",
     },
+  };
+}
+
+export function summarizeStreaks(history: GoalPeriodResult[]): Snapshot["jobReports"][number]["goals"][number]["streaks"] {
+  const scored = history.filter(period => period.closed &&
+    ["met", "missed", "above-limit"].includes(period.status));
+  const successfulRuns: { start: string; end: string; periods: number }[] = [];
+  let runStart: string | null = null, runEnd: string | null = null, runLength = 0;
+  let currentSuccessful = 0, longestMissed = 0, missedRun = 0;
+  const flushSuccess = () => {
+    if (runStart && runEnd) successfulRuns.push({ start: runStart, end: runEnd, periods: runLength });
+    runStart = null; runEnd = null; runLength = 0;
+  };
+  for (const period of scored) {
+    if (period.status === "met") {
+      if (!runStart) runStart = period.periodStart;
+      runEnd = period.periodEnd;
+      runLength++;
+      missedRun = 0;
+    } else {
+      flushSuccess();
+      missedRun++;
+      longestMissed = Math.max(longestMissed, missedRun);
+    }
+  }
+  currentSuccessful = runLength;
+  flushSuccess();
+  const lengths = successfulRuns.map(run => run.periods);
+  return {
+    currentSuccessful,
+    bestSuccessful: Math.max(0, ...lengths),
+    successfulRunCount: successfulRuns.length,
+    successfulRuns,
+    shortestSuccessful: lengths.length ? Math.min(...lengths) : null,
+    longestMissed,
+    periodPending: history.at(-1)?.closed === false,
   };
 }

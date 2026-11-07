@@ -102,7 +102,7 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
           <div><FieldLabel htmlFor="sch-name">Name</FieldLabel><Input id="sch-name" maxLength={100} value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="e.g. Chem lecture" data-testid="input-schedule-name" /></div>
           {!editing && (
             <>
-              <div><FieldLabel>Job</FieldLabel><JobSelect jobs={jobs} value={d.jobId} onChange={(v) => setD({ ...d, jobId: v })} testId="select-schedule-job" /></div>
+              <div><FieldLabel>Job</FieldLabel><JobSelect jobs={jobs} value={d.jobId} onChange={(v) => setD({ ...d, jobId: v })} clockInOnly testId="select-schedule-job" /></div>
               <div className="grid grid-cols-2 gap-3">
                 <div><FieldLabel htmlFor="sch-date">First start</FieldLabel><Input id="sch-date" type="date" min="2000-01-01" value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} data-testid="input-schedule-date" /></div>
                 <div><FieldLabel htmlFor="sch-time">at</FieldLabel><Input id="sch-time" type="time" value={d.time} onChange={(e) => setD({ ...d, time: e.target.value })} data-testid="input-schedule-time" /></div>
@@ -204,7 +204,7 @@ export default function SchedulesPage() {
 
   const schedules = [...(data.schedules ?? [])].sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.nextStart.localeCompare(b.nextStart));
   const byId = new Map(data.jobs.map((j) => [j.id, j]));
-  const anyTrackable = data.jobs.some((j) => isTrackable(data.jobs, j));
+  const anyTrackable = data.jobs.some((j) => isTrackable(data.jobs, j) && j.clockInEnabled !== false);
   const generated = (id: string) => data.sessions.filter((s) => s.scheduleId === id).length;
 
   const setEnabled = (s: Schedule, enabled: boolean) => {

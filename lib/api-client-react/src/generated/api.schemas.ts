@@ -508,6 +508,7 @@ export interface JobInput {
   parentId: string | null;
   parentIds?: string[];
   trackDirect?: boolean;
+  clockInEnabled?: boolean;
   eligibility?: DateEligibility;
   goalMode: JobInputGoalMode;
 }
@@ -525,6 +526,7 @@ export type GoalInputKind = typeof GoalInputKind[keyof typeof GoalInputKind];
 export const GoalInputKind = {
   duration: 'duration',
   checkbox: 'checkbox',
+  quantity: 'quantity',
 } as const;
 
 export type GoalInputPeriod = typeof GoalInputPeriod[keyof typeof GoalInputPeriod];
@@ -574,6 +576,16 @@ export interface GoalInput {
      * @maximum 5256000
      */
   qualifyingMinutes?: number;
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  quantityTarget?: number;
+  /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  quantityUnit?: string;
   /** @maxItems 4 */
   targets: GoalTarget[];
   selected: boolean;
@@ -599,6 +611,20 @@ export type Checkin = CheckinInput & ({
   /** @nullable */
   completedAt: string | null;
 });
+
+export interface GoalEntry {
+  id: string;
+  goalId: string;
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  amount: number;
+  occurredAt: string;
+  /** @nullable */
+  sessionId: string | null;
+  ownsSession: boolean;
+}
 
 export type JobReportStatus = typeof JobReportStatus[keyof typeof JobReportStatus];
 
@@ -636,6 +662,26 @@ export interface GoalPeriod {
   reachedAt: string | null;
   completedDays?: number;
   requiredDays?: number;
+  quantity?: number;
+  quantityTarget?: number;
+  quantityUnit?: string;
+}
+
+export interface StreakRun {
+  start: string;
+  end: string;
+  periods: number;
+}
+
+export interface StreakSummary {
+  currentSuccessful: number;
+  bestSuccessful: number;
+  successfulRunCount: number;
+  successfulRuns: StreakRun[];
+  /** @nullable */
+  shortestSuccessful: number | null;
+  longestMissed: number;
+  periodPending: boolean;
 }
 
 export interface GoalReport {
@@ -646,6 +692,7 @@ export interface GoalReport {
   eligiblePeriods: number;
   /** @nullable */
   consistencyRate: number | null;
+  streaks: StreakSummary;
 }
 
 export type JobDayStatus = typeof JobDayStatus[keyof typeof JobDayStatus];
@@ -783,6 +830,7 @@ export interface TrackerState {
   jobs: Job[];
   goals: Goal[];
   checkins: Checkin[];
+  goalEntries: GoalEntry[];
   jobReports: JobReport[];
   insights: JobInsights;
   schedules?: Schedule[];
@@ -816,6 +864,7 @@ export interface JobUpdate {
   parentId?: string | null;
   parentIds?: string[];
   trackDirect?: boolean;
+  clockInEnabled?: boolean;
   eligibility?: DateEligibility;
   goalMode?: JobUpdateGoalMode;
   archived?: boolean;
@@ -831,9 +880,48 @@ export interface GoalUpdate {
   targets?: GoalTarget[];
   selected?: boolean;
   archived?: boolean;
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  quantityTarget?: number;
+  /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  quantityUnit?: string;
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
   startsOn?: string;
   eligibility?: DateEligibility | null;
+}
+
+export interface GoalEntryInput {
+  goalId: string;
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  amount: number;
+  occurredAt?: string;
+  /** @nullable */
+  sessionId?: string | null;
+  start?: string;
+  end?: string;
+}
+
+export interface GoalEntryUpdate {
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  amount?: number;
+  occurredAt?: string;
+  /** @nullable */
+  sessionId?: string | null;
+  /** @nullable */
+  start?: string | null;
+  /** @nullable */
+  end?: string | null;
 }
 
 /**

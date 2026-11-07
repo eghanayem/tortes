@@ -19,4 +19,7 @@ export interface GoalPeriod {
   reachedAt: string | null;
   completedDays?: number;
   requiredDays?: number;
+  quantity?: number;
+  quantityTarget?: number;
+  quantityUnit?: string;
 }

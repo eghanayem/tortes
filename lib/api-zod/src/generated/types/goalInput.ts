@@ -31,6 +31,16 @@ export interface GoalInput {
      * @maximum 5256000
      */
   qualifyingMinutes?: number;
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  quantityTarget?: number;
+  /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  quantityUnit?: string;
   /** @maxItems 4 */
   targets: GoalTarget[];
   selected: boolean;

@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRightLeft, Check, CornerDownRight, Play, Plus, Square } from 'lucide-react';
 import { Link } from 'wouter';
-import type { Job, SessionNote, TrackerState } from '@workspace/api-client-react';
+import type { Goal, Job, SessionNote, TrackerState } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ConflictNotice, NoteListEditor, NotesView, cleanNotes, isConflict, notesKey, validateNotes } from '@/components/steady/notes';
 import { JobDialog, JobSelect, Memberships, StatusPill } from '@/components/steady/job-bits';
 import { HistoryOffer } from '@/components/steady/history-offer';
 import { Dot, ErrorPage, FormError, LoadingPage, PageHeader, Panel, useNow } from '@/components/steady/bits';
-import { describeGoal, effectiveEligibility, errMsg, goalWindowNoun, isEligibleDate, isTrackable, fmtClock, fmtDay, fmtDur, fmtTime, jobTree, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
+import { dayInTimezone, describeGoal, effectiveEligibility, errMsg, goalWindowNoun, isEligibleDate, isTrackable, fmtClock, fmtDay, fmtDur, fmtTime, jobTree, parentsOf, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
 import { cn } from '@/lib/utils';
 
 function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onCreate: () => void; onDirtyChange: (dirty: boolean) => void }) {
   const actions = useSteadyActions();
   const notify = useNotify();
-  const live = data.jobs.filter((a) => isTrackable(data.jobs, a));
+  const live = data.jobs.filter((a) => isTrackable(data.jobs, a) && a.clockInEnabled !== false);
   const active = data.activeSession;
   const now = useNow(!!active);
   const [activityId, setActivityId] = useState('');
@@ -52,6 +53,34 @@ function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onC
   const current = active ? data.jobs.find((a) => a.id === active.activityId) : undefined;
   const elapsed = active ? (now - new Date(active.start).getTime()) / 1000 : 0;
   const busy = actions.startTimer.isPending || actions.stopTimer.isPending || actions.switchTimer.isPending || saving;
+  const sessionJobIds = new Set<string>();
+  if (active) {
+    const stack = [active.activityId];
+    while (stack.length) {
+      const id = stack.pop()!;
+      if (sessionJobIds.has(id)) continue;
+      sessionJobIds.add(id);
+      const job = data.jobs.find((j) => j.id === id);
+      if (job) stack.push(...parentsOf(job));
+    }
+  }
+  const quantityGoals = active ? data.goals.filter((g) => g.kind === 'quantity' && !g.archivedAt &&
+    g.startsOn <= data.today && sessionJobIds.has(g.jobId) &&
+    data.jobs.some((j) => j.id === g.jobId && !j.archivedAt && isEligibleDate(effectiveEligibility(g, j), data.today))) : [];
+  const [quantityGoalId, setQuantityGoalId] = useState('');
+  const [quantityAmount, setQuantityAmount] = useState('1');
+  useEffect(() => {
+    if (!quantityGoals.some((g) => g.id === quantityGoalId)) setQuantityGoalId(quantityGoals[0]?.id ?? '');
+  }, [quantityGoalId, quantityGoals]);
+
+  const logQuantity = () => {
+    const amount = Number(quantityAmount);
+    if (!active || !quantityGoalId || !Number.isSafeInteger(amount) || amount < 1 || amount > 1_000_000) return;
+    actions.createGoalEntry.mutate({ data: { goalId: quantityGoalId, amount, sessionId: active.id } }, {
+      onSuccess: () => { setQuantityAmount('1'); notify.ok('Quantity logged', 'Linked to this session without adding time.'); },
+      onError: (e) => notify.fail(e),
+    });
+  };
 
   const reset = () => { setTask(''); setBeforeNotes([]); setSwitching(false); setFormError(null); };
 
@@ -136,6 +165,25 @@ function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onC
             {active.task && <> · <span className="text-foreground">{active.task}</span></>}
           </p>
           <div className="mt-4"><NotesView notes={allSaved} phases={['before', 'legacy']} compact testId="text-active-saved-notes" /></div>
+          {quantityGoals.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-end gap-2 rounded-xl border border-input/70 bg-card/60 p-3" data-testid="panel-session-quantity">
+              <div className="min-w-48 flex-1">
+                <label className="mb-1 block text-[11px] text-muted-foreground">Count toward a habit</label>
+                <Select value={quantityGoalId} onValueChange={setQuantityGoalId}>
+                  <SelectTrigger data-testid="select-session-quantity-goal"><SelectValue placeholder="Choose a quantity goal" /></SelectTrigger>
+                  <SelectContent>{quantityGoals.map((g) => <SelectItem key={g.id} value={g.id}>{g.name} · {data.jobs.find((j) => j.id === g.jobId)?.name}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="w-24">
+                <label htmlFor="session-quantity-amount" className="mb-1 block text-[11px] text-muted-foreground">Amount</label>
+                <Input id="session-quantity-amount" type="number" inputMode="numeric" min={1} max={1_000_000} step={1} value={quantityAmount} onChange={(e) => setQuantityAmount(e.target.value)} data-testid="input-session-quantity-amount" />
+              </div>
+              <Button type="button" variant="outline" onClick={logQuantity} disabled={!quantityGoalId || actions.createGoalEntry.isPending} data-testid="button-log-session-quantity">
+                {actions.createGoalEntry.isPending ? 'Saving…' : `Log ${quantityGoals.find((g) => g.id === quantityGoalId)?.quantityUnit ?? 'amount'}`}
+              </Button>
+              <p className="w-full text-[11px] text-muted-foreground">This records an achievement; the running session remains the only time record.</p>
+            </div>
+          )}
 
           <div className="mt-5 rounded-xl border border-input/70 bg-card/60 p-3.5" data-testid="panel-during-notes">
             <NoteListEditor notes={draft} onChange={(n) => { setDraft(n); setDuringError(null); }} phases={['during']} addable={['during']}
@@ -170,7 +218,7 @@ function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onC
             <div className="mt-5 space-y-3 rounded-xl border border-dashed border-input bg-muted/40 p-4">
               <p className="text-sm">Switch ends this session with its notes as saved, and starts the next at the same server moment, so nothing overlaps.</p>
               <div className="grid gap-3 sm:grid-cols-2">
-                <JobSelect jobs={data.jobs} exclude={active.activityId} value={activityId} onChange={setActivityId} testId="select-switch-job" />
+                <JobSelect jobs={data.jobs} exclude={active.activityId} value={activityId} onChange={setActivityId} clockInOnly testId="select-switch-job" />
                 <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Session label (optional)" maxLength={500} data-testid="input-switch-task" />
               </div>
               <NoteListEditor notes={beforeNotes} onChange={setBeforeNotes} phases={['before']} addable={['before']} idBase="switch-before" disabled={busy} />
@@ -197,7 +245,7 @@ function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onC
           ) : (
             <div className="mt-6 space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
-                <JobSelect jobs={data.jobs} value={activityId} onChange={setActivityId} testId="select-start-job" />
+                <JobSelect jobs={data.jobs} value={activityId} onChange={setActivityId} clockInOnly testId="select-start-job" />
                 <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Session label (optional)" maxLength={500} data-testid="input-start-task" />
               </div>
               <NoteListEditor notes={beforeNotes} onChange={setBeforeNotes} phases={['before']} addable={['before']} idBase="start-before" disabled={busy} />
@@ -217,17 +265,21 @@ function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onC
 function CheckRow({ data, goalId, job, name }: { data: TrackerState; goalId: string; job: Job; name: string }) {
   const actions = useSteadyActions();
   const notify = useNotify();
-  const done = data.checkins.some((c) => c.goalId === goalId && c.date === data.today && c.completed);
+  const legacy = data.checkins.find((c) => c.goalId === goalId && c.date === data.today && c.completed);
+  const entry = data.goalEntries.find((e) => e.goalId === goalId && dayInTimezone(e.occurredAt, data.timezone) === data.today);
+  const done = !!legacy || !!entry;
   const goal = data.goals.find((g) => g.id === goalId);
   const scheduledToday = goal ? isEligibleDate(effectiveEligibility(goal, job), data.today) : true;
-  const toggle = () =>
-    actions.setCheckin.mutate(
-      { data: { goalId, date: data.today, completed: !done } },
-      { onSuccess: () => notify.ok(done ? 'Unchecked' : 'Checked off', name), onError: (e) => notify.fail(e) },
-    );
+  const toggle = () => {
+    const handlers = { onSuccess: () => notify.ok(done ? 'Unchecked' : 'Checked off', name), onError: (e: unknown) => notify.fail(e) };
+    if (legacy) actions.setCheckin.mutate({ data: { goalId, date: data.today, completed: false } }, handlers);
+    else if (entry) actions.deleteGoalEntry.mutate({ id: entry.id }, handlers);
+    else actions.createGoalEntry.mutate({ data: { goalId, amount: 1 } }, handlers);
+  };
+  const pending = actions.setCheckin.isPending || actions.createGoalEntry.isPending || actions.deleteGoalEntry.isPending;
   return (
     <li className="flex items-center gap-3">
-      <button type="button" onClick={toggle} disabled={actions.setCheckin.isPending || (!scheduledToday && !done)} aria-pressed={done} aria-label={`${done ? 'Uncheck' : scheduledToday ? 'Check off' : 'Not scheduled today'} ${name}`}
+      <button type="button" onClick={toggle} disabled={pending || (!scheduledToday && !done)} aria-pressed={done} aria-label={`${done ? 'Uncheck' : scheduledToday ? 'Check off' : 'Not scheduled today'} ${name}`}
         title={scheduledToday ? undefined : 'Today is excluded from this goal; it is not counted as missed'}
         className={cn('flex size-6 shrink-0 items-center justify-center rounded-md border-2 transition-all', done ? 'border-transparent text-white' : scheduledToday ? 'border-input hover:border-primary' : 'border-dashed border-input/50 text-muted-foreground')}
         style={done ? { backgroundColor: job.color } : undefined} data-testid={`button-check-${goalId}`}>
@@ -236,6 +288,40 @@ function CheckRow({ data, goalId, job, name }: { data: TrackerState; goalId: str
       <span className={cn('flex-1 text-sm', done && 'text-muted-foreground line-through decoration-1')}>{name}</span>
       {!scheduledToday && <span className="text-[11px] text-muted-foreground">not scheduled</span>}
       <Link href={`/jobs/${job.id}`} className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary"><Dot color={job.color} />{job.name}</Link>
+    </li>
+  );
+}
+
+function QuantityRow({ data, goal, job }: { data: TrackerState; goal: Goal; job: Job }) {
+  const actions = useSteadyActions();
+  const notify = useNotify();
+  const [amount, setAmount] = useState('1');
+  const current = data.jobReports.find((r) => r.jobId === job.id)?.goals.find((r) => r.goalId === goal.id)?.current;
+  const submit = () => {
+    const value = Number(amount);
+    if (!Number.isSafeInteger(value) || value < 1 || value > 1_000_000) {
+      notify.fail('Enter a whole amount from 1 to 1,000,000.');
+      return;
+    }
+    actions.createGoalEntry.mutate({ data: { goalId: goal.id, amount: value } }, {
+      onSuccess: () => { setAmount('1'); notify.ok('Quantity logged', goal.name); },
+      onError: (e) => notify.fail(e),
+    });
+  };
+  return (
+    <li className="rounded-xl border border-input/70 bg-card/60 p-3" data-testid={`quantity-today-${goal.id}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Link href={`/jobs/${job.id}`} className="min-w-0 flex-1 truncate text-sm font-medium hover:text-primary">{goal.name} · {job.name}</Link>
+        {current && <StatusPill status={current.status} />}
+        <span className="font-mono text-xs text-muted-foreground">{current?.quantity ?? 0}/{goal.quantityTarget} {goal.quantityUnit}</span>
+      </div>
+      <form className="mt-2 flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <label htmlFor={`quantity-amount-${goal.id}`} className="text-xs text-muted-foreground">Add</label>
+        <Input id={`quantity-amount-${goal.id}`} className="w-24" type="number" min={1} max={1_000_000} step={1} value={amount} onChange={(e) => setAmount(e.target.value)} data-testid={`input-quantity-today-${goal.id}`} />
+        <Button type="submit" size="sm" variant="outline" disabled={actions.createGoalEntry.isPending} data-testid={`button-quantity-today-${goal.id}`}>
+          {actions.createGoalEntry.isPending ? 'Saving…' : `Log ${goal.quantityUnit}`}
+        </Button>
+      </form>
     </li>
   );
 }
@@ -258,6 +344,9 @@ export default function TodayPage() {
   const jobsById = new Map(data.jobs.map((j) => [j.id, j]));
   const active = data.activeSession;
   const checks = data.goals.filter((g) => g.kind === 'checkbox' && !g.archivedAt && g.startsOn <= data.today && jobsById.get(g.jobId) && !jobsById.get(g.jobId)?.archivedAt);
+  const quantityGoals = data.goals.filter((g) => g.kind === 'quantity' && !g.archivedAt && g.startsOn <= data.today &&
+    jobsById.get(g.jobId) && !jobsById.get(g.jobId)?.archivedAt &&
+    isEligibleDate(effectiveEligibility(g, jobsById.get(g.jobId)!), data.today));
   const durationGoals = data.goals.filter((g) => g.kind === 'duration' && !g.archivedAt && g.startsOn <= data.today && !jobsById.get(g.jobId)?.archivedAt);
   const maxDay = Math.max(1, ...data.dayTotals.map((d) => d.focusedSeconds + d.obligationSeconds));
   const weekFocused = data.dayTotals.reduce((s, d) => s + d.focusedSeconds, 0);
@@ -303,6 +392,7 @@ export default function TodayPage() {
                       <span className="font-mono text-xs tabular text-muted-foreground">{fmtDur(r?.todaySeconds ?? 0)} · {fmtDur(r?.weekSeconds ?? 0)}</span>
                     </Link>
                     {!isTrackable(data.jobs, a) ? <span className="w-14 shrink-0 pr-2 text-right text-[11px] text-muted-foreground" title="Grouping only: track its sub-jobs">group</span> :
+                    a.clockInEnabled === false ? <span className="w-14 shrink-0 pr-2 text-right text-[11px] text-muted-foreground">clock off</span> :
                     <button type="button" onClick={() => quick(a)} disabled={quickBusy || isActive} data-testid={`button-quick-${a.id}`}
                       className="w-14 shrink-0 pr-2 text-right text-xs font-medium text-primary disabled:text-muted-foreground md:opacity-0 md:group-hover:opacity-100">
                       {isActive ? 'running' : active ? 'switch' : 'start'}
@@ -313,6 +403,14 @@ export default function TodayPage() {
             </ul>
           )}
           {rows.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Parent totals include sub-jobs. A running timer is folded in at each refresh.</p>}
+        </Panel>
+
+        <Panel title="Count habits" className="rise-2">
+          {quantityGoals.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Quantity goals appear here when scheduled today. Add a goal such as five problems per day from a job.</p>
+          ) : (
+            <ul className="space-y-3">{quantityGoals.map((goal) => <QuantityRow key={goal.id} data={data} goal={goal} job={jobsById.get(goal.jobId)!} />)}</ul>
+          )}
         </Panel>
 
         <Panel title="Check off today" className="rise-2">

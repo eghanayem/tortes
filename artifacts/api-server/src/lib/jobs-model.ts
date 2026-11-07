@@ -47,7 +47,14 @@ export function canTrackJob(records: Records, id: string): Job {
     "Choose a sub-job. Direct tracking is disabled for this parent.");
   return job;
 }
+export function canClockInJob(records: Records, id: string): Job {
+  const job = canTrackJob(records, id);
+  requireValue(job.clockInEnabled !== false, "Clock-in is disabled for this job. You can still log checkbox or quantity completions.");
+  return job;
+}
 export function upgradeJobModel(records: Records): void {
+  records.goalEntries ??= [];
+  for (const job of records.jobs ?? []) job.clockInEnabled ??= true;
   if ((records.schemaVersion ?? 0) >= 3) {
     for (const session of records.sessions) session.jobEdges ??=
       sessionJobEdges(records, session.activityId, session.jobPath ?? jobPath(records, session.activityId));
@@ -81,7 +88,12 @@ export function eraseJob(records: Records, id: string): void {
   requireValue(!records.sessions.some(s => !s.end && s.activityId === id), "Clock out before deleting this job.");
   const goalIds = new Set(records.goals!.filter(g => g.jobId === id).map(g => g.id));
   const scheduleIds = records.schedules?.filter(s => s.jobId === id).map(s => s.id) ?? [];
+  const removedSessionIds = new Set(records.sessions.filter(s => s.activityId === id).map(s => s.id));
   records.sessions = records.sessions.filter(s => s.activityId !== id);
+  for (const entry of records.goalEntries ?? []) if (entry.sessionId && removedSessionIds.has(entry.sessionId)) {
+    entry.sessionId = null;
+    entry.ownsSession = false;
+  }
   for (const session of records.sessions) {
     const oldPath = session.jobPath ?? jobPath(records, session.activityId);
     // Erasure must not re-evaluate unrelated historical paths. In particular,
@@ -107,6 +119,7 @@ export function eraseJob(records: Records, id: string): void {
   }
   records.goals = records.goals!.filter(g => !goalIds.has(g.id));
   records.checkins = records.checkins!.filter(c => !goalIds.has(c.goalId));
+  records.goalEntries = (records.goalEntries ?? []).filter(entry => !goalIds.has(entry.goalId));
   records.schedules = records.schedules?.filter(s => s.jobId !== id);
   for (const goalId of goalIds) {
     delete records.goalVersions?.[goalId]; delete records.goalPeriods?.[goalId];
@@ -129,8 +142,8 @@ export function validateParent(records: Records, id: string | null, parentId: st
 }
 
 export function validateTargets(kind: Goal["kind"], targets: Target[]): void {
-  if (kind === "checkbox") {
-    requireValue(targets.length === 0, "Checkbox goals do not need duration targets."); return;
+  if (kind !== "duration") {
+    requireValue(targets.length === 0, "Checkbox and quantity goals do not need duration targets."); return;
   }
   requireValue(targets.length > 0, "Add at least one duration target.");
   const minimum = targets.filter(t => t.role === "minimum");
@@ -142,6 +155,18 @@ export function validateTargets(kind: Goal["kind"], targets: Target[]): void {
   }
   requireValue(!minimum[0] || !maximum[0] || minimum[0].minutes <= maximum[0].minutes,
     "Maximum must be at least the minimum.");
+}
+
+export function validateQuantityGoal(kind: Goal["kind"], quantityTarget?: number, quantityUnit?: string): void {
+  if (kind !== "quantity") {
+    requireValue(quantityTarget === undefined && quantityUnit === undefined,
+      "Only quantity goals can have a count target and unit.");
+    return;
+  }
+  requireValue(Number.isSafeInteger(quantityTarget) && quantityTarget! >= 1 && quantityTarget! <= 1_000_000,
+    "A quantity target must be a whole number from 1 to 1,000,000.");
+  requireValue(typeof quantityUnit === "string" && quantityUnit.trim().length > 0 && quantityUnit.trim().length <= 40,
+    "Enter a unit name of 1 to 40 characters.");
 }
 
 export function syncJobActivities(records: Records): void {
@@ -233,7 +258,11 @@ export function goalById(records: Records, id: string): Goal {
 export function saveGoalVersion(records: Records, goal: Goal): void {
   const effectiveOn = dayKey(Date.now(), records.timezone);
   const versions = (records.goalVersions ??= {})[goal.id] ??= [];
-  const version = { effectiveOn, targets: structuredClone(goal.targets), selected: goal.selected };
+  const version = {
+    effectiveOn, targets: structuredClone(goal.targets), selected: goal.selected,
+    ...(goal.quantityTarget !== undefined ? { quantityTarget: goal.quantityTarget } : {}),
+    ...(goal.quantityUnit !== undefined ? { quantityUnit: goal.quantityUnit } : {}),
+  };
   const existing = versions.findIndex(v => v.effectiveOn === effectiveOn);
   if (existing >= 0) versions[existing] = version; else versions.push(version);
   versions.sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn));
@@ -259,8 +288,18 @@ export function correctGoalStart(records: Records, goal: Goal, startsOn: string)
 export function eraseGoal(records: Records, id: string): void {
   const goal = goalById(records, id);
   requireValue(goal.archivedAt, "Archive this goal before permanently deleting it.");
+  const removedSessionIds = new Set((records.goalEntries ?? [])
+    .filter(entry => entry.goalId === id && entry.ownsSession && entry.sessionId)
+    .map(entry => entry.sessionId!));
+  records.sessions = records.sessions.filter(session => !removedSessionIds.has(session.id));
+  for (const entry of records.goalEntries ?? []) if (entry.goalId !== id && entry.sessionId &&
+    removedSessionIds.has(entry.sessionId)) {
+    entry.sessionId = null;
+    entry.ownsSession = false;
+  }
   records.goals = records.goals!.filter(g => g.id !== id);
   records.checkins = records.checkins?.filter(c => c.goalId !== id);
+  records.goalEntries = (records.goalEntries ?? []).filter(entry => entry.goalId !== id);
   delete records.goalVersions?.[id]; delete records.goalPeriods?.[id];
   delete records.habitHistory[id]; delete records.habitPeriods[id];
   records.habits = records.habits.filter(h => h.id !== id);

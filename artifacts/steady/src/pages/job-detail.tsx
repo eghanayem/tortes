@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'wouter';
 import { Archive, ArchiveRestore, ArrowRightLeft, Check, ChevronLeft, ChevronRight, CornerDownRight, Pencil, Play, Plus, Trash2 } from 'lucide-react';
-import type { Goal, GoalReport, Job, TrackerState } from '@workspace/api-client-react';
+import type { Goal, GoalEntry, GoalReport, Job, TrackerState } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -12,10 +12,11 @@ import {
 import { Dot, Empty, ErrorPage, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
 import { AllocationNotes, AllocationTable } from '@/components/steady/allocation';
 import { GoalDialog, JobDialog, StatusPill } from '@/components/steady/job-bits';
-import { DaysChart, GoalHistoryChart } from '@/components/steady/charts';
+import { GoalEntryDialog } from '@/components/steady/goal-entry-dialog';
+import { DaysChart, GoalHistoryChart, QuantityHistoryChart } from '@/components/steady/charts';
 import {
-  addDays, ancestry, childrenOf, describeGoal, descendantIds, effectiveEligibility, fmtDay, fmtDur, fmtPeriod, fmtPoints, fmtRate, goalWindowNoun, isEligibleDate, isEvaluative,
-  isTrackable, jobTree, parentsOf, useNotify, usePageMeta, useSteadyActions, useTracker,
+  addDays, ancestry, childrenOf, dayInTimezone, describeGoal, descendantIds, effectiveEligibility, fmtDay, fmtDur, fmtPeriod, fmtPoints, fmtRate, goalWindowNoun, isEligibleDate, isEvaluative,
+  isTrackable, jobTree, parentsOf, useNotify, usePageMeta, useSteadyActions, useTracker, zonedToIso,
 } from '@/lib/steady';
 import { cn } from '@/lib/utils';
 
@@ -26,11 +27,15 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
   const [historyOffset, setHistoryOffset] = useState(0);
   const [checkboxOffset, setCheckboxOffset] = useState(0);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [entryOpen, setEntryOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<GoalEntry | null>(null);
+  const [entryToDelete, setEntryToDelete] = useState<GoalEntry | null>(null);
   const cur = report?.current;
   const archived = !!goal.archivedAt;
   const evaluative = isEvaluative(goal);
   const started = goal.startsOn <= data.today;
-  const checked = (date: string) => data.checkins.some((c) => c.goalId === goal.id && c.date === date && c.completed);
+  const checked = (date: string) => data.checkins.some((c) => c.goalId === goal.id && c.date === date && c.completed) ||
+    data.goalEntries.some((entry) => entry.goalId === goal.id && dayInTimezone(entry.occurredAt, data.timezone) === date);
   const todayChecked = checked(data.today);
   const eligibility = effectiveEligibility(goal, job);
   const eligibleToday = isEligibleDate(eligibility, data.today);
@@ -39,10 +44,15 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
     if (date > data.today) { notify.fail('Check-ins can’t be in the future.', 'Pick another date'); return; }
     if (completed && date < goal.startsOn) { notify.fail(`This goal starts ${fmtDay(goal.startsOn)}.`, 'Before the goal began'); return; }
     if (completed && !isEligibleDate(eligibility, date)) { notify.fail('This date is excluded from the goal; it is not counted as missed.', 'Not scheduled'); return; }
-    actions.setCheckin.mutate(
-      { data: { goalId: goal.id, date, completed } },
-      { onSuccess: () => notify.ok(completed ? 'Checked off' : 'Check-in cleared', fmtDay(date)), onError: (e) => notify.fail(e) },
-    );
+    const legacy = data.checkins.find((c) => c.goalId === goal.id && c.date === date && c.completed);
+    const entry = data.goalEntries.find((e) => e.goalId === goal.id && dayInTimezone(e.occurredAt, data.timezone) === date);
+    const handlers = { onSuccess: () => notify.ok(completed ? 'Checked off' : 'Check-in cleared', fmtDay(date)), onError: (e: unknown) => notify.fail(e) };
+    if (completed) {
+      const occurredAt = date === data.today ? new Date().toISOString() : zonedToIso(date, '12:00', data.timezone);
+      if (!occurredAt) { notify.fail('Could not determine the time for that date.'); return; }
+      actions.createGoalEntry.mutate({ data: { goalId: goal.id, amount: 1, occurredAt } }, handlers);
+    } else if (legacy) actions.setCheckin.mutate({ data: { goalId: goal.id, date, completed: false } }, handlers);
+    else if (entry) actions.deleteGoalEntry.mutate({ id: entry.id }, handlers);
   };
   const patch = (data: { selected?: boolean; archived?: boolean }, msg: string) =>
     actions.updateGoal.mutate({ id: goal.id, data }, { onSuccess: () => notify.ok(msg), onError: (e) => notify.fail(e) });
@@ -57,6 +67,9 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
   const scaleMin = Math.max(1, (cur?.seconds ?? 0) / 60, ...targets.map((t) => t.minutes)) * 1.1;
   const histLimit = goal.period === 'day' ? 30 : goal.period === 'week' ? 16 : 12;
   const history = report?.history ?? [];
+  const entries = data.goalEntries.filter((e) => e.goalId === goal.id)
+    .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+  const entryBusy = actions.createGoalEntry.isPending || actions.updateGoalEntry.isPending || actions.deleteGoalEntry.isPending;
   const histEnd = Math.max(0, history.length - historyOffset * histLimit);
   const histStart = Math.max(0, histEnd - histLimit);
   const hist = history.slice(histStart, histEnd);
@@ -88,6 +101,7 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
           This {goalWindowNoun(goal)}: <span className="text-foreground">{fmtPeriod(cur.periodStart, cur.periodEnd, goal.period)}</span>
           {goal.kind === 'duration' && <> · <span className="font-mono text-foreground">{fmtDur(cur.seconds)}</span> focused</>}
           {goal.kind === 'checkbox' && cur.requiredDays != null && <> · <span className="font-mono text-foreground" data-testid={`text-goal-days-${goal.id}`}>{cur.completedDays ?? 0} of {cur.requiredDays}</span> days</>}
+          {goal.kind === 'quantity' && <> · <span className="font-mono text-foreground" data-testid={`text-goal-quantity-${goal.id}`}>{cur.quantity ?? 0} of {cur.quantityTarget ?? goal.quantityTarget} {cur.quantityUnit ?? goal.quantityUnit}</span></>}
           {cur.reachedAt && <> · reached {new Date(cur.reachedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</>}
         </p>
       )}
@@ -115,7 +129,7 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
       {goal.kind === 'checkbox' && (
         <div className="mt-4 space-y-3">
           {!archived && (
-            <Button variant={todayChecked ? 'default' : 'outline'} onClick={() => setCheck(data.today, !todayChecked)} disabled={!started || (!eligibleToday && !todayChecked) || actions.setCheckin.isPending} data-testid={`button-check-today-${goal.id}`}>
+            <Button variant={todayChecked ? 'default' : 'outline'} onClick={() => setCheck(data.today, !todayChecked)} disabled={!started || (!eligibleToday && !todayChecked) || entryBusy || actions.setCheckin.isPending} data-testid={`button-check-today-${goal.id}`}>
               <Check /> {todayChecked ? 'Done today' : !started ? `Starts ${fmtDay(goal.startsOn)}` : eligibleToday ? 'Check off today' : 'Not scheduled today'}
             </Button>
           )}
@@ -138,7 +152,7 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
                 return (
                   <button key={d} type="button" onClick={() => setCheck(d, !on)}
                     title={`${fmtDay(d, { weekday: 'short', month: 'short', day: 'numeric' })}: ${before ? 'before start' : !eligible ? on ? 'saved before schedule change; click to clear' : 'excluded from this goal' : on ? 'done' : 'not checked'}`}
-                    disabled={(before && !on) || archived || (!eligible && !on) || actions.setCheckin.isPending}
+                    disabled={(before && !on) || archived || (!eligible && !on) || entryBusy || actions.setCheckin.isPending}
                     className={cn('size-5 rounded-md border transition-transform hover:scale-110 disabled:hover:scale-100', before ? 'border-dashed border-input/60 bg-transparent' : !eligible && !on ? 'border-dashed border-input/50 bg-muted/20' : on ? 'border-transparent' : 'border-input bg-muted/60', d === data.today && 'ring-1 ring-ring ring-offset-1 ring-offset-card')}
                     style={on ? { backgroundColor: job.color } : undefined} data-testid={`button-checkin-${goal.id}-${d}`} aria-label={`Toggle ${d}`} />
                 );
@@ -151,8 +165,8 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
                 <label htmlFor={`past-${goal.id}`} className="mb-1 block text-[11px] text-muted-foreground">Any past date</label>
                 <Input id={`past-${goal.id}`} type="date" className="w-44" value={pastDate} max={data.today} onChange={(e) => setPastDate(e.target.value)} data-testid={`input-past-date-${goal.id}`} />
               </div>
-              <Button variant="outline" size="sm" disabled={!pastDate || pastDate < goal.startsOn || !isEligibleDate(eligibility, pastDate) || actions.setCheckin.isPending} onClick={() => setCheck(pastDate, true)} data-testid={`button-past-done-${goal.id}`}>Mark done</Button>
-              <Button variant="ghost" size="sm" disabled={!pastDate || (!checked(pastDate) && (pastDate < goal.startsOn || !isEligibleDate(eligibility, pastDate))) || actions.setCheckin.isPending} onClick={() => setCheck(pastDate, false)} data-testid={`button-past-clear-${goal.id}`}>Clear</Button>
+              <Button variant="outline" size="sm" disabled={!pastDate || checked(pastDate) || pastDate < goal.startsOn || !isEligibleDate(eligibility, pastDate) || entryBusy || actions.setCheckin.isPending} onClick={() => setCheck(pastDate, true)} data-testid={`button-past-done-${goal.id}`}>Mark done</Button>
+              <Button variant="ghost" size="sm" disabled={!pastDate || (!checked(pastDate) && (pastDate < goal.startsOn || !isEligibleDate(eligibility, pastDate))) || entryBusy || actions.setCheckin.isPending} onClick={() => setCheck(pastDate, false)} data-testid={`button-past-clear-${goal.id}`}>Clear</Button>
               {pastDate && <span className="pb-2 text-xs text-muted-foreground">{checked(pastDate) ? 'currently done' : 'currently not checked'}</span>}
             </div>
           )}
@@ -189,12 +203,98 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
           </ul>
         </div>
       )}
+      {goal.kind === 'quantity' && history.length > 0 && (
+        <div className="mt-4">
+          <p className="mb-1.5 text-[11px] text-muted-foreground">Quantity per {goalWindowNoun(goal)}</p>
+          <QuantityHistoryChart history={hist} unit={cur?.quantityUnit ?? goal.quantityUnit ?? 'items'} target={cur?.quantityTarget ?? goal.quantityTarget ?? 1} color={job.color} period={goal.period} />
+        </div>
+      )}
+      {(goal.kind === 'quantity' || goal.kind === 'checkbox') && (
+        <div className="mt-4 space-y-2" data-testid={`panel-entry-history-${goal.id}`}>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium">Completion history</p>
+            {!archived && <Button size="sm" variant="outline" onClick={() => { setEditingEntry(null); setEntryOpen(true); }} disabled={entryBusy} data-testid={`button-log-entry-${goal.id}`}>Log completion</Button>}
+          </div>
+          {entries.length === 0 ? <p className="text-xs text-muted-foreground">No editable completion entries yet. Older checkbox history remains in the calendar above.</p> : (
+            <ul className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+              {entries.slice(0, 24).map((entry) => {
+                const session = entry.sessionId ? [...data.sessions, ...(data.activeSession ? [data.activeSession] : [])].find((s) => s.id === entry.sessionId) : undefined;
+                return (
+                  <li key={entry.id} className="flex items-center gap-2 rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs" data-testid={`row-goal-entry-${entry.id}`}>
+                    <span className="min-w-0 flex-1 truncate">
+                      {new Date(entry.occurredAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                      {goal.kind === 'quantity' && <> · {entry.amount} {goal.quantityUnit}</>}
+                      {session && <span className="text-muted-foreground"> · timed</span>}
+                    </span>
+                    {!archived && <>
+                      <Button size="sm" variant="ghost" onClick={() => { setEditingEntry(entry); setEntryOpen(true); }} disabled={entryBusy} data-testid={`button-edit-entry-${entry.id}`}>Edit</Button>
+                      <Button size="icon" variant="ghost" className="size-7" aria-label="Delete completion" onClick={() => setEntryToDelete(entry)} disabled={entryBusy} data-testid={`button-delete-entry-${entry.id}`}><Trash2 /></Button>
+                    </>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+      {(goal.kind === 'quantity' || goal.kind === 'checkbox') && !archived && (
+        <GoalEntryDialog open={entryOpen} onOpenChange={setEntryOpen} goal={goal} job={job} data={data} entry={editingEntry} />
+      )}
+      <AlertDialog open={!!entryToDelete} onOpenChange={(open) => { if (!open) setEntryToDelete(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this completion?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {entryToDelete?.ownsSession
+                ? 'This completion owns a timed session. Deleting it also removes that time and its calendar event.'
+                : 'This removes only the completion. Any linked session and its tracked time stay recorded.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep completion</AlertDialogCancel>
+            <AlertDialogAction onClick={(e) => {
+              e.preventDefault();
+              if (!entryToDelete) return;
+              actions.deleteGoalEntry.mutate({ id: entryToDelete.id }, {
+                onSuccess: () => { notify.ok('Completion deleted'); setEntryToDelete(null); },
+                onError: (error) => notify.fail(error),
+              });
+            }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              {actions.deleteGoalEntry.isPending ? 'Deleting…' : 'Delete completion'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {report && evaluative && (
         <p className="mt-3 text-xs text-muted-foreground">
           {report.eligiblePeriods > 0
             ? <>Met <span className="font-mono text-foreground">{report.completedPeriods}</span> of <span className="font-mono text-foreground">{report.eligiblePeriods}</span> closed {goalWindowNoun(goal)}s · {fmtRate(report.consistencyRate)}</>
             : `No closed ${goalWindowNoun(goal)}s yet. The current one isn’t scored until it ends.`}
         </p>
+      )}
+      {report && evaluative && (
+        <div className="mt-3 rounded-xl bg-muted/40 p-3" data-testid={`panel-streaks-${goal.id}`}>
+          <p className="text-xs font-medium">Streaks · {goalWindowNoun(goal)} periods</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Current successful streak: <span className="font-mono text-foreground">{report.streaks.currentSuccessful}</span>
+            {' · '}best: <span className="font-mono text-foreground">{report.streaks.bestSuccessful}</span>
+            {' · '}successful runs: <span className="font-mono text-foreground">{report.streaks.successfulRunCount}</span>
+            {' · '}shortest successful: <span className="font-mono text-foreground">{report.streaks.shortestSuccessful ?? '—'}</span>
+            {' · '}longest missed/over-limit run: <span className="font-mono text-foreground">{report.streaks.longestMissed}</span>
+          </p>
+          {report.streaks.periodPending && <p className="mt-1 text-[11px] text-muted-foreground">The current period is still open. Open periods are not counted as missed; only closed periods enter the streak history.</p>}
+          {report.streaks.successfulRuns.length > 0 && (
+            <ul className="mt-2 max-h-24 space-y-1 overflow-y-auto text-[11px] text-muted-foreground" data-testid={`list-streak-runs-${goal.id}`}>
+              {[...report.streaks.successfulRuns].reverse().slice(0, 8).map((run, i) => (
+                <li key={`${run.start}-${i}`} className="flex justify-between gap-2">
+                  <span>{fmtDay(run.start)} – {fmtDay(run.end)}</span>
+                  <span className="font-mono text-foreground">{run.periods} met</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {report.streaks.successfulRunCount === 0 && <p className="mt-1 text-[11px] text-muted-foreground">No completed successful runs yet. Inactive and excluded periods are neutral.</p>}
+        </div>
       )}
       <AlertDialog open={deleteConfirm} onOpenChange={setDeleteConfirm}>
         <AlertDialogContent>
@@ -248,7 +348,9 @@ export default function JobDetailPage() {
   const children = childrenOf(data.jobs, job.id);
   const descendants = descendantIds(data.jobs, job.id);
   const memberships = parentsOf(job).map((id) => data.jobs.find((j) => j.id === id)).filter((j): j is Job => !!j);
-  const trackable = isTrackable(data.jobs, job);
+  const groupingOnly = !isTrackable(data.jobs, job);
+  const clockInDisabled = job.clockInEnabled === false;
+  const trackable = !groupingOnly && !clockInDisabled;
   const liveChildren = children.filter((j) => !j.archivedAt);
   const goals = data.goals.filter((g) => g.jobId === job.id);
   const liveGoals = goals.filter((g) => !g.archivedAt);
@@ -298,10 +400,11 @@ export default function JobDetailPage() {
         </Button>
       </PageHeader>
 
-      {(memberships.length > 1 || (!trackable && !job.archivedAt) || job.archivedAt) && (
+      {(memberships.length > 1 || (groupingOnly && !job.archivedAt) || (clockInDisabled && !job.archivedAt) || job.archivedAt) && (
         <div className="rise mb-4 space-y-1 text-xs text-muted-foreground">
           {memberships.length > 1 && <p data-testid="text-job-memberships">Inside {memberships.map((m, i) => <span key={m.id}>{i > 0 && ' and '}<Link href={`/jobs/${m.id}`} className="text-foreground hover:text-primary">{m.name}</Link></span>)}. Its time counts toward each.</p>}
-          {!trackable && !job.archivedAt && <p>Grouping only: clock in to one of its sub-jobs. Turn on direct time in Edit to change this.</p>}
+          {groupingOnly && !job.archivedAt && <p>Grouping only: clock in to one of its sub-jobs. Turn on direct time in Edit to change this.</p>}
+          {clockInDisabled && !job.archivedAt && <p>Clock-in is disabled for this job. Checkbox and quantity entries remain available; turn it back on in Edit to use timers and schedules.</p>}
           {job.archivedAt && <p>Archived: no new timers, entries or schedules. <Link href="/archive" className="text-primary hover:underline" data-testid="link-job-archive">Manage in the archive</Link>, including permanent deletion.</p>}
         </div>
       )}

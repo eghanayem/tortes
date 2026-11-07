@@ -87,3 +87,40 @@ export function GoalHistoryChart({ history, targets, period, color }: { history:
     </div>
   );
 }
+
+export function QuantityHistoryChart({
+  history, unit, target, color, period,
+}: { history: GoalPeriod[]; unit: string; target: number; color: string; period: Period }) {
+  const rows = history.map((h, i) => ({
+    ...h, key: `${h.periodStart}-${i}`, amount: h.quantity ?? 0,
+  }));
+  const max = Math.max(1, target, ...rows.map((r) => r.amount));
+  return (
+    <div className="h-44 w-full" data-testid="chart-quantity-history">
+      <ResponsiveContainer>
+        <BarChart data={rows} margin={{ top: 8, right: 4, left: -8, bottom: 0 }}>
+          <CartesianGrid vertical={false} stroke="hsl(36 22% 85%)" strokeDasharray="3 4" />
+          <XAxis dataKey="periodStart" tick={axis} tickLine={false} axisLine={{ stroke: 'hsl(36 18% 75%)' }} minTickGap={14}
+            tickFormatter={(d: string) => fmtPeriodTick(d, period)} />
+          <YAxis tick={axis} tickLine={false} axisLine={false} domain={[0, Math.ceil(max * 1.1)]} width={38} allowDecimals={false} />
+          <Tooltip cursor={{ fill: 'hsl(36 26% 91%)' }} content={({ active, payload }) => {
+            if (!active || !payload?.length) return null;
+            const row = payload[0].payload as (typeof rows)[number];
+            return (
+              <div className="rounded-lg border border-popover-border bg-popover px-3 py-2 text-xs shadow-md">
+                <p className="font-medium">{fmtPeriod(row.periodStart, row.periodEnd, period)}</p>
+                <p className="font-mono tabular">{row.amount} {unit}</p>
+                <p className="text-muted-foreground">{STATUS_META[row.status].label}{row.closed ? ' · closed' : ' · still open'}</p>
+              </div>
+            );
+          }} />
+          <ReferenceLine y={target} stroke={ROLE_STROKE.minimum} strokeDasharray="6 3" ifOverflow="extendDomain" />
+          <Bar dataKey="amount" radius={[4, 4, 0, 0]} maxBarSize={28}>
+            {rows.map((r) => <Cell key={r.key} fill={r.status === 'inactive' || r.status === 'reference' ? color : STATUS_META[r.status].fill} fillOpacity={r.closed ? 1 : 0.5} />)}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+      <p className="mt-1 text-[11px] text-muted-foreground">Each bar is one {unit} total in its native goal period. Dashed line marks {target} {unit}.</p>
+    </div>
+  );
+}

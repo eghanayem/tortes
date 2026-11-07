@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { GoalPeriod } from './goalPeriod';
+import type { StreakSummary } from './streakSummary';
 
 export interface GoalReport {
   goalId: string;
@@ -15,4 +16,5 @@ export interface GoalReport {
   eligiblePeriods: number;
   /** @nullable */
   consistencyRate: number | null;
+  streaks: StreakSummary;
 }

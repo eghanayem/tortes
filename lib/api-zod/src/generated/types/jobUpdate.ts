@@ -21,6 +21,7 @@ export interface JobUpdate {
   parentId?: string | null;
   parentIds?: string[];
   trackDirect?: boolean;
+  clockInEnabled?: boolean;
   eligibility?: DateEligibility;
   goalMode?: JobUpdateGoalMode;
   archived?: boolean;

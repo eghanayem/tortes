@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CreateScheduleBody, UpdateScheduleBody, UpdateScheduleParams, DeleteScheduleParams } from "@workspace/api-zod";
 import type { MutationRegistrar } from "./jobs";
-import { canTrackJob } from "../lib/jobs-model";
+import { canClockInJob } from "../lib/jobs-model";
 import { requireValue, checkName } from "../lib/tracker-records";
 import { occurrence, recurrenceIndex, validateRecurrence } from "../lib/recurrence";
 import { migrateNotes, setScheduleNotes } from "../lib/session-notes";
@@ -9,7 +9,7 @@ import { scheduleCutoff, validateScheduleEnding } from "../lib/schedule-ending";
 
 export function installScheduleRoutes(mutate: MutationRegistrar): void {
   mutate("post", "/steady/schedules", CreateScheduleBody, (records, input) => {
-    canTrackJob(records, input.jobId);
+    canClockInJob(records, input.jobId);
     validateRecurrence(input.every, input.timezone);
     requireValue(Number.isFinite(Date.parse(input.start)), "Choose a valid schedule start.");
     requireValue(Date.parse(input.start) === Date.parse(input.every.anchor), "The recurrence anchor must equal the schedule start.");
@@ -43,7 +43,7 @@ export function installScheduleRoutes(mutate: MutationRegistrar): void {
     }
     if (input.enabled !== undefined && input.enabled !== schedule.enabled) {
       if (input.enabled) {
-        canTrackJob(records, schedule.jobId);
+        canClockInJob(records, schedule.jobId);
         // Resuming never fills the period for which the schedule was paused.
         const index = Math.max(records.scheduleCursors?.[id] ?? 0,
           recurrenceIndex(schedule.every, Date.now(), schedule.timezone) + 1);

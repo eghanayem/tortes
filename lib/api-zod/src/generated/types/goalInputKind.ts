@@ -12,4 +12,5 @@ export type GoalInputKind = typeof GoalInputKind[keyof typeof GoalInputKind];
 export const GoalInputKind = {
   duration: 'duration',
   checkbox: 'checkbox',
+  quantity: 'quantity',
 } as const;

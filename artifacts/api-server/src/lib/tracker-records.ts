@@ -22,8 +22,10 @@ export type Records = {
   jobs?: Snapshot["jobs"];
   goals?: Snapshot["goals"];
   checkins?: Snapshot["checkins"];
+  goalEntries?: Snapshot["goalEntries"];
   goalVersions?: Record<string, {
     effectiveOn: string; targets: Snapshot["goals"][number]["targets"]; selected: boolean;
+    quantityTarget?: number; quantityUnit?: string;
   }[]>;
   goalPeriods?: Record<string, { start: string; end: string | null }[]>;
   jobModes?: Record<string, { effectiveOn: string; mode: "any" | "all" }[]>;
@@ -45,7 +47,7 @@ export function initialRecords(timezone: string): Records {
     timezone, weekStartsOn: 0, weekStartHistory: [{ effectiveOn: "2000-01-01", day: 0 }],
     activities: [], groups: [], sessions: [], habits: [],
     habitHistory: {}, habitPeriods: {}, activePeriods: {},
-    schemaVersion: 2, jobs: [], goals: [], checkins: [], goalVersions: {},
+    schemaVersion: 2, jobs: [], goals: [], checkins: [], goalEntries: [], goalVersions: {},
     goalPeriods: {}, jobModes: {},
   };
 }
