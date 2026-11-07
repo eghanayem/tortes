@@ -66,20 +66,22 @@ export function recurrenceIndex(r: Recurrence, instant: number, zone: string): n
   return index;
 }
 export function goalWindow(goal: Snapshot["goals"][number], instant: number, zone: string, preferences?: Pick<Records, "weekStartsOn" | "weekStartHistory">):
-  { start: number; end: number; from: string; to: string; index: number; partial?: boolean; nominalSeconds?: number } {
+  { start: number; end: number; from: string; to: string; index: number; partial?: boolean; nominalSeconds?: number; nominalStart?: number; nominalEnd?: number } {
   if (goal.recurrence) {
     const index = recurrenceIndex(goal.recurrence, instant, zone);
     const start = occurrence(goal.recurrence, index, zone), end = occurrence(goal.recurrence, index + 1, zone);
-    return { start, end, from: new Date(start).toISOString(), to: new Date(end).toISOString(), index };
+    return { start, end, from: new Date(start).toISOString(), to: new Date(end).toISOString(), index, nominalStart: start, nominalEnd: end };
   }
   const date = dayKey(instant, zone);
   let from = date, to = addDays(date, 1);
+  let nominalFrom = from, nominalTo = to;
   let partial = false, nominalSeconds: number | undefined;
   if (goal.period === "week") {
     const history = preferences?.weekStartHistory ?? [{ effectiveOn: "2000-01-01", day: preferences?.weekStartsOn ?? 0 }];
     const revision = [...history].reverse().find(v => v.effectiveOn <= date) ?? history[0]!;
     const next = history.find(v => v.effectiveOn > date);
     from = startOfWeek(date, revision.day); to = addDays(from, 7);
+    nominalFrom = from; nominalTo = to;
     nominalSeconds = (midnight(to, zone) - midnight(from, zone)) / 1000;
     if (from < revision.effectiveOn) { from = revision.effectiveOn; partial = true; }
     if (next && to > next.effectiveOn) { to = next.effectiveOn; partial = true; }
@@ -87,6 +89,8 @@ export function goalWindow(goal: Snapshot["goals"][number], instant: number, zon
   if (goal.period === "month") {
     from = `${date.slice(0, 7)}-01`;
     const d = new Date(`${from}T12:00Z`); d.setUTCMonth(d.getUTCMonth() + 1); to = d.toISOString().slice(0, 10);
+    nominalFrom = from; nominalTo = to;
   }
-  return { start: midnight(from, zone), end: midnight(to, zone), from, to, index: 0, partial, nominalSeconds };
+  return { start: midnight(from, zone), end: midnight(to, zone), from, to, index: 0, partial, nominalSeconds,
+    nominalStart: midnight(nominalFrom, zone), nominalEnd: midnight(nominalTo, zone) };
 }

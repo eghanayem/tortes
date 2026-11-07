@@ -137,17 +137,20 @@ export function installJobRoutes(mutate: MutationRegistrar): void {
 
   mutate("put", "/steady/checkins", SetGoalCheckinBody, (records, input) => {
     const goal = goalById(records, input.goalId);
-    jobById(records, goal.jobId);
     requireValue(goal.kind === "checkbox", "Only checkbox goals can be checked off manually.");
-    requireValue(validDay(input.date) && input.date >= goal.startsOn, "Choose a scheduled date on or after the goal starts.");
+    requireValue(validDay(input.date), "Choose a valid calendar date.");
     requireValue(input.date <= dayKey(Date.now(), records.timezone), "Future days cannot be checked off.");
     const periods = records.goalPeriods?.[goal.id] ?? [{ start: goal.startsOn, end: null }];
-    requireValue(periods.some(p => input.date >= p.start && (!p.end || input.date <= p.end)),
-      "This goal was not scheduled on that date.");
-    requireValue(!input.completed || (!goal.archivedAt && goalEligibleOn(records, goal, input.date)),
-      "This date is excluded or the goal is archived. Existing check-ins are kept; you can still clear them.");
     const checkins = records.checkins ??= [];
     const existing = checkins.find(c => c.goalId === goal.id && c.date === input.date);
+    if (!input.completed && !existing) return;
+    jobById(records, goal.jobId, !input.completed && !!existing);
+    if (input.completed) {
+      requireValue(input.date >= goal.startsOn && periods.some(p => input.date >= p.start && (!p.end || input.date <= p.end)),
+        "This goal was not scheduled on that date.");
+      requireValue(!goal.archivedAt && goalEligibleOn(records, goal, input.date),
+        "This date is excluded or the goal is archived. Existing check-ins are kept; you can still clear them.");
+    }
     if (existing) {
       // Repeated completion requests retain the original achieved timestamp.
       if (existing.completed !== input.completed) {

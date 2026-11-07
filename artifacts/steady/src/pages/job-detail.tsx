@@ -1,16 +1,20 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'wouter';
-import { Archive, ArchiveRestore, ArrowRightLeft, Check, ChevronLeft, ChevronRight, CornerDownRight, Pencil, Play, Plus } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowRightLeft, Check, ChevronLeft, ChevronRight, CornerDownRight, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import type { Goal, GoalReport, Job, TrackerState } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Dot, Empty, ErrorPage, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
 import { AllocationNotes, AllocationTable } from '@/components/steady/allocation';
 import { GoalDialog, JobDialog, StatusPill } from '@/components/steady/job-bits';
 import { DaysChart, GoalHistoryChart } from '@/components/steady/charts';
 import {
-  addDays, ancestry, childrenOf, describeGoal, descendantIds, fmtDay, fmtDur, fmtPeriod, fmtPoints, fmtRate, goalWindowNoun, isEvaluative,
+  addDays, ancestry, childrenOf, describeGoal, descendantIds, effectiveEligibility, fmtDay, fmtDur, fmtPeriod, fmtPoints, fmtRate, goalWindowNoun, isEligibleDate, isEvaluative,
   isTrackable, jobTree, parentsOf, useNotify, usePageMeta, useSteadyActions, useTracker,
 } from '@/lib/steady';
 import { cn } from '@/lib/utils';
@@ -21,16 +25,20 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
   const [pastDate, setPastDate] = useState(addDays(data.today, -1));
   const [historyOffset, setHistoryOffset] = useState(0);
   const [checkboxOffset, setCheckboxOffset] = useState(0);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
   const cur = report?.current;
   const archived = !!goal.archivedAt;
   const evaluative = isEvaluative(goal);
   const started = goal.startsOn <= data.today;
   const checked = (date: string) => data.checkins.some((c) => c.goalId === goal.id && c.date === date && c.completed);
   const todayChecked = checked(data.today);
+  const eligibility = effectiveEligibility(goal, job);
+  const eligibleToday = isEligibleDate(eligibility, data.today);
 
   const setCheck = (date: string, completed: boolean) => {
     if (date > data.today) { notify.fail('Check-ins can’t be in the future.', 'Pick another date'); return; }
-    if (date < goal.startsOn) { notify.fail(`This goal starts ${fmtDay(goal.startsOn)}.`, 'Before the goal began'); return; }
+    if (completed && date < goal.startsOn) { notify.fail(`This goal starts ${fmtDay(goal.startsOn)}.`, 'Before the goal began'); return; }
+    if (completed && !isEligibleDate(eligibility, date)) { notify.fail('This date is excluded from the goal; it is not counted as missed.', 'Not scheduled'); return; }
     actions.setCheckin.mutate(
       { data: { goalId: goal.id, date, completed } },
       { onSuccess: () => notify.ok(completed ? 'Checked off' : 'Check-in cleared', fmtDay(date)), onError: (e) => notify.fail(e) },
@@ -38,6 +46,10 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
   };
   const patch = (data: { selected?: boolean; archived?: boolean }, msg: string) =>
     actions.updateGoal.mutate({ id: goal.id, data }, { onSuccess: () => notify.ok(msg), onError: (e) => notify.fail(e) });
+  const permanentlyDelete = () => actions.deleteGoal.mutate({ id: goal.id }, {
+    onSuccess: () => { notify.ok('Goal deleted', 'Its check-ins and goal history were removed. Work sessions stay recorded.'); setDeleteConfirm(false); },
+    onError: (e) => notify.fail(e, 'Could not delete goal'),
+  });
 
   const targets = goal.targets ?? [];
   const maxT = targets.find((t) => t.role === 'maximum');
@@ -66,6 +78,8 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
           {!archived && <Button size="icon" variant="ghost" onClick={onEdit} aria-label="Edit goal" data-testid={`button-edit-goal-${goal.id}`}><Pencil /></Button>}
           <Button size="icon" variant="ghost" onClick={() => patch({ archived: !archived }, archived ? 'Goal restored' : 'Goal archived; its history stays')} disabled={actions.updateGoal.isPending}
             aria-label={archived ? 'Restore goal' : 'Archive goal'} data-testid={`button-archive-goal-${goal.id}`}>{archived ? <ArchiveRestore /> : <Archive />}</Button>
+          {archived && <Button size="icon" variant="ghost" onClick={() => setDeleteConfirm(true)} disabled={actions.deleteGoal.isPending}
+            aria-label="Permanently delete archived goal" data-testid={`button-delete-goal-${goal.id}`}><Trash2 /></Button>}
         </div>
       </div>
 
@@ -101,10 +115,11 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
       {goal.kind === 'checkbox' && (
         <div className="mt-4 space-y-3">
           {!archived && (
-            <Button variant={todayChecked ? 'default' : 'outline'} onClick={() => setCheck(data.today, !todayChecked)} disabled={!started || actions.setCheckin.isPending} data-testid={`button-check-today-${goal.id}`}>
-              <Check /> {todayChecked ? 'Done today' : started ? 'Check off today' : `Starts ${fmtDay(goal.startsOn)}`}
+            <Button variant={todayChecked ? 'default' : 'outline'} onClick={() => setCheck(data.today, !todayChecked)} disabled={!started || (!eligibleToday && !todayChecked) || actions.setCheckin.isPending} data-testid={`button-check-today-${goal.id}`}>
+              <Check /> {todayChecked ? 'Done today' : !started ? `Starts ${fmtDay(goal.startsOn)}` : eligibleToday ? 'Check off today' : 'Not scheduled today'}
             </Button>
           )}
+          {!archived && !eligibleToday && <p className="text-xs text-muted-foreground" data-testid={`text-goal-excluded-today-${goal.id}`}>Today is outside this goal’s schedule. It is not counted as a missed day.</p>}
           <div>
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <p className="text-[11px] text-muted-foreground">{fmtDay(recentDays[0])} – {fmtDay(checkboxEnd)}</p>
@@ -119,10 +134,12 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
               {recentDays.map((d) => {
                 const before = d < goal.startsOn;
                 const on = checked(d);
+                const eligible = isEligibleDate(eligibility, d);
                 return (
-                  <button key={d} type="button" disabled={before || archived || actions.setCheckin.isPending} onClick={() => setCheck(d, !on)}
-                    title={`${fmtDay(d, { weekday: 'short', month: 'short', day: 'numeric' })}: ${before ? 'before start' : on ? 'done' : 'not checked'}`}
-                    className={cn('size-5 rounded-md border transition-transform hover:scale-110 disabled:hover:scale-100', before ? 'border-dashed border-input/60 bg-transparent' : on ? 'border-transparent' : 'border-input bg-muted/60', d === data.today && 'ring-1 ring-ring ring-offset-1 ring-offset-card')}
+                  <button key={d} type="button" onClick={() => setCheck(d, !on)}
+                    title={`${fmtDay(d, { weekday: 'short', month: 'short', day: 'numeric' })}: ${before ? 'before start' : !eligible ? on ? 'saved before schedule change; click to clear' : 'excluded from this goal' : on ? 'done' : 'not checked'}`}
+                    disabled={(before && !on) || archived || (!eligible && !on) || actions.setCheckin.isPending}
+                    className={cn('size-5 rounded-md border transition-transform hover:scale-110 disabled:hover:scale-100', before ? 'border-dashed border-input/60 bg-transparent' : !eligible && !on ? 'border-dashed border-input/50 bg-muted/20' : on ? 'border-transparent' : 'border-input bg-muted/60', d === data.today && 'ring-1 ring-ring ring-offset-1 ring-offset-card')}
                     style={on ? { backgroundColor: job.color } : undefined} data-testid={`button-checkin-${goal.id}-${d}`} aria-label={`Toggle ${d}`} />
                 );
               })}
@@ -132,10 +149,10 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
             <div className="flex flex-wrap items-end gap-2">
               <div>
                 <label htmlFor={`past-${goal.id}`} className="mb-1 block text-[11px] text-muted-foreground">Any past date</label>
-                <Input id={`past-${goal.id}`} type="date" className="w-44" value={pastDate} min={goal.startsOn} max={data.today} onChange={(e) => setPastDate(e.target.value)} data-testid={`input-past-date-${goal.id}`} />
+                <Input id={`past-${goal.id}`} type="date" className="w-44" value={pastDate} max={data.today} onChange={(e) => setPastDate(e.target.value)} data-testid={`input-past-date-${goal.id}`} />
               </div>
-              <Button variant="outline" size="sm" disabled={!pastDate || actions.setCheckin.isPending} onClick={() => setCheck(pastDate, true)} data-testid={`button-past-done-${goal.id}`}>Mark done</Button>
-              <Button variant="ghost" size="sm" disabled={!pastDate || actions.setCheckin.isPending} onClick={() => setCheck(pastDate, false)} data-testid={`button-past-clear-${goal.id}`}>Clear</Button>
+              <Button variant="outline" size="sm" disabled={!pastDate || pastDate < goal.startsOn || !isEligibleDate(eligibility, pastDate) || actions.setCheckin.isPending} onClick={() => setCheck(pastDate, true)} data-testid={`button-past-done-${goal.id}`}>Mark done</Button>
+              <Button variant="ghost" size="sm" disabled={!pastDate || (!checked(pastDate) && (pastDate < goal.startsOn || !isEligibleDate(eligibility, pastDate))) || actions.setCheckin.isPending} onClick={() => setCheck(pastDate, false)} data-testid={`button-past-clear-${goal.id}`}>Clear</Button>
               {pastDate && <span className="pb-2 text-xs text-muted-foreground">{checked(pastDate) ? 'currently done' : 'currently not checked'}</span>}
             </div>
           )}
@@ -179,6 +196,23 @@ function GoalCard({ goal, report, job, data, onEdit }: { goal: Goal; report?: Go
             : `No closed ${goalWindowNoun(goal)}s yet. The current one isn’t scored until it ends.`}
         </p>
       )}
+      <AlertDialog open={deleteConfirm} onOpenChange={setDeleteConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-display text-2xl font-medium">Permanently delete “{goal.name}”?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes the archived goal, its check-ins, and its goal history. Work sessions and other goals for {job.name} remain. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid={`button-cancel-delete-goal-${goal.id}`}>Keep it archived</AlertDialogCancel>
+            <AlertDialogAction onClick={(e) => { e.preventDefault(); permanentlyDelete(); }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90" data-testid={`button-confirm-delete-goal-${goal.id}`}>
+              {actions.deleteGoal.isPending ? 'Deleting…' : 'Delete goal and history'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </li>
   );
 }

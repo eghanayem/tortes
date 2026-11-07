@@ -14,12 +14,14 @@ import {
 import { Dot, ErrorPage, FieldLabel, FormError, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
 import { JobSelect } from '@/components/steady/job-bits';
 import {
-  UNIT_LABEL, browserTimezone, combineLocal, errMsg, fmtDateTime, fmtDur, fmtEvery, isTrackable, splitLocal,
+  UNIT_LABEL, browserTimezone, combineLocal, errMsg, fmtDur, fmtEvery, fmtInZone,
+  isTrackable, isoToZoned, splitLocal, zonedToIso,
   useNotify, usePageMeta, useSteadyActions, useTracker,
 } from '@/lib/steady';
 import { cn } from '@/lib/utils';
 
-type Draft = { jobId: string; name: string; date: string; time: string; hours: string; minutes: string; count: string; unit: RecurrenceUnit; noteEntries: SessionNote[] };
+type EndMode = 'never' | 'date' | 'datetime';
+type Draft = { jobId: string; name: string; date: string; time: string; hours: string; minutes: string; count: string; unit: RecurrenceUnit; endMode: EndMode; endDate: string; endTime: string; noteEntries: SessionNote[] };
 
 function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean; onOpenChange: (o: boolean) => void; jobs: Job[]; schedule: Schedule | null }) {
   const actions = useSteadyActions();
@@ -27,10 +29,18 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
   const init = (): Draft => {
     if (schedule) {
       const s = splitLocal(schedule.start);
-      return { jobId: schedule.jobId, name: schedule.name, date: s.date, time: s.time, hours: String(Math.floor(schedule.durationMinutes / 60)), minutes: String(schedule.durationMinutes % 60), count: String(schedule.every.count), unit: schedule.every.unit, noteEntries: schedule.noteEntries ?? [] };
+      const ending = schedule.endsAt ? isoToZoned(schedule.endsAt, schedule.timezone) : null;
+      return {
+        jobId: schedule.jobId, name: schedule.name, date: s.date, time: s.time,
+        hours: String(Math.floor(schedule.durationMinutes / 60)), minutes: String(schedule.durationMinutes % 60),
+        count: String(schedule.every.count), unit: schedule.every.unit,
+        endMode: schedule.endsOn ? 'date' : ending ? 'datetime' : 'never',
+        endDate: schedule.endsOn ?? ending?.date ?? '', endTime: ending?.time ?? '17:00',
+        noteEntries: schedule.noteEntries ?? [],
+      };
     }
     const s = splitLocal(new Date(Date.now() + 3600_000));
-    return { jobId: '', name: '', date: s.date, time: `${s.time.slice(0, 2)}:00`, hours: '1', minutes: '0', count: '1', unit: 'week', noteEntries: [] };
+    return { jobId: '', name: '', date: s.date, time: `${s.time.slice(0, 2)}:00`, hours: '1', minutes: '0', count: '1', unit: 'week', endMode: 'never', endDate: s.date, endTime: '17:00', noteEntries: [] };
   };
   const [d, setD] = useState<Draft>(init);
   const [error, setError] = useState<string | null>(null);
@@ -50,9 +60,21 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
     const noteEntries = cleanNotes(d.noteEntries);
     const nerr = validateNotes(noteEntries);
     if (nerr) return setError(nerr);
+    let endsOn: string | null = null;
+    let endsAt: string | null = null;
+    if (d.endMode === 'date') {
+      const parsed = new Date(`${d.endDate}T12:00:00Z`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.endDate) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== d.endDate) return setError('Choose a valid final date.');
+      endsOn = d.endDate;
+    } else if (d.endMode === 'datetime') {
+      endsAt = zonedToIso(d.endDate, d.endTime, schedule?.timezone ?? browserTimezone);
+      if (!endsAt || isoToZoned(endsAt, schedule?.timezone ?? browserTimezone).date !== d.endDate ||
+        isoToZoned(endsAt, schedule?.timezone ?? browserTimezone).time !== d.endTime)
+        return setError('That date and time does not exist in this schedule’s timezone. Choose another time.');
+    }
     const h = { onSuccess: () => { notify.ok(editing ? 'Schedule updated' : 'Schedule created', editing ? undefined : 'Entries appear after each occurrence ends.'); onOpenChange(false); }, onError: (e: unknown) => setError(errMsg(e)) };
     if (schedule) {
-      actions.updateSchedule.mutate({ id: schedule.id, data: { name, notes: '', noteEntries } }, h);
+      actions.updateSchedule.mutate({ id: schedule.id, data: { name, notes: '', noteEntries, endsOn, endsAt } }, h);
       return;
     }
     if (!d.jobId) return setError('Choose a job.');
@@ -63,7 +85,7 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
     if (dur > 525600) return setError('One occurrence can last at most a year.');
     if (!Number.isInteger(countN) || countN < 1 || countN > 10000) return setError('Repeat every 1 to 10,000 units, in whole numbers.');
     actions.createSchedule.mutate({
-      data: { jobId: d.jobId, name, start, durationMinutes: Math.round(dur), every: { count: countN, unit: d.unit, anchor: start }, timezone: browserTimezone, notes: '', noteEntries },
+      data: { jobId: d.jobId, name, start, durationMinutes: Math.round(dur), every: { count: countN, unit: d.unit, anchor: start }, timezone: browserTimezone, endsOn, endsAt, notes: '', noteEntries },
     }, h);
   };
 
@@ -73,7 +95,7 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
         <DialogHeader>
           <DialogTitle className="font-display text-2xl font-medium">{editing ? 'Edit schedule' : 'New schedule'}</DialogTitle>
           <DialogDescription>
-            {editing ? 'Name and notes can change; note changes apply to future entries only. Timing stays fixed so past entries keep their meaning; to change timing, create a new schedule.' : 'A planned, repeating block that Steady records for you once each occurrence has ended.'}
+            {editing ? 'Change the final occurrence or leave the schedule open-ended. Earlier recorded sessions are never removed. Name and notes still apply only to future entries.' : 'A planned, repeating block that Steady records for you once each occurrence has ended.'}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
@@ -110,6 +132,42 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
               </div>
             </>
           )}
+          <div className="space-y-2 rounded-xl border border-input bg-muted/20 p-3">
+            <div>
+              <FieldLabel htmlFor="sch-end-mode">Stop repeating</FieldLabel>
+              <Select value={d.endMode} onValueChange={(v) => setD({ ...d, endMode: v as EndMode })}>
+                <SelectTrigger id="sch-end-mode" data-testid="select-schedule-ending"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="never">Never</SelectItem>
+                  <SelectItem value="date">After a date</SelectItem>
+                  <SelectItem value="datetime">After a date and time</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {d.endMode !== 'never' && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <FieldLabel htmlFor="sch-end-date">{d.endMode === 'date' ? 'Last day' : 'Final start cutoff'}</FieldLabel>
+                  <Input id="sch-end-date" type="date" min="2000-01-01" value={d.endDate}
+                    onChange={(e) => setD({ ...d, endDate: e.target.value })} data-testid="input-schedule-end-date" />
+                </div>
+                {d.endMode === 'datetime' && (
+                  <div>
+                    <FieldLabel htmlFor="sch-end-time">At</FieldLabel>
+                    <Input id="sch-end-time" type="time" value={d.endTime}
+                      onChange={(e) => setD({ ...d, endTime: e.target.value })} data-testid="input-schedule-end-time" />
+                  </div>
+                )}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {d.endMode === 'date'
+                ? 'The selected day is included in the schedule’s timezone. A session that starts by then can finish afterward.'
+                : d.endMode === 'datetime'
+                  ? `No occurrence may start after this time in ${schedule?.timezone ?? browserTimezone}. The final session is allowed to finish afterward.`
+                  : 'The schedule keeps repeating until you pause or delete it.'}
+            </p>
+          </div>
           {!editing && (() => { const st = combineLocal(d.date, d.time); return st && new Date(st).getTime() < Date.now() ? (
             <p className="flex items-start gap-1.5 rounded-lg bg-accent/60 px-3 py-2 text-xs text-accent-foreground" data-testid="text-backfill-warning">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
@@ -198,14 +256,16 @@ export default function SchedulesPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="font-medium" data-testid={`text-schedule-name-${s.id}`}>{s.name}</p>
-                          <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide', s.enabled ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')} data-testid={`status-schedule-${s.id}`}>{s.enabled ? 'active' : 'paused'}</span>
+                           <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide', s.exhausted ? 'bg-muted text-muted-foreground' : s.enabled ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')} data-testid={`status-schedule-${s.id}`}>{s.exhausted ? 'ended' : s.enabled ? 'active' : 'paused'}</span>
                         </div>
                         <p className="text-xs text-muted-foreground">
                           <Link href={`/jobs/${s.jobId}`} className="inline-flex items-center gap-1 hover:text-primary"><Dot color={job?.color ?? '#999'} className="size-2" />{job?.name ?? 'Deleted job'}</Link>
                           {job?.archivedAt && ' (archived)'} · {fmtDur(s.durationMinutes * 60)} {fmtEvery(s.every)}
+                          {s.endsOn && <> · through <span data-testid={`text-schedule-ends-${s.id}`}>{s.endsOn}</span></>}
+                          {s.endsAt && <> · through <span data-testid={`text-schedule-ends-${s.id}`}>{fmtInZone(s.endsAt, s.timezone)}</span></>}
                         </p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {s.enabled ? <>Next starts <span className="text-foreground">{fmtDateTime(s.nextStart)}</span></> : 'Paused, nothing new is recorded'}
+                          {s.exhausted ? 'No more occurrences; earlier sessions stay recorded' : s.enabled ? <>Next starts <span className="text-foreground">{fmtInZone(s.nextStart, s.timezone)}</span></> : 'Paused, nothing new is recorded'}
                           {' · '}{n} recorded{s.skipped > 0 && <> · <span className="text-accent-foreground">{s.skipped} skipped</span></>}
                           {s.timezone !== browserTimezone && <> · clock in {s.timezone}</>}
                         </p>
@@ -217,9 +277,11 @@ export default function SchedulesPage() {
                         {(s.noteEntries ?? []).length > 0 && <div className="mt-2"><NotesView notes={s.noteEntries ?? []} phases={['before', 'legacy']} compact testId={`text-schedule-notes-${s.id}`} /></div>}
                       </div>
                       <div className="flex gap-1">
-                        <Button size="sm" variant="outline" onClick={() => setEnabled(s, !s.enabled)} disabled={actions.updateSchedule.isPending} data-testid={`button-toggle-schedule-${s.id}`}>
-                          {s.enabled ? <><Pause /> Pause</> : <><Play /> Resume</>}
-                        </Button>
+                        {s.exhausted
+                          ? <Button size="sm" variant="outline" disabled data-testid={`button-toggle-schedule-${s.id}`}>Ended</Button>
+                          : <Button size="sm" variant="outline" onClick={() => setEnabled(s, !s.enabled)} disabled={actions.updateSchedule.isPending} data-testid={`button-toggle-schedule-${s.id}`}>
+                            {s.enabled ? <><Pause /> Pause</> : <><Play /> Resume</>}
+                          </Button>}
                         <Button size="icon" variant="ghost" onClick={() => { setEditing(s); setOpen(true); }} aria-label="Edit schedule" data-testid={`button-edit-schedule-${s.id}`}><Pencil /></Button>
                         <Button size="icon" variant="ghost" onClick={() => setToDelete(s)} aria-label="Delete schedule" data-testid={`button-delete-schedule-${s.id}`}><Trash2 /></Button>
                       </div>

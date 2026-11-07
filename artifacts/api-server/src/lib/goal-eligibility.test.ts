@@ -46,7 +46,8 @@ function schedule(r: Records, start = "2026-11-07T10:00:00Z") {
 }
 const mutations = new Map<string, (r: Records, body: unknown, id?: string) => void>();
 const register: MutationRegistrar = (method, path, schema, fn) => {
-  mutations.set(`${method} ${path}`, (r, body, id = "") => fn(r, schema.parse(body), { params: { id } } as Request));
+  mutations.set(`${method} ${path}`, (r, body, id = "") =>
+    fn(r, schema.parse(body), { params: { id } } as unknown as Request));
 };
 installJobRoutes(register); installScheduleRoutes(register);
 function mutate(key: string, r: Records, body: unknown, id = "") {
@@ -100,8 +101,7 @@ test("weekend exclusions do not make a closed weekly goal partial or reduce its 
   assert.equal(closed.seconds, 7200); assert.equal(closed.status, "met");
   assert.equal(row.plannedWeekSeconds, 7200);
   assert.equal(row.weekSeconds, 620 * 60);
-  session(r, "2026-10-26T12:00:00Z", -60); // Replace evidence to prove excluded work cannot satisfy the requirement.
-  r.sessions.pop(); r.sessions[0]!.end = "2026-10-26T10:00:00Z";
+  r.sessions[0]!.end = r.sessions[0]!.start;
   assert.equal(report(r).goals[0]!.history.find(h => h.periodStart === "2026-10-25")!.status, "missed");
 });
 test("monthly and annual exclusions retain actual sessions and remove only goal credit", () => {

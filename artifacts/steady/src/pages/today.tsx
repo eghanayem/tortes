@@ -8,7 +8,7 @@ import { ConflictNotice, NoteListEditor, NotesView, cleanNotes, isConflict, note
 import { JobDialog, JobSelect, Memberships, StatusPill } from '@/components/steady/job-bits';
 import { HistoryOffer } from '@/components/steady/history-offer';
 import { Dot, ErrorPage, FormError, LoadingPage, PageHeader, Panel, useNow } from '@/components/steady/bits';
-import { describeGoal, errMsg, goalWindowNoun, isTrackable, fmtClock, fmtDay, fmtDur, fmtTime, jobTree, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
+import { describeGoal, effectiveEligibility, errMsg, goalWindowNoun, isEligibleDate, isTrackable, fmtClock, fmtDay, fmtDur, fmtTime, jobTree, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
 import { cn } from '@/lib/utils';
 
 function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onCreate: () => void; onDirtyChange: (dirty: boolean) => void }) {
@@ -218,6 +218,8 @@ function CheckRow({ data, goalId, job, name }: { data: TrackerState; goalId: str
   const actions = useSteadyActions();
   const notify = useNotify();
   const done = data.checkins.some((c) => c.goalId === goalId && c.date === data.today && c.completed);
+  const goal = data.goals.find((g) => g.id === goalId);
+  const scheduledToday = goal ? isEligibleDate(effectiveEligibility(goal, job), data.today) : true;
   const toggle = () =>
     actions.setCheckin.mutate(
       { data: { goalId, date: data.today, completed: !done } },
@@ -225,12 +227,14 @@ function CheckRow({ data, goalId, job, name }: { data: TrackerState; goalId: str
     );
   return (
     <li className="flex items-center gap-3">
-      <button type="button" onClick={toggle} disabled={actions.setCheckin.isPending} aria-pressed={done} aria-label={`${done ? 'Uncheck' : 'Check off'} ${name}`}
-        className={cn('flex size-6 shrink-0 items-center justify-center rounded-md border-2 transition-all', done ? 'border-transparent text-white' : 'border-input hover:border-primary')}
+      <button type="button" onClick={toggle} disabled={actions.setCheckin.isPending || (!scheduledToday && !done)} aria-pressed={done} aria-label={`${done ? 'Uncheck' : scheduledToday ? 'Check off' : 'Not scheduled today'} ${name}`}
+        title={scheduledToday ? undefined : 'Today is excluded from this goal; it is not counted as missed'}
+        className={cn('flex size-6 shrink-0 items-center justify-center rounded-md border-2 transition-all', done ? 'border-transparent text-white' : scheduledToday ? 'border-input hover:border-primary' : 'border-dashed border-input/50 text-muted-foreground')}
         style={done ? { backgroundColor: job.color } : undefined} data-testid={`button-check-${goalId}`}>
         {done && <Check className="size-4" strokeWidth={3} />}
       </button>
       <span className={cn('flex-1 text-sm', done && 'text-muted-foreground line-through decoration-1')}>{name}</span>
+      {!scheduledToday && <span className="text-[11px] text-muted-foreground">not scheduled</span>}
       <Link href={`/jobs/${job.id}`} className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary"><Dot color={job.color} />{job.name}</Link>
     </li>
   );

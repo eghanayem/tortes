@@ -1,6 +1,6 @@
 import type { Records, Snapshot } from "./tracker-records";
 import { parentIds, type Job, type Goal, jobPath } from "./jobs-model";
-import { addDays, dayKey, eachDay, midnight, overlap, startOfWeek } from "./tracker-time";
+import { addDays, dayKey, eachDay, midnight, overlap } from "./tracker-time";
 import { goalWindow } from "./recurrence";
 import { eligibleDate, eligibleSeconds, goalEligibility } from "./date-eligibility";
 
@@ -23,14 +23,8 @@ export function allocationReports(records: Records, week: string, now: number):
       const target = version.targets.find(t => t.role === "minimum") ??
         version.targets.find(t => t.role === "reference") ?? version.targets.find(t => t.role === "maximum");
       if (version.selected && target) {
-        let nominalStart = window.start, nominalEnd = window.end;
-        if (window.partial && !goal.recurrence && goal.period === "week") {
-          const firstDay = dayKey(window.start, records.timezone);
-          const revision = [...(records.weekStartHistory ?? [])].reverse().find(v => v.effectiveOn <= firstDay);
-          const nominalDay = startOfWeek(firstDay, revision?.day ?? records.weekStartsOn ?? 0);
-          nominalStart = midnight(nominalDay, records.timezone);
-          nominalEnd = midnight(addDays(nominalDay, 7), records.timezone);
-        }
+        const nominalStart = window.nominalStart ?? window.start;
+        const nominalEnd = window.nominalEnd ?? window.end;
         // Redistribute the full target over eligible dates, not over excluded
         // dates. A five-day weekly calendar still plans the full weekly target.
         const eligibleWindow = eligibleSeconds(nominalStart, nominalEnd, records.timezone, rules);
