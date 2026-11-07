@@ -63,9 +63,10 @@ export default function SettingsPage() {
             <li>Schedules can carry before notes that are copied into each future scheduled entry. Editing a schedule never changes entries it already recorded.</li>
             <li>A session holds at most 100 notes and 50,000 characters in total; one note holds up to 5,000.</li>
             <li>Sessions are labelled by where they came from: timer, entered by hand, or scheduled. Schedules record planned blocks after they end; they don’t detect anything on your devices.</li>
+            <li>Optional focus advice offers a common 25-minute focus interval, a 5-minute break, and a longer break after several rounds. It is not a timer or a rule; adapt or dismiss it. Clock out for breaks you do not want counted as work.</li>
             <li>Archived jobs keep their history and take no new work. Permanent deletion in the archive removes the job’s own sessions, goals, check-ins and schedules; sub-jobs are kept and detached.</li>
             <li>Weekly averages only use completed weeks; the current week is shown on its own.</li>
-            <li>Steady never imports from calendars. Google publishing and the private feed are one-way copies of your sessions.</li>
+            <li>Calendar publishing connects directly to Google Calendar. Compatible calendar apps can also use an .ics snapshot or iCalendar subscription feed; Steady never imports outside edits. Only actual timed sessions are published—untimed habit completions stay off calendars.</li>
           </ul>
         </Panel>
       </div>

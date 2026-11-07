@@ -57,7 +57,7 @@ export function GoogleCalendarPanel() {
   const [pick, setPick] = useState<string | null>(null);
 
   if (!s) {
-    return <Panel title="Google Calendar"><div className="h-24 animate-pulse rounded-xl bg-muted" />{status.error && <Button variant="outline" className="mt-3" onClick={() => void status.refetch()}>Retry</Button>}</Panel>;
+    return <Panel title="Calendar publishing"><div className="h-24 animate-pulse rounded-xl bg-muted" />{status.error && <Button variant="outline" className="mt-3" onClick={() => void status.refetch()}>Retry</Button>}</Panel>;
   }
 
   const save = (data: { mode?: 'automatic' | 'manual'; calendarId?: string }, msg: string) =>
@@ -67,11 +67,12 @@ export function GoogleCalendarPanel() {
   const locked = !!s.calendarId;
 
   return (
-    <Panel title="Google Calendar" aside={s.connected && <span className="rounded-full bg-chart-4/15 px-2.5 py-0.5 text-xs text-chart-4" data-testid="status-calendar-connected">connected</span>}>
+    <Panel title="Calendar publishing" aside={s.connected && <span className="rounded-full bg-chart-4/15 px-2.5 py-0.5 text-xs text-chart-4" data-testid="status-calendar-connected">connected</span>}>
       {!s.configured ? (
-        <p className="text-sm text-muted-foreground" data-testid="text-calendar-unconfigured">Google publishing isn’t set up on this server yet. The download and private feed below still work.</p>
+        <p className="text-sm text-muted-foreground" data-testid="text-calendar-unconfigured">Direct publishing to Google Calendar isn’t set up on this server yet. The .ics download and private feed below still work with compatible calendar apps.</p>
       ) : !s.connected || s.needsReauth ? (
         <div className="space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Direct connection · Google Calendar</p>
           <p className="text-sm">{s.needsReauth ? 'Google needs you to approve access again before Steady can keep publishing.' : 'Connect your own Google account to write sessions into a calendar you pick. This is separate from how you sign in to Steady.'}</p>
           {s.calendarName && <p className="text-xs text-muted-foreground">Previous destination: {s.calendarName}. Reconnecting and keeping it reuses the events Steady already made there.</p>}
           <Button onClick={() => authorize.mutate()} disabled={authorize.isPending} data-testid="button-connect-google"><Link2 /> {authorize.isPending ? 'Opening Google…' : s.needsReauth ? 'Reconnect Google' : 'Connect Google Calendar'}</Button>
@@ -79,6 +80,7 @@ export function GoogleCalendarPanel() {
         </div>
       ) : (
         <div className="space-y-6">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Direct connection · Google Calendar</p>
           <div>
             <label className="mb-2 block text-sm font-medium" htmlFor="cal-pick">Publish into</label>
             {calendars.isLoading ? <div className="h-9 max-w-sm animate-pulse rounded-md bg-muted" /> : calendars.error ? (
@@ -203,12 +205,12 @@ export function PortabilityPanel() {
       <div className="space-y-6">
         <div>
           <p className="text-sm font-medium">Download a snapshot</p>
-          <p className="mt-1 text-xs text-muted-foreground">An .ics file of completed sessions as they are right now. It won’t update later.</p>
+          <p className="mt-1 text-xs text-muted-foreground">An .ics snapshot of completed sessions as they are right now. Compatible calendar apps can import it; it won’t update later.</p>
           <a href={`${basePath}/api/steady/calendar/export`} download className="mt-3 inline-flex items-center gap-2 rounded-md border border-input px-3 py-2 text-sm hover:bg-muted" data-testid="link-export-ics"><Download className="size-4" /> Download .ics</a>
         </div>
         <div className="border-t border-border pt-5">
           <p className="text-sm font-medium">Private subscription feed</p>
-          <p className="mt-1 text-xs text-muted-foreground">A read-only link calendar apps can subscribe to. Completed sessions only; corrections and deletions follow when the app refreshes, which can take hours. It works without Google and keeps working if you disconnect Google. Nothing is imported back.</p>
+          <p className="mt-1 text-xs text-muted-foreground">A read-only iCalendar feed for apps that support calendar subscriptions. Completed sessions only; corrections and deletions follow when the app refreshes, which can take hours. It works without Google and keeps working if you disconnect Google. Nothing is imported back.</p>
           {link ? (
             <div className="rise mt-3 space-y-2">
               <div className="flex gap-2">

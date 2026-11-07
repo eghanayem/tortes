@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRightLeft, Check, CornerDownRight, Play, Plus, Square } from 'lucide-react';
+import { ArrowRightLeft, Check, CornerDownRight, Play, Plus, Square, X } from 'lucide-react';
 import { Link } from 'wouter';
+import { useUser } from '@clerk/react';
 import type { Goal, Job, SessionNote, TrackerState } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,6 +12,102 @@ import { HistoryOffer } from '@/components/steady/history-offer';
 import { Dot, ErrorPage, FormError, LoadingPage, PageHeader, Panel, useNow } from '@/components/steady/bits';
 import { dayInTimezone, describeGoal, effectiveEligibility, errMsg, goalWindowNoun, isEligibleDate, isTrackable, fmtClock, fmtDay, fmtDur, fmtTime, jobTree, parentsOf, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
 import { cn } from '@/lib/utils';
+
+type RecentSession = TrackerState['sessions'][number];
+
+function relativeSessionTime(iso: string): string {
+  const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
+  if (seconds < 60) return 'just now';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? 'yesterday' : `${days}d ago`;
+}
+
+function RecentSessionSelect({
+  data, excludeActivityId, value, onChange, onSelect,
+}: {
+  data: TrackerState; excludeActivityId?: string; value: string;
+  onChange: (value: string) => void; onSelect: (session: RecentSession) => void;
+}) {
+  const recent = useMemo(() => data.sessions
+    .filter((session) => !!session.end && session.activityId !== excludeActivityId)
+    .map((session) => ({ session, job: data.jobs.find((job) => job.id === session.activityId) }))
+    .filter((item): item is { session: RecentSession; job: Job } => !!item.job &&
+      !item.job.archivedAt && item.job.clockInEnabled !== false && isTrackable(data.jobs, item.job))
+    .sort((a, b) => b.session.end!.localeCompare(a.session.end!))
+    .slice(0, 8), [data.jobs, data.sessions, excludeActivityId]);
+
+  useEffect(() => {
+    if (value && !recent.some(({ session }) => session.id === value)) onChange('');
+  }, [onChange, recent, value]);
+
+  return (
+    <div className="rounded-xl border border-dashed border-input/80 bg-muted/25 p-3" data-testid="panel-recent-sessions">
+      <label className="mb-1.5 block text-xs font-medium" htmlFor="select-recent-session">Start from a recent session</label>
+      {recent.length ? (
+        <Select value={value || undefined} onValueChange={(id) => {
+          onChange(id);
+          const selected = recent.find(({ session }) => session.id === id)?.session;
+          if (selected) onSelect(selected);
+        }}>
+          <SelectTrigger id="select-recent-session" data-testid="select-recent-session"><SelectValue placeholder="Choose a session to reuse" /></SelectTrigger>
+          <SelectContent>
+            {recent.map(({ session, job }) => {
+              const label = `${job.name}: ${session.task?.trim() || 'No label'} · ${fmtDur((Date.parse(session.end!) - Date.parse(session.start)) / 1000)} · ${relativeSessionTime(session.end!)}`;
+              return <SelectItem key={session.id} value={session.id} textValue={label}>
+                <span className="block max-w-[min(70vw,28rem)] truncate">{label}</span>
+              </SelectItem>;
+            })}
+          </SelectContent>
+        </Select>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {data.sessions.length === 0
+            ? data.activeSession ? 'Finish a session once and it will appear here.' : 'After your first clock-out, recent sessions will be available here.'
+            : 'No recent session is eligible to restart. Archived, timer-disabled, parent-restricted, and currently active jobs are excluded.'}
+        </p>
+      )}
+      {recent.length > 0 && <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+        This prefills the job, label, and before notes only. It starts a new session now; the old time, quantities, and during/after notes stay unchanged.
+      </p>}
+    </div>
+  );
+}
+
+function PomodoroGuidanceForUser({ userId }: { userId: string }) {
+  const storageKey = `steady:pomodoro-dismissed:${userId}`;
+  const [dismissed, setDismissed] = useState(() => {
+    try { return window.localStorage.getItem(storageKey) === 'true'; } catch { return false; }
+  });
+  if (dismissed) return null;
+  return (
+    <aside className="mt-5 rounded-xl border border-chart-2/30 bg-chart-2/5 p-3.5" aria-label="Optional focus and break guidance" data-testid="panel-pomodoro-guidance">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium">Optional focus-and-break idea</p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            One common pattern is about 25 minutes of focus, then a 5-minute break; after around four rounds, take a longer break. Adapt it or skip it—there is no countdown here. If you don’t want a break counted as work, clock out and resume when you’re ready.
+          </p>
+        </div>
+        <button type="button" className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          aria-label="Dismiss focus and break guidance" data-testid="button-dismiss-pomodoro" onClick={() => {
+            try { window.localStorage.setItem(storageKey, 'true'); } catch { /* Dismissal still applies for this view. */ }
+            setDismissed(true);
+          }}>
+          <X className="size-4" />
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+function PomodoroGuidance() {
+  const { user } = useUser();
+  return user ? <PomodoroGuidanceForUser key={user.id} userId={user.id} /> : null;
+}
 
 function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onCreate: () => void; onDirtyChange: (dirty: boolean) => void }) {
   const actions = useSteadyActions();
@@ -24,6 +121,7 @@ function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onC
   const [afterNotes, setAfterNotes] = useState<SessionNote[]>([]);
   const [switching, setSwitching] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [recentSessionId, setRecentSessionId] = useState('');
 
   // During-notes draft for the running session; never overwritten by polling while dirty.
   const allSaved = active?.noteEntries ?? [];
@@ -82,7 +180,14 @@ function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onC
     });
   };
 
-  const reset = () => { setTask(''); setBeforeNotes([]); setSwitching(false); setFormError(null); };
+  const reset = () => { setTask(''); setBeforeNotes([]); setSwitching(false); setFormError(null); setRecentSessionId(''); };
+  const reuseRecent = (session: RecentSession) => {
+    setActivityId(session.activityId);
+    setTask(session.task ?? '');
+    setBeforeNotes((session.noteEntries ?? []).filter((note) => note.phase === 'before')
+      .map((note) => ({ id: crypto.randomUUID(), phase: 'before' as const, text: note.text })));
+    setFormError(null);
+  };
 
   const saveDuring = () => {
     if (!active) return;
@@ -218,7 +323,8 @@ function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onC
             <div className="mt-5 space-y-3 rounded-xl border border-dashed border-input bg-muted/40 p-4">
               <p className="text-sm">Switch ends this session with its notes as saved, and starts the next at the same server moment, so nothing overlaps.</p>
               <div className="grid gap-3 sm:grid-cols-2">
-                <JobSelect jobs={data.jobs} exclude={active.activityId} value={activityId} onChange={setActivityId} clockInOnly testId="select-switch-job" />
+                <div className="sm:col-span-2"><RecentSessionSelect data={data} excludeActivityId={active.activityId} value={recentSessionId} onChange={setRecentSessionId} onSelect={reuseRecent} /></div>
+                <JobSelect jobs={data.jobs} exclude={active.activityId} value={activityId} onChange={(id) => { setActivityId(id); setRecentSessionId(''); }} clockInOnly testId="select-switch-job" />
                 <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Session label (optional)" maxLength={500} data-testid="input-switch-task" />
               </div>
               <NoteListEditor notes={beforeNotes} onChange={setBeforeNotes} phases={['before']} addable={['before']} idBase="switch-before" disabled={busy} />
@@ -245,7 +351,8 @@ function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onC
           ) : (
             <div className="mt-6 space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
-                <JobSelect jobs={data.jobs} value={activityId} onChange={setActivityId} clockInOnly testId="select-start-job" />
+                <div className="sm:col-span-2"><RecentSessionSelect data={data} value={recentSessionId} onChange={setRecentSessionId} onSelect={reuseRecent} /></div>
+                <JobSelect jobs={data.jobs} value={activityId} onChange={(id) => { setActivityId(id); setRecentSessionId(''); }} clockInOnly testId="select-start-job" />
                 <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Session label (optional)" maxLength={500} data-testid="input-start-task" />
               </div>
               <NoteListEditor notes={beforeNotes} onChange={setBeforeNotes} phases={['before']} addable={['before']} idBase="start-before" disabled={busy} />
@@ -258,6 +365,7 @@ function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onC
           )}
         </div>
       )}
+      <PomodoroGuidance />
     </Panel>
   );
 }

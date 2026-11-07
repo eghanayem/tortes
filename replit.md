@@ -90,3 +90,6 @@ A personal clock-in application organized into jobs and nested sub-jobs, with fl
 - Quantity and checkbox completions are independent of clock-in. Untimed entries never create sessions or calendar events; entries linked to an existing session annotate that one event, and an explicit time range creates one authoritative session.
 - Disabling clock-in on a job stops timers and scheduled time entries for that job; it does not disable checkbox/quantity logging or explicit manual time records.
 - Streaks use closed, eligible goal periods. Open periods are not misses; inactive and excluded periods are neutral. Count entries use exact recurrence boundaries and are recomputed after edits or deletion.
+- Reusing a recent session starts a new session at the current server time. Only its job, label and before-note text are prefills (with new note IDs); it never copies duration, quantities, during notes or after notes.
+- Pomodoro advice is optional and dismissible per account. It suggests a common focus/break pattern but starts no timer, imposes no break, and records no break time automatically.
+- The only direct calendar connection is Google Calendar. Other compatible apps can use an .ics snapshot or iCalendar subscription feed; do not imply direct Apple, Microsoft or other provider connections.
