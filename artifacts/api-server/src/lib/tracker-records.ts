@@ -9,6 +9,8 @@ export type Habit = Snapshot["habits"][number];
 export type ActivePeriod = { start: string; end: string | null };
 export type Records = {
   timezone: string;
+  weekStartsOn?: number;
+  weekStartHistory?: { effectiveOn: string; day: number }[];
   activities: Activity[];
   groups: Group[];
   habits: Habit[];
@@ -40,7 +42,8 @@ export function requireValue(condition: unknown, message: string, status = 400):
 
 export function initialRecords(timezone: string): Records {
   return {
-    timezone, activities: [], groups: [], sessions: [], habits: [],
+    timezone, weekStartsOn: 0, weekStartHistory: [{ effectiveOn: "2000-01-01", day: 0 }],
+    activities: [], groups: [], sessions: [], habits: [],
     habitHistory: {}, habitPeriods: {}, activePeriods: {},
     schemaVersion: 2, jobs: [], goals: [], checkins: [], goalVersions: {},
     goalPeriods: {}, jobModes: {},

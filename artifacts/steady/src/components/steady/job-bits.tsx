@@ -420,7 +420,7 @@ export function GoalDialog({
                   <div className="mt-3">
                     <FieldLabel htmlFor="goal-start">Starts on</FieldLabel>
                     <Input id="goal-start" type="date" value={d.startsOn} onChange={(e) => setD({ ...d, startsOn: e.target.value })} data-testid="input-goal-start" />
-                    <p className="mt-1 text-xs text-muted-foreground">Weeks run Monday to Sunday, months follow the calendar.</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Weeks use your week-start setting (Sunday by default); months follow the calendar.</p>
                   </div>
                 )}
               </div>

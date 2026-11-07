@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -112,13 +112,19 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 }
 
 export function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
+  const [hex, setHex] = useState(value);
+  const id = useId();
+  const valid = /^#[0-9a-f]{6}$/i.test(hex);
+  useEffect(() => setHex(value), [value]);
+  const choose = (color: string) => { setHex(color); onChange(color); };
   return (
+    <div className="space-y-2">
     <div className="flex flex-wrap items-center gap-2">
       {SWATCHES.map((c) => (
         <button
           type="button"
           key={c}
-          onClick={() => onChange(c)}
+          onClick={() => choose(c)}
           data-testid={`button-swatch-${c.slice(1)}`}
           className={cn(
             'size-7 rounded-full transition-transform hover:scale-110',
@@ -131,11 +137,31 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (c: 
       <input
         type="color"
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => choose(e.target.value)}
         className="h-7 w-10 cursor-pointer rounded border border-input bg-transparent"
         data-testid="input-color"
         aria-label="Custom color"
       />
+    </div>
+    <div className="flex items-center gap-2">
+      <label htmlFor={id} className="text-xs text-muted-foreground">Hex color</label>
+      <input
+        id={id} type="text" required pattern="#[0-9a-fA-F]{6}" maxLength={7}
+        value={hex} onChange={(e) => {
+          const draft = e.target.value;
+          setHex(draft);
+          if (/^#[0-9a-f]{6}$/i.test(draft)) onChange(draft);
+        }}
+        spellCheck={false} autoCapitalize="off"
+        aria-invalid={!valid} aria-describedby={`${id}-help`}
+        className="h-9 w-28 rounded-md border border-input bg-background px-3 font-mono text-sm"
+        data-testid="input-color-hex"
+      />
+      <span className="size-7 rounded-md border border-input" style={{ backgroundColor: value }} role="img" aria-label={`Color preview ${value}`} />
+    </div>
+    <p id={`${id}-help`} className={cn('text-xs', valid ? 'text-muted-foreground' : 'text-destructive')} aria-live="polite">
+      {valid ? 'Use # followed by six hex digits, for example #2F6B73.' : 'Enter # and six digits from 0–9 or A–F. Your draft is kept until it’s valid.'}
+    </p>
     </div>
   );
 }

@@ -13,7 +13,7 @@ export function allocationReports(records: Records, week: string, now: number):
   const ownPlans = new Map<string, number | null>();
   function goalPlan(goal: Goal): number | null {
     if (goal.kind !== "duration") return null;
-    let window = goalWindow(goal, from, records.timezone), total = 0, present = false;
+    let window = goalWindow(goal, from, records.timezone, records), total = 0, present = false;
     while (window.start < to) {
       const date = dayKey(Math.min(window.end - 1, to - 1), records.timezone);
       const version = [...(records.goalVersions?.[goal.id] ?? [])].reverse()
@@ -36,9 +36,9 @@ export function allocationReports(records: Records, week: string, now: number):
           return n + overlap(window.start, window.end,
             Math.max(from, midnight(day, records.timezone)), Math.min(to, midnight(addDays(day, 1), records.timezone)));
         }, 0);
-        if (active > 0) { total += target.minutes * 60 * active / ((window.end - window.start) / 1000); present = true; }
+        if (active > 0) { total += target.minutes * 60 * active / (window.nominalSeconds ?? ((window.end - window.start) / 1000)); present = true; }
       }
-      window = goalWindow(goal, window.end, records.timezone);
+      window = goalWindow(goal, window.end, records.timezone, records);
     }
     return present ? total : null;
   }

@@ -8,7 +8,7 @@ import {
   CreateGroupBody, UpdateGroupBody, UpdateGroupParams,
   CreateHabitBody, UpdateHabitBody, UpdateHabitParams,
   CreateSessionBody, UpdateSessionBody, UpdateSessionParams, DeleteSessionParams,
-  StartTimerBody, StopTimerBody, SwitchTimerBody, CreateActivityResponse,
+  StartTimerBody, StopTimerBody, SwitchTimerBody, CreateActivityResponse, UpdatePreferencesBody,
 } from "@workspace/api-zod";
 import {
   type Records, initialRecords, activityById, validateGroup, activeSession,
@@ -20,6 +20,7 @@ import { migrateJobs, upgradeJobModel, canTrackJob, syncJobActivities, sessionJo
 import { installJobRoutes } from "./jobs";
 import { installScheduleRoutes } from "./schedules";
 import { materializeSchedules } from "../lib/scheduled-sessions";
+import { initializeWeekPreference, setWeekPreference } from "../lib/week-preferences";
 
 const router: IRouter = Router();
 const COOKIE = "steady_workspace";
@@ -46,6 +47,7 @@ async function withRecords<T>(req: Request, res: Response, fn: (records: Records
     const records = workspace.records as Records;
     migrateJobs(records);
     upgradeJobModel(records);
+    initializeWeekPreference(records);
     syncJobActivities(records);
     materializeSchedules(records);
     const result = fn(records);
@@ -102,6 +104,10 @@ function mutate<T>(method: "post" | "patch" | "put" | "delete", path: string, sc
 
 installJobRoutes(mutate);
 installScheduleRoutes(mutate);
+
+mutate("patch", "/steady/preferences", UpdatePreferencesBody, (records, input) => {
+  setWeekPreference(records, input.weekStartsOn);
+});
 
 mutate("post", "/steady/activities", CreateActivityBody, (records, input) => {
   validateGroup(records, input.groupId);

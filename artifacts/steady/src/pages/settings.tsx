@@ -1,16 +1,35 @@
-import { PageHeader, Panel } from '@/components/steady/bits';
-import { browserTimezone, usePageMeta } from '@/lib/steady';
+import { ErrorPage, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { browserTimezone, WEEKDAYS, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
 
 export default function SettingsPage() {
   usePageMeta('Settings', 'How Steady stores your records in this browser and which timezone it uses.');
+  const tracker = useTracker();
+  const actions = useSteadyActions();
+  const notify = useNotify();
+  if (!tracker.data) return tracker.error ? <ErrorPage error={tracker.error} onRetry={() => void tracker.refetch()} /> : <LoadingPage />;
+  const weekStartsOn = tracker.data.weekStartsOn ?? 0;
   return (
     <div>
       <PageHeader eyebrow="Good to know" title="Settings & help" />
       <div className="grid max-w-3xl gap-5">
+        <Panel title="Reporting week">
+          <label htmlFor="week-start" className="mb-2 block text-sm font-medium">Start the week on</label>
+          <Select value={String(weekStartsOn)} disabled={actions.updatePreferences.isPending}
+            onValueChange={(value) => actions.updatePreferences.mutate({ data: { weekStartsOn: Number(value) } }, {
+              onSuccess: () => notify.ok('Week preference saved'),
+              onError: (error) => notify.fail(error),
+            })}>
+            <SelectTrigger id="week-start" className="max-w-xs" data-testid="select-week-start"><SelectValue /></SelectTrigger>
+            <SelectContent>{WEEKDAYS.map((day, index) => <SelectItem key={day} value={String(index)}>{day}{index === 0 ? ' (default)' : ''}</SelectItem>)}</SelectContent>
+          </Select>
+          <p className="mt-3 text-sm text-muted-foreground" aria-live="polite">{actions.updatePreferences.isPending ? 'Saving…' : `Reporting weeks run ${WEEKDAYS[weekStartsOn]} through ${WEEKDAYS[(weekStartsOn + 6) % 7]}.`}</p>
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Changing this updates weekly reports and calendar-week goals, not recorded session times or anchored custom intervals. Closed goal periods keep their original boundaries. Around a change, shortened goal windows are shown but are not scored once closed; full weeks resume on your chosen day.</p>
+        </Panel>
         <Panel title="Timezone">
           <p className="text-sm">Steady uses your browser’s timezone automatically:</p>
           <p className="mt-2 font-mono text-lg" data-testid="text-timezone">{browserTimezone}</p>
-          <p className="mt-2 text-sm text-muted-foreground">Days, weeks (Monday to Sunday), months and checkbox dates are calculated in this zone. Sessions that cross midnight or a week boundary are split automatically.</p>
+          <p className="mt-2 text-sm text-muted-foreground">Days, weeks, months and checkbox dates are calculated in this zone. Weeks use your selected start day. Sessions that cross midnight or a week boundary are split automatically.</p>
         </Panel>
         <Panel title="Where your records live">
           <ul className="space-y-2 text-sm text-muted-foreground">

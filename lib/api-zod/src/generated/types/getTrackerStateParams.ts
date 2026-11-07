@@ -9,7 +9,7 @@
 export type GetTrackerStateParams = {
 timezone?: string;
 /**
- * ISO local Monday date for selected week
+ * ISO local date within the selected reporting week
  */
 week?: string;
 };

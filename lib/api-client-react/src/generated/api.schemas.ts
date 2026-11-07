@@ -5,6 +5,15 @@
  * Steady personal time tracking API
  * OpenAPI spec version: 0.1.0
  */
+export interface PreferencesInput {
+  /**
+     * Sunday is 0 and Saturday is 6
+     * @minimum 0
+     * @maximum 6
+     */
+  weekStartsOn: number;
+}
+
 export interface HealthStatus {
   status: string;
 }
@@ -584,6 +593,11 @@ export interface JobInsights {
 }
 
 export interface TrackerState {
+  /**
+     * @minimum 0
+     * @maximum 6
+     */
+  weekStartsOn?: number;
   timezone: string;
   today: string;
   weekStart: string;
@@ -659,7 +673,7 @@ export type SavedResponse = SaveResult;
 export type GetTrackerStateParams = {
 timezone?: string;
 /**
- * ISO local Monday date for selected week
+ * ISO local date within the selected reporting week
  */
 week?: string;
 };

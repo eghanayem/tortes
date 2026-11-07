@@ -20,13 +20,23 @@ paths:
       operationId: getTrackerState
       parameters:
         - { name: timezone, in: query, schema: { type: string }, required: false }
-        - { name: week, in: query, schema: { type: string }, required: false, description: ISO local Monday date for selected week }
+        - { name: week, in: query, schema: { type: string }, required: false, description: ISO local date within the selected reporting week }
       responses:
         "200":
           description: Complete persisted records and derived reporting
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TrackerState" }
+  /steady/preferences:
+    patch:
+      operationId: updatePreferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PreferencesInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
   /steady/activities:
     post:
       operationId: createActivity
@@ -247,6 +257,11 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/SaveResult" }
   schemas:
+    PreferencesInput:
+      type: object
+      required: [weekStartsOn]
+      properties:
+        weekStartsOn: { type: integer, minimum: 0, maximum: 6, description: Sunday is 0 and Saturday is 6 }
     HealthStatus:
       type: object
       required: [status]
@@ -454,6 +469,7 @@ components:
       type: object
       required: [timezone, today, weekStart, weekEnd, generatedAt, activities, groups, habits, sessions, activeSession, dayTotals, activityTotals, budgets, habitProgress, weekHistory, jobs, goals, checkins, jobReports, insights]
       properties:
+        weekStartsOn: { type: integer, minimum: 0, maximum: 6 }
         timezone: { type: string }
         today: { type: string }
         weekStart: { type: string }

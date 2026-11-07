@@ -22,6 +22,11 @@ import type { Session } from './session';
 import type { WeekTotal } from './weekTotal';
 
 export interface TrackerState {
+  /**
+     * @minimum 0
+     * @maximum 6
+     */
+  weekStartsOn?: number;
   timezone: string;
   today: string;
   weekStart: string;

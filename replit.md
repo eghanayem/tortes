@@ -15,7 +15,7 @@ A personal clock-in application organized into jobs and nested sub-jobs, with fl
 - Parent jobs can optionally require tracking a sub-job instead of tracking directly. This restriction applies only while active children exist.
 - Scheduled automatic logging records a specified duration at a specified recurring time, including intervals such as 27 minutes every 23 hours. It is not device/activity detection. The session label has no behavioral meaning.
 - Requested note behavior: separate lists of before, during, and after notes; before clock-in only before notes can be entered, and all phases can be edited after completion.
-- Requested preferences: editable hexadecimal job colors and a configurable week-start weekday, defaulting to Sunday.
+- Job colors support six-digit hexadecimal input as well as swatches and a visual picker. Reporting weeks have a persisted start weekday, defaulting to Sunday.
 - Requested calendar behavior: each user connects their own Google Calendar; publishing is one-way from Steady, and external calendar edits must never change Steady's data or displays. Titles use "job: label", descriptions separate the three note phases, and users choose automatic or manual sync.
 - Calendar portability should support .ics exports and private read-only subscription feeds. Calendar importing and viewing unrelated external events are not currently requested.
 - Sessions are actual recorded time; targets are planning requirements or references; checkbox achievements are separate records. Never add these together as separate amounts of work.
@@ -64,4 +64,5 @@ A personal clock-in application organized into jobs and nested sub-jobs, with fl
 - The server processes enabled schedules every 30 seconds and catches up on access or after downtime, at most 10,000 occurrences per schedule per pass. A sleeping/unavailable server cannot write at the exact scheduled moment, but finished occurrences catch up when it runs again.
 - The legacy migration preserves recorded work and backs up the original configuration inside the workspace document; only unchanged, never-used starter templates are hidden. No new templates are seeded. Legacy activity/group/habit mutation routes return an explicit refresh instruction.
 - Calendar calculations use the browser's IANA timezone and local midnight/week boundaries, including daylight-saving transitions. Original sessions are preserved across reporting boundaries.
+- Week-start revisions preserve closed calendar-week goal boundaries. A change takes effect on its local date; shortened transition windows remain visible but are unscored once closed. Legacy Monday-based closed goals are preserved when adopting the Sunday default. Custom anchored intervals never follow this preference.
 - Completed-week averages exclude the current partial week. Zero-work weeks are included only within tracked active periods; archived gaps are excluded. Targets never become actual work.

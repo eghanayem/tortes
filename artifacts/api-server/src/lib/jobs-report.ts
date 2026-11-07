@@ -1,12 +1,12 @@
 import type { Records, Snapshot, SessionRecord } from "./tracker-records";
 import { type Goal, type GoalStatus, type GoalPeriodResult, jobPath, parentIds } from "./jobs-model";
-import { dayKey, monday, addDays, midnight, eachDay, overlap } from "./tracker-time";
+import { dayKey, startOfWeek, addDays, midnight, eachDay, overlap } from "./tracker-time";
 import { goalWindow, occurrence, recurrenceIndex } from "./recurrence";
 import { allocationReports } from "./job-allocations";
 
-export function periodBounds(date: string, period: Goal["period"]): [string, string] {
+export function periodBounds(date: string, period: Goal["period"], weekStartsOn = 0): [string, string] {
   if (period === "day") return [date, addDays(date, 1)];
-  if (period === "week") { const start = monday(date); return [start, addDays(start, 7)]; }
+  if (period === "week") { const start = startOfWeek(date, weekStartsOn); return [start, addDays(start, 7)]; }
   const start = `${date.slice(0, 7)}-01`;
   const d = new Date(`${start}T12:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() + 1);
@@ -82,7 +82,7 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
     if (cache.has(key)) return cache.get(key)!;
     const asOfDay = asOf.length === 10 ? asOf : dayKey(asOf, records.timezone);
     const cutoff = asOf.length === 10 ? Math.min(bound(addDays(asOfDay, 1)), now) : Math.min(Date.parse(asOf) + 1, now);
-    const window = goalWindow(goal, Math.min(cutoff - 1, now), records.timezone);
+    const window = goalWindow(goal, Math.min(cutoff - 1, now), records.timezone, records);
     const { from, to, start, end } = window;
     const closed = end <= cutoff;
     const { targets } = versionAt(goal, from, to, asOfDay);
@@ -117,7 +117,7 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
     const scheduled = dates.length > 0 && (!goal.recurrence || start >= Date.parse(goal.recurrence.anchor));
     // Closed partial starting/archived periods are visible but unscored, rather
     // than counted as failures against a full week's/month's requirement.
-    const fullSchedule = eachDay(firstDay, lastDay).every(d =>
+    const fullSchedule = !window.partial && eachDay(firstDay, lastDay).every(d =>
       activeGoalOn(goal, d) && activeJobOn(goal.jobId, d));
     if (!scheduled || (closed && !fullSchedule)) status = "inactive";
     else if (!evaluative(goal, targets)) status = "reference";
@@ -173,14 +173,14 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
     const jobGoals = goals.filter(g => g.jobId === job.id);
     const goalReports = jobGoals.map(goal => {
       const history: GoalPeriodResult[] = [];
-      let window = goalWindow(goal, goal.recurrence ? Date.parse(goal.recurrence.anchor) : bound(goal.startsOn), records.timezone);
+      let window = goalWindow(goal, goal.recurrence ? Date.parse(goal.recurrence.anchor) : bound(goal.startsOn), records.timezone, records);
       if (goal.recurrence) {
         const currentIndex = recurrenceIndex(goal.recurrence, now, records.timezone);
-        window = goalWindow(goal, occurrence(goal.recurrence, Math.max(0, currentIndex - 4999), records.timezone), records.timezone);
+        window = goalWindow(goal, occurrence(goal.recurrence, Math.max(0, currentIndex - 4999), records.timezone), records.timezone, records);
       }
       while (window.start <= now) {
         history.push(evaluate(goal, new Date(Math.min(window.end, now + 1) - 1).toISOString()));
-        window = goalWindow(goal, window.end, records.timezone);
+        window = goalWindow(goal, window.end, records.timezone, records);
       }
       const scored = history.filter(h => h.closed && ["met", "missed", "above-limit"].includes(h.status));
       const completedPeriods = scored.filter(h => h.status === "met").length;
@@ -221,8 +221,10 @@ export function jobsReport(records: Records, selectedWeek: string, now = Date.no
     const first = [dayKey(job.createdAt, records.timezone), earliestWork, earliestGoal].sort()[0]!;
     const last = job.archivedAt ? dayKey(job.archivedAt, records.timezone) : today;
     const days = eachDay(first, last < today ? last : today).map(date => {
-      const dailyGoals = jobGoals.filter(g => activeGoalOn(g, date) &&
-        versionAt(g, ...periodBounds(date, g.period), date).selected);
+      const dailyGoals = jobGoals.filter(g => {
+        const window = goalWindow(g, bound(date), records.timezone, records);
+        return activeGoalOn(g, date) && versionAt(g, window.from, window.to, date).selected;
+      });
       return {
         date, seconds: duration(sessions, date, addDays(date, 1)),
         status: combineStatuses(dailyGoals.map(g => evaluate(g, date).status), modeAt(job.id, date)),

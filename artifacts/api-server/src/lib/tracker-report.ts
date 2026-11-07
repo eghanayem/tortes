@@ -1,12 +1,14 @@
 import type { Records, Snapshot, Session } from "./tracker-records";
-import { dayKey, midnight, monday, addDays, overlap, eachDay } from "./tracker-time";
+import { dayKey, midnight, startOfWeek, addDays, overlap, eachDay } from "./tracker-time";
 import { jobsReport } from "./jobs-report";
 
 export function report(records: Records, selectedWeek?: string): Snapshot {
   const now = Date.now(), timezone = records.timezone;
   const today = dayKey(now, timezone);
-  const currentMonday = monday(today);
-  const weekStart = selectedWeek ? monday(selectedWeek) : currentMonday;
+  const weekStartsOn = records.weekStartsOn ?? 0;
+  const weekOf = (date: string) => startOfWeek(date, weekStartsOn);
+  const currentWeek = weekOf(today);
+  const weekStart = selectedWeek ? weekOf(selectedWeek) : currentWeek;
   const weekEnd = addDays(weekStart, 7);
   const boundaries = new Map<string, number>();
   const bound = (date: string) => {
@@ -29,8 +31,8 @@ export function report(records: Records, selectedWeek?: string): Snapshot {
     if (periods[0] && earliest < periods[0].start) periods[0].start = earliest;
     const weeks = new Set<string>();
     for (const period of periods) {
-      const last = period.end ? monday(dayKey(period.end, timezone)) : currentMonday;
-      for (let wk = monday(dayKey(period.start, timezone)); wk <= last && wk < currentMonday; wk = addDays(wk, 7)) {
+      const last = period.end ? weekOf(dayKey(period.end, timezone)) : currentWeek;
+      for (let wk = weekOf(dayKey(period.start, timezone)); wk <= last && wk < currentWeek; wk = addDays(wk, 7)) {
         if (bound(addDays(wk, 7)) > Date.parse(period.start) &&
             bound(wk) < (period.end ? Date.parse(period.end) : now)) weeks.add(wk);
       }
@@ -95,7 +97,7 @@ export function report(records: Records, selectedWeek?: string): Snapshot {
     // never append a second achievement for a second session.
     records.habitHistory[habit.id] = days;
     const completedDays = days.filter(d => d.completed).length;
-    const weekly = days.filter(d => d.date >= currentMonday && d.date <= today);
+    const weekly = days.filter(d => d.date >= currentWeek && d.date <= today);
     return {
       habitId: habit.id, todaySeconds: days.find(d => d.date === today)?.seconds ?? 0,
       completedDays, scheduledDays: days.length,
@@ -107,16 +109,16 @@ export function report(records: Records, selectedWeek?: string): Snapshot {
   const starts = records.activities.map(a => a.createdAt).concat(records.sessions.map(s => s.start));
   const earliest = starts.sort()[0] ?? new Date(now).toISOString();
   const weekHistory = [];
-  for (let wk = monday(dayKey(earliest, timezone)); wk <= currentMonday; wk = addDays(wk, 7)) {
+  for (let wk = weekOf(dayKey(earliest, timezone)); wk <= currentWeek; wk = addDays(wk, 7)) {
     weekHistory.push({
-      weekStart: wk, partial: wk === currentMonday,
+      weekStart: wk, partial: wk === currentWeek,
       focusedSeconds: records.sessions.filter(s => s.kind === "focused").reduce((n, s) =>
         n + secondsIn(s, bound(wk), bound(addDays(wk, 7))), 0),
     });
   }
   return {
     ...jobsReport(records, weekStart, now),
-    timezone, today, weekStart, weekEnd, generatedAt: new Date(now).toISOString(),
+    timezone, today, weekStart, weekEnd, weekStartsOn, generatedAt: new Date(now).toISOString(),
     activities: records.activities, groups: records.groups, habits: records.habits,
     sessions: records.sessions.filter(s => s.end !== null).sort((a, b) => Date.parse(b.start) - Date.parse(a.start)),
     activeSession: records.sessions.find(s => s.end === null) ?? null,

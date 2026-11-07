@@ -33,8 +33,12 @@ export function validDay(day: string): boolean {
 }
 
 export function monday(day: string): string {
+  return startOfWeek(day, 1);
+}
+
+export function startOfWeek(day: string, weekStartsOn = 0): string {
   const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
-  return addDays(day, -((weekday + 6) % 7));
+  return addDays(day, -((weekday - weekStartsOn + 7) % 7));
 }
 
 // Binary search the first instant belonging to a local date, handling DST at

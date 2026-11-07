@@ -54,6 +54,7 @@ export * from './jobReviewStatus';
 export * from './jobUpdate';
 export * from './jobUpdateGoalMode';
 export * from './jobUpdateKind';
+export * from './preferencesInput';
 export * from './recurrence';
 export * from './recurrenceUnit';
 export * from './savedResponse';

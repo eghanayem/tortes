@@ -18,6 +18,7 @@ import {
   useUpdateGoal,
   useUpdateJob,
   useUpdateSession,
+  useUpdatePreferences,
   type Goal,
   type GoalTarget,
   type Job,
@@ -73,6 +74,7 @@ export function useSteadyActions() {
     startTimer: useStartTimer(opts),
     stopTimer: useStopTimer(opts),
     switchTimer: useSwitchTimer(opts),
+    updatePreferences: useUpdatePreferences(opts),
   };
 }
 
@@ -188,6 +190,8 @@ export const SWATCHES = [
   '#8A6E5A',
   '#4E9C96',
 ];
+
+export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 /* ---------- jobs & goals ---------- */
 

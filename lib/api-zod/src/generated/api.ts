@@ -15,8 +15,11 @@ export const HealthCheckResponse = zod.object({
 
 export const GetTrackerStateQueryParams = zod.object({
   "timezone": zod.coerce.string().optional(),
-  "week": zod.coerce.string().optional().describe('ISO local Monday date for selected week')
+  "week": zod.coerce.string().optional().describe('ISO local date within the selected reporting week')
 })
+
+export const getTrackerStateResponseWeekStartsOnMin = 0;
+export const getTrackerStateResponseWeekStartsOnMax = 6;
 
 export const getTrackerStateResponseActivitiesItemOneNameMax = 100;
 
@@ -65,6 +68,7 @@ export const getTrackerStateResponseSchedulesItemOneNotesMax = 5000;
 
 
 export const GetTrackerStateResponse = zod.object({
+  "weekStartsOn": zod.number().int().min(getTrackerStateResponseWeekStartsOnMin).max(getTrackerStateResponseWeekStartsOnMax).optional(),
   "timezone": zod.string(),
   "today": zod.string(),
   "weekStart": zod.string(),
@@ -321,6 +325,20 @@ export const GetTrackerStateResponse = zod.object({
   "skipped": zod.number().int(),
   "lastIssue": zod.string().nullable()
 }))).optional()
+})
+
+
+export const updatePreferencesBodyWeekStartsOnMin = 0;
+export const updatePreferencesBodyWeekStartsOnMax = 6;
+
+
+
+export const UpdatePreferencesBody = zod.object({
+  "weekStartsOn": zod.number().int().min(updatePreferencesBodyWeekStartsOnMin).max(updatePreferencesBodyWeekStartsOnMax).describe('Sunday is 0 and Saturday is 6')
+})
+
+export const UpdatePreferencesResponse = zod.object({
+  "ok": zod.boolean()
 })
 
 
