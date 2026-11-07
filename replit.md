@@ -13,7 +13,11 @@ A personal clock-in application organized into jobs and nested sub-jobs, with fl
 - Duration target numbers are independently marked minimum, maximum, or reference; references never impose a constraint or qualify completion. Frequency goals count distinct dates per period, through check-ins or recorded time meeting a configurable daily threshold. Check-ins contribute no elapsed time.
 - Archive means the job can receive no new work, not that its history is removed. The Archive area offers confirmed permanent deletion of that job's own records; shared sub-jobs are retained and detached rather than silently deleted.
 - Parent jobs can optionally require tracking a sub-job instead of tracking directly. This restriction applies only while active children exist.
-- Scheduled automatic logging records a specified duration at a specified recurring time, including intervals such as 27 minutes every 23 hours. It is not device/activity detection. Session notes before/during and after are separate; the session label has no behavioral meaning.
+- Scheduled automatic logging records a specified duration at a specified recurring time, including intervals such as 27 minutes every 23 hours. It is not device/activity detection. The session label has no behavioral meaning.
+- Requested note behavior: separate lists of before, during, and after notes; before clock-in only before notes can be entered, and all phases can be edited after completion.
+- Requested preferences: editable hexadecimal job colors and a configurable week-start weekday, defaulting to Sunday.
+- Requested calendar behavior: each user connects their own Google Calendar; publishing is one-way from Steady, and external calendar edits must never change Steady's data or displays. Titles use "job: label", descriptions separate the three note phases, and users choose automatic or manual sync.
+- Calendar portability should support .ics exports and private read-only subscription feeds. Calendar importing and viewing unrelated external events are not currently requested.
 - Sessions are actual recorded time; targets are planning requirements or references; checkbox achievements are separate records. Never add these together as separate amounts of work.
 - Time is information for planning, not a score of personal worth. No penalties for breaks, missed targets, over-budget work, or timer corrections.
 - Tracking must work without a habit. Thinking, planning, and being stuck may count; do not infer effort from clicks, keyboard activity, or visible output.
