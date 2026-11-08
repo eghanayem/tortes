@@ -118,7 +118,8 @@ export function report(records: Records, selectedWeek?: string): Snapshot {
   }
   return {
     ...jobsReport(records, weekStart, now),
-    timezone, today, weekStart, weekEnd, weekStartsOn, generatedAt: new Date(now).toISOString(),
+    timezone, today, weekStart, weekEnd, weekStartsOn, sessionGoalPresets: records.sessionGoalPresets ?? {},
+    generatedAt: new Date(now).toISOString(),
     activities: records.activities, groups: records.groups, habits: records.habits,
     sessions: records.sessions.filter(s => s.end !== null).sort((a, b) => Date.parse(b.start) - Date.parse(a.start)),
     activeSession: records.sessions.find(s => s.end === null) ?? null,

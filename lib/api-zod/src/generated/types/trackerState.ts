@@ -20,6 +20,7 @@ import type { JobInsights } from './jobInsights';
 import type { JobReport } from './jobReport';
 import type { Schedule } from './schedule';
 import type { Session } from './session';
+import type { TrackerStateSessionGoalPresets } from './trackerStateSessionGoalPresets';
 import type { WeekTotal } from './weekTotal';
 
 export interface TrackerState {
@@ -28,6 +29,8 @@ export interface TrackerState {
      * @maximum 6
      */
   weekStartsOn?: number;
+  /** Saved clock-in target durations in minutes, keyed by job ID. */
+  sessionGoalPresets: TrackerStateSessionGoalPresets;
   timezone: string;
   today: string;
   weekStart: string;

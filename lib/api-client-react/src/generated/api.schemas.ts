@@ -116,6 +116,11 @@ export interface SessionNotesInput {
   expectedActiveId?: string;
 }
 
+/**
+ * Per-job saved clock-in target durations, in minutes.
+ */
+export type PreferencesInputSessionGoalPresets = {[key: string]: number[]};
+
 export interface PreferencesInput {
   /**
      * Sunday is 0 and Saturday is 6
@@ -123,6 +128,8 @@ export interface PreferencesInput {
      * @maximum 6
      */
   weekStartsOn: number;
+  /** Per-job saved clock-in target durations, in minutes. */
+  sessionGoalPresets?: PreferencesInputSessionGoalPresets;
 }
 
 export interface HealthStatus {
@@ -379,6 +386,12 @@ export interface Session {
   source?: SessionSource;
   /** @nullable */
   scheduleId?: string | null;
+  /**
+     * Optional timer target for a clock-in session.
+     * @minimum 60
+     * @maximum 604800
+     */
+  targetSeconds?: number;
 }
 
 export interface TimerInput {
@@ -389,6 +402,12 @@ export interface TimerInput {
   notes?: string;
   /** @nullable */
   expectedActiveId?: string | null;
+  /**
+     * Optional timer target in seconds.
+     * @minimum 60
+     * @maximum 604800
+     */
+  targetSeconds?: number;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
 }
@@ -459,6 +478,11 @@ export interface WeekTotal {
   focusedSeconds: number;
   partial: boolean;
 }
+
+/**
+ * Saved clock-in target durations in minutes, keyed by job ID.
+ */
+export type TrackerStateSessionGoalPresets = {[key: string]: number[]};
 
 export type JobInputKind = typeof JobInputKind[keyof typeof JobInputKind];
 
@@ -812,6 +836,8 @@ export interface TrackerState {
      * @maximum 6
      */
   weekStartsOn?: number;
+  /** Saved clock-in target durations in minutes, keyed by job ID. */
+  sessionGoalPresets: TrackerStateSessionGoalPresets;
   timezone: string;
   today: string;
   weekStart: string;

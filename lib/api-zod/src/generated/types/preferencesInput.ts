@@ -5,6 +5,7 @@
  * Steady personal time tracking API
  * OpenAPI spec version: 0.1.0
  */
+import type { PreferencesInputSessionGoalPresets } from './preferencesInputSessionGoalPresets';
 
 export interface PreferencesInput {
   /**
@@ -13,4 +14,6 @@ export interface PreferencesInput {
      * @maximum 6
      */
   weekStartsOn: number;
+  /** Per-job saved clock-in target durations, in minutes. */
+  sessionGoalPresets?: PreferencesInputSessionGoalPresets;
 }

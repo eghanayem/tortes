@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'wouter';
 import { Archive, ArchiveRestore, ArrowRightLeft, Check, ChevronLeft, ChevronRight, CornerDownRight, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import type { Goal, GoalEntry, GoalReport, Job, TrackerState } from '@workspace/api-client-react';
@@ -10,6 +10,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Dot, Empty, ErrorPage, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
+import { primeSessionGoalAudio, SessionGoalPicker } from '@/components/steady/session-goal';
 import { AllocationNotes, AllocationTable } from '@/components/steady/allocation';
 import { GoalDialog, JobDialog, StatusPill } from '@/components/steady/job-bits';
 import { GoalEntryDialog } from '@/components/steady/goal-entry-dialog';
@@ -332,7 +333,10 @@ export default function JobDetailPage() {
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
   const [span, setSpan] = useState<30 | 90>(30);
   const [offset, setOffset] = useState(0);
+  const [targetMinutes, setTargetMinutes] = useState<number | null>(null);
   const report = useMemo(() => data?.jobReports.find((r) => r.jobId === params.id), [data, params.id]);
+
+  useEffect(() => { setTargetMinutes(null); }, [params.id]);
 
   if (q.isLoading) return <LoadingPage />;
   if (!data) return <ErrorPage error={q.error} onRetry={() => q.refetch()} />;
@@ -369,9 +373,14 @@ export default function JobDetailPage() {
   const firstDay = allDays[0]?.date;
 
   const track = () => {
-    const h = { onSuccess: () => notify.ok(active ? `Switched to ${job.name}` : `Clocked in to ${job.name}`), onError: (e: unknown) => notify.fail(e) };
-    if (active) actions.switchTimer.mutate({ data: { activityId: job.id, expectedActiveId: active.id } }, h);
-    else actions.startTimer.mutate({ data: { activityId: job.id } }, h);
+    const targetSeconds = targetMinutes === null ? undefined : targetMinutes * 60;
+    if (targetSeconds) primeSessionGoalAudio();
+    const h = {
+      onSuccess: () => { setTargetMinutes(null); notify.ok(active ? `Switched to ${job.name}` : `Clocked in to ${job.name}`); },
+      onError: (e: unknown) => notify.fail(e),
+    };
+    if (active) actions.switchTimer.mutate({ data: { activityId: job.id, expectedActiveId: active.id, targetSeconds } }, h);
+    else actions.startTimer.mutate({ data: { activityId: job.id, targetSeconds } }, h);
   };
   const toggleArchive = () => {
     actions.updateJob.mutate({ id: job.id, data: { archived: !job.archivedAt } }, {
@@ -399,6 +408,14 @@ export default function JobDetailPage() {
           {job.archivedAt ? <><ArchiveRestore /> Restore</> : <><Archive /> Archive</>}
         </Button>
       </PageHeader>
+
+      {trackable && !isRunning && (
+        <div className="rise mb-5 max-w-2xl">
+          <SessionGoalPicker job={job} presets={data.sessionGoalPresets?.[job.id] ?? []} weekStartsOn={data.weekStartsOn ?? 0}
+            selectedMinutes={targetMinutes} onChange={setTargetMinutes} disabled={actions.startTimer.isPending || actions.switchTimer.isPending}
+            testIdPrefix="job-detail" />
+        </div>
+      )}
 
       {(memberships.length > 1 || (groupingOnly && !job.archivedAt) || (clockInDisabled && !job.archivedAt) || job.archivedAt) && (
         <div className="rise mb-4 space-y-1 text-xs text-muted-foreground">

@@ -10,6 +10,7 @@ import { ConflictNotice, NoteListEditor, NotesView, cleanNotes, isConflict, note
 import { JobDialog, JobSelect, Memberships, StatusPill } from '@/components/steady/job-bits';
 import { HistoryOffer } from '@/components/steady/history-offer';
 import { Dot, ErrorPage, FormError, LoadingPage, PageHeader, Panel, useNow } from '@/components/steady/bits';
+import { primeSessionGoalAudio, SessionGoalPicker, SessionGoalProgress } from '@/components/steady/session-goal';
 import { dayInTimezone, describeGoal, effectiveEligibility, errMsg, goalWindowNoun, isEligibleDate, isTrackable, fmtClock, fmtDay, fmtDur, fmtTime, jobTree, parentsOf, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
 import { cn } from '@/lib/utils';
 
@@ -89,7 +90,7 @@ function PomodoroGuidanceForUser({ userId }: { userId: string }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium">Optional focus-and-break idea</p>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            One common pattern is about 25 minutes of focus, then a 5-minute break; after around four rounds, take a longer break. Adapt it or skip it—there is no countdown here. If you don’t want a break counted as work, clock out and resume when you’re ready.
+            One common pattern is about 25 minutes of focus, then a 5-minute break; after around four rounds, take a longer break. Adapt it or skip it—this is guidance, not a rule. Set a session time goal above if you want a reminder. If you don’t want a break counted as work, clock out and resume when you’re ready.
           </p>
         </div>
         <button type="button" className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -109,7 +110,13 @@ function PomodoroGuidance() {
   return user ? <PomodoroGuidanceForUser key={user.id} userId={user.id} /> : null;
 }
 
-function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onCreate: () => void; onDirtyChange: (dirty: boolean) => void }) {
+function TimerPanel({
+  data, onCreate, onDirtyChange, selectedTimeGoal, onTimeGoalChange,
+}: {
+  data: TrackerState; onCreate: () => void; onDirtyChange: (dirty: boolean) => void;
+  selectedTimeGoal: { jobId: string; minutes: number } | null;
+  onTimeGoalChange: (jobId: string, minutes: number | null) => void;
+}) {
   const actions = useSteadyActions();
   const notify = useNotify();
   const live = data.jobs.filter((a) => isTrackable(data.jobs, a) && a.clockInEnabled !== false);
@@ -180,9 +187,13 @@ function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onC
     });
   };
 
-  const reset = () => { setTask(''); setBeforeNotes([]); setSwitching(false); setFormError(null); setRecentSessionId(''); };
+  const reset = () => {
+    setTask(''); setBeforeNotes([]); setSwitching(false); setFormError(null); setRecentSessionId('');
+    if (activityId) onTimeGoalChange(activityId, null);
+  };
   const reuseRecent = (session: RecentSession) => {
     setActivityId(session.activityId);
+    if (selectedTimeGoal?.jobId !== session.activityId) onTimeGoalChange(session.activityId, null);
     setTask(session.task ?? '');
     setBeforeNotes((session.noteEntries ?? []).filter((note) => note.phase === 'before')
       .map((note) => ({ id: crypto.randomUUID(), phase: 'before' as const, text: note.text })));
@@ -217,8 +228,10 @@ function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onC
     const clean = cleanNotes(beforeNotes);
     const err = validateNotes(clean);
     if (err) return setFormError(err);
+    const targetSeconds = selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes * 60 : undefined;
+    if (targetSeconds) primeSessionGoalAudio();
     actions.startTimer.mutate(
-      { data: { activityId, task: task.trim() || undefined, notes: '', noteEntries: clean } },
+      { data: { activityId, task: task.trim() || undefined, notes: '', noteEntries: clean, targetSeconds } },
       { onSuccess: () => { reset(); notify.ok('Clocked in'); }, onError: (e) => setFormError(errMsg(e)) },
     );
   };
@@ -239,8 +252,10 @@ function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onC
     const clean = cleanNotes(beforeNotes);
     const err = validateNotes(clean);
     if (err) return setFormError(err);
+    const targetSeconds = selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes * 60 : undefined;
+    if (targetSeconds) primeSessionGoalAudio();
     actions.switchTimer.mutate(
-      { data: { activityId, task: task.trim() || undefined, notes: '', noteEntries: clean, expectedActiveId: active.id } },
+      { data: { activityId, task: task.trim() || undefined, notes: '', noteEntries: clean, expectedActiveId: active.id, targetSeconds } },
       { onSuccess: () => { reset(); notify.ok('Switched', 'Previous session saved with its notes; new one started at the same moment.'); }, onError: (e) => setFormError(errMsg(e)) },
     );
   };
@@ -269,6 +284,7 @@ function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onC
             Started {fmtTime(active.start)}
             {active.task && <> · <span className="text-foreground">{active.task}</span></>}
           </p>
+          {active.targetSeconds && <SessionGoalProgress start={active.start} targetSeconds={active.targetSeconds} now={now} />}
           <div className="mt-4"><NotesView notes={allSaved} phases={['before', 'legacy']} compact testId="text-active-saved-notes" /></div>
           {quantityGoals.length > 0 && (
             <div className="mt-4 flex flex-wrap items-end gap-2 rounded-xl border border-input/70 bg-card/60 p-3" data-testid="panel-session-quantity">
@@ -324,9 +340,15 @@ function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onC
               <p className="text-sm">Switch ends this session with its notes as saved, and starts the next at the same server moment, so nothing overlaps.</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2"><RecentSessionSelect data={data} excludeActivityId={active.activityId} value={recentSessionId} onChange={setRecentSessionId} onSelect={reuseRecent} /></div>
-                <JobSelect jobs={data.jobs} exclude={active.activityId} value={activityId} onChange={(id) => { setActivityId(id); setRecentSessionId(''); }} clockInOnly testId="select-switch-job" />
+                <JobSelect jobs={data.jobs} exclude={active.activityId} value={activityId} onChange={(id) => {
+                  setActivityId(id); setRecentSessionId('');
+                  if (selectedTimeGoal?.jobId !== id) onTimeGoalChange(id, null);
+                }} clockInOnly testId="select-switch-job" />
                 <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Session label (optional)" maxLength={500} data-testid="input-switch-task" />
               </div>
+              <SessionGoalPicker job={data.jobs.find((job) => job.id === activityId)} presets={data.sessionGoalPresets?.[activityId] ?? []}
+                weekStartsOn={data.weekStartsOn ?? 0} selectedMinutes={selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes : null}
+                onChange={(minutes) => onTimeGoalChange(activityId, minutes)} disabled={busy} testIdPrefix="switch" />
               <NoteListEditor notes={beforeNotes} onChange={setBeforeNotes} phases={['before']} addable={['before']} idBase="switch-before" disabled={busy} />
               <FormError message={formError} />
               <div className="flex gap-2">
@@ -352,9 +374,15 @@ function TimerPanel({ data, onCreate, onDirtyChange }: { data: TrackerState; onC
             <div className="mt-6 space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2"><RecentSessionSelect data={data} value={recentSessionId} onChange={setRecentSessionId} onSelect={reuseRecent} /></div>
-                <JobSelect jobs={data.jobs} value={activityId} onChange={(id) => { setActivityId(id); setRecentSessionId(''); }} clockInOnly testId="select-start-job" />
+                <JobSelect jobs={data.jobs} value={activityId} onChange={(id) => {
+                  setActivityId(id); setRecentSessionId('');
+                  if (selectedTimeGoal?.jobId !== id) onTimeGoalChange(id, null);
+                }} clockInOnly testId="select-start-job" />
                 <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Session label (optional)" maxLength={500} data-testid="input-start-task" />
               </div>
+              <SessionGoalPicker job={data.jobs.find((job) => job.id === activityId)} presets={data.sessionGoalPresets?.[activityId] ?? []}
+                weekStartsOn={data.weekStartsOn ?? 0} selectedMinutes={selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes : null}
+                onChange={(minutes) => onTimeGoalChange(activityId, minutes)} disabled={busy} testIdPrefix="start" />
               <NoteListEditor notes={beforeNotes} onChange={setBeforeNotes} phases={['before']} addable={['before']} idBase="start-before" disabled={busy} />
               <p className="text-xs text-muted-foreground">During notes can be added once the timer is running; after notes when you clock out.</p>
               <FormError message={formError} />
@@ -441,6 +469,7 @@ export default function TodayPage() {
   const notify = useNotify();
   const [createOpen, setCreateOpen] = useState(false);
   const [duringDirty, setDuringDirty] = useState(false);
+  const [selectedTimeGoal, setSelectedTimeGoal] = useState<{ jobId: string; minutes: number } | null>(null);
   const data = q.data;
 
   const reports = useMemo(() => new Map((data?.jobReports ?? []).map((r) => [r.jobId, r])), [data]);
@@ -463,9 +492,14 @@ export default function TodayPage() {
   const quick = (a: Job) => {
     if (active?.activityId === a.id) return;
     if (duringDirty) { notify.fail('Use the timer controls to include your draft notes and label, or clear them before using a quick action.', 'Unsaved session details'); return; }
-    const handlers = { onError: (e: unknown) => notify.fail(e), onSuccess: () => notify.ok(active ? `Switched to ${a.name}` : `Clocked in to ${a.name}`) };
-    if (active) actions.switchTimer.mutate({ data: { activityId: a.id, expectedActiveId: active.id } }, handlers);
-    else actions.startTimer.mutate({ data: { activityId: a.id } }, handlers);
+    const targetSeconds = selectedTimeGoal?.jobId === a.id ? selectedTimeGoal.minutes * 60 : undefined;
+    if (targetSeconds) primeSessionGoalAudio();
+    const handlers = {
+      onError: (e: unknown) => notify.fail(e),
+      onSuccess: () => { setSelectedTimeGoal(null); notify.ok(active ? `Switched to ${a.name}` : `Clocked in to ${a.name}`); },
+    };
+    if (active) actions.switchTimer.mutate({ data: { activityId: a.id, expectedActiveId: active.id, targetSeconds } }, handlers);
+    else actions.startTimer.mutate({ data: { activityId: a.id, targetSeconds } }, handlers);
   };
   const quickBusy = actions.startTimer.isPending || actions.switchTimer.isPending;
 
@@ -476,7 +510,10 @@ export default function TodayPage() {
       </PageHeader>
       <HistoryOffer className="mb-5" />
       <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
-        <TimerPanel data={data} onCreate={() => setCreateOpen(true)} onDirtyChange={setDuringDirty} />
+        <TimerPanel data={data} onCreate={() => setCreateOpen(true)} onDirtyChange={setDuringDirty}
+          selectedTimeGoal={selectedTimeGoal} onTimeGoalChange={(jobId, minutes) => {
+            setSelectedTimeGoal(minutes === null ? null : { jobId, minutes });
+          }} />
 
         <Panel title="Jobs" className="rise-1" aside={<span className="text-xs text-muted-foreground">today · this week</span>}>
           {rows.length === 0 ? (

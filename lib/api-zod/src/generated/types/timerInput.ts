@@ -15,6 +15,12 @@ export interface TimerInput {
   notes?: string;
   /** @nullable */
   expectedActiveId?: string | null;
+  /**
+     * Optional timer target in seconds.
+     * @minimum 60
+     * @maximum 604800
+     */
+  targetSeconds?: number;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
 }

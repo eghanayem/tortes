@@ -11,6 +11,7 @@ export type Records = {
   timezone: string;
   weekStartsOn?: number;
   weekStartHistory?: { effectiveOn: string; day: number }[];
+  sessionGoalPresets?: Record<string, number[]>;
   activities: Activity[];
   groups: Group[];
   habits: Habit[];
@@ -45,6 +46,7 @@ export function requireValue(condition: unknown, message: string, status = 400):
 export function initialRecords(timezone: string): Records {
   return {
     timezone, weekStartsOn: 0, weekStartHistory: [{ effectiveOn: "2000-01-01", day: 0 }],
+    sessionGoalPresets: {},
     activities: [], groups: [], sessions: [], habits: [],
     habitHistory: {}, habitPeriods: {}, activePeriods: {},
     schemaVersion: 2, jobs: [], goals: [], checkins: [], goalEntries: [], goalVersions: {},

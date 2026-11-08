@@ -27,4 +27,10 @@ export interface Session {
   source?: SessionSource;
   /** @nullable */
   scheduleId?: string | null;
+  /**
+     * Optional timer target for a clock-in session.
+     * @minimum 60
+     * @maximum 604800
+     */
+  targetSeconds?: number;
 }

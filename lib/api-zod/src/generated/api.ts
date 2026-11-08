@@ -132,6 +132,10 @@ export const GetTrackerStateQueryParams = zod.object({
 export const getTrackerStateResponseWeekStartsOnMin = 0;
 export const getTrackerStateResponseWeekStartsOnMax = 6;
 
+export const getTrackerStateResponseSessionGoalPresetsItemMax = 10080;
+
+export const getTrackerStateResponseSessionGoalPresetsMaxOne = 20;
+
 export const getTrackerStateResponseActivitiesItemOneNameMax = 100;
 
 export const getTrackerStateResponseActivitiesItemOneAllocationHoursMin = 0;
@@ -155,11 +159,17 @@ export const getTrackerStateResponseSessionsItemNoteEntriesItemTextMax = 5000;
 
 export const getTrackerStateResponseSessionsItemNotesRevisionMin = 0;
 
+export const getTrackerStateResponseSessionsItemTargetSecondsMin = 60;
+export const getTrackerStateResponseSessionsItemTargetSecondsMax = 604800;
+
 export const getTrackerStateResponseActiveSessionOneNoteEntriesItemIdMax = 100;
 
 export const getTrackerStateResponseActiveSessionOneNoteEntriesItemTextMax = 5000;
 
 export const getTrackerStateResponseActiveSessionOneNotesRevisionMin = 0;
+
+export const getTrackerStateResponseActiveSessionOneTargetSecondsMin = 60;
+export const getTrackerStateResponseActiveSessionOneTargetSecondsMax = 604800;
 
 export const getTrackerStateResponseJobsItemOneNameMax = 100;
 
@@ -229,6 +239,7 @@ export const getTrackerStateResponseSchedulesItemOneNoteEntriesMax = 100;
 
 export const GetTrackerStateResponse = zod.object({
   "weekStartsOn": zod.number().int().min(getTrackerStateResponseWeekStartsOnMin).max(getTrackerStateResponseWeekStartsOnMax).optional(),
+  "sessionGoalPresets": zod.record(zod.string(), zod.array(zod.number().int().min(1).max(getTrackerStateResponseSessionGoalPresetsItemMax)).max(getTrackerStateResponseSessionGoalPresetsMaxOne)).describe('Saved clock-in target durations in minutes, keyed by job ID.'),
   "timezone": zod.string(),
   "today": zod.string(),
   "weekStart": zod.string(),
@@ -279,7 +290,8 @@ export const GetTrackerStateResponse = zod.object({
 })).optional(),
   "notesRevision": zod.number().int().min(getTrackerStateResponseSessionsItemNotesRevisionMin).optional(),
   "source": zod.enum(['manual', 'timer', 'scheduled']).optional(),
-  "scheduleId": zod.string().nullish()
+  "scheduleId": zod.string().nullish(),
+  "targetSeconds": zod.number().int().min(getTrackerStateResponseSessionsItemTargetSecondsMin).max(getTrackerStateResponseSessionsItemTargetSecondsMax).optional().describe('Optional timer target for a clock-in session.')
 })),
   "activeSession": zod.union([zod.object({
   "id": zod.string(),
@@ -298,7 +310,8 @@ export const GetTrackerStateResponse = zod.object({
 })).optional(),
   "notesRevision": zod.number().int().min(getTrackerStateResponseActiveSessionOneNotesRevisionMin).optional(),
   "source": zod.enum(['manual', 'timer', 'scheduled']).optional(),
-  "scheduleId": zod.string().nullish()
+  "scheduleId": zod.string().nullish(),
+  "targetSeconds": zod.number().int().min(getTrackerStateResponseActiveSessionOneTargetSecondsMin).max(getTrackerStateResponseActiveSessionOneTargetSecondsMax).optional().describe('Optional timer target for a clock-in session.')
 }),zod.null()]),
   "dayTotals": zod.array(zod.object({
   "date": zod.string(),
@@ -551,10 +564,15 @@ export const GetTrackerStateResponse = zod.object({
 export const updatePreferencesBodyWeekStartsOnMin = 0;
 export const updatePreferencesBodyWeekStartsOnMax = 6;
 
+export const updatePreferencesBodySessionGoalPresetsItemMax = 10080;
+
+export const updatePreferencesBodySessionGoalPresetsMaxOne = 20;
+
 
 
 export const UpdatePreferencesBody = zod.object({
-  "weekStartsOn": zod.number().int().min(updatePreferencesBodyWeekStartsOnMin).max(updatePreferencesBodyWeekStartsOnMax).describe('Sunday is 0 and Saturday is 6')
+  "weekStartsOn": zod.number().int().min(updatePreferencesBodyWeekStartsOnMin).max(updatePreferencesBodyWeekStartsOnMax).describe('Sunday is 0 and Saturday is 6'),
+  "sessionGoalPresets": zod.record(zod.string(), zod.array(zod.number().int().min(1).max(updatePreferencesBodySessionGoalPresetsItemMax)).max(updatePreferencesBodySessionGoalPresetsMaxOne)).optional().describe('Per-job saved clock-in target durations, in minutes.')
 })
 
 export const UpdatePreferencesResponse = zod.object({
@@ -779,6 +797,9 @@ export const startTimerBodyTaskMax = 500;
 
 export const startTimerBodyNotesMax = 5000;
 
+export const startTimerBodyTargetSecondsMin = 60;
+export const startTimerBodyTargetSecondsMax = 604800;
+
 export const startTimerBodyNoteEntriesItemIdMax = 100;
 
 export const startTimerBodyNoteEntriesItemTextMax = 5000;
@@ -792,6 +813,7 @@ export const StartTimerBody = zod.object({
   "task": zod.string().max(startTimerBodyTaskMax).optional(),
   "notes": zod.string().max(startTimerBodyNotesMax).optional(),
   "expectedActiveId": zod.string().nullish(),
+  "targetSeconds": zod.number().int().min(startTimerBodyTargetSecondsMin).max(startTimerBodyTargetSecondsMax).optional().describe('Optional timer target in seconds.'),
   "noteEntries": zod.array(zod.object({
   "id": zod.string().min(1).max(startTimerBodyNoteEntriesItemIdMax),
   "phase": zod.enum(['before', 'during', 'after', 'legacy']),
@@ -865,6 +887,9 @@ export const switchTimerBodyTaskMax = 500;
 
 export const switchTimerBodyNotesMax = 5000;
 
+export const switchTimerBodyTargetSecondsMin = 60;
+export const switchTimerBodyTargetSecondsMax = 604800;
+
 export const switchTimerBodyNoteEntriesItemIdMax = 100;
 
 export const switchTimerBodyNoteEntriesItemTextMax = 5000;
@@ -878,6 +903,7 @@ export const SwitchTimerBody = zod.object({
   "task": zod.string().max(switchTimerBodyTaskMax).optional(),
   "notes": zod.string().max(switchTimerBodyNotesMax).optional(),
   "expectedActiveId": zod.string().nullish(),
+  "targetSeconds": zod.number().int().min(switchTimerBodyTargetSecondsMin).max(switchTimerBodyTargetSecondsMax).optional().describe('Optional timer target in seconds.'),
   "noteEntries": zod.array(zod.object({
   "id": zod.string().min(1).max(switchTimerBodyNoteEntriesItemIdMax),
   "phase": zod.enum(['before', 'during', 'after', 'legacy']),

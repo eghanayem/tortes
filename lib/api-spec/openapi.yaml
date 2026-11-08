@@ -488,6 +488,14 @@ components:
       required: [weekStartsOn]
       properties:
         weekStartsOn: { type: integer, minimum: 0, maximum: 6, description: Sunday is 0 and Saturday is 6 }
+        sessionGoalPresets:
+          type: object
+          description: Per-job saved clock-in target durations, in minutes.
+          additionalProperties:
+            type: array
+            maxItems: 20
+            uniqueItems: true
+            items: { type: integer, minimum: 1, maximum: 10080 }
     HealthStatus:
       type: object
       required: [status]
@@ -643,6 +651,7 @@ components:
         notesRevision: { type: integer, minimum: 0 }
         source: { type: string, enum: [manual, timer, scheduled] }
         scheduleId: { type: [string, "null"] }
+        targetSeconds: { type: integer, minimum: 60, maximum: 604800, description: Optional timer target for a clock-in session. }
     TimerInput:
       type: object
       required: [activityId]
@@ -651,6 +660,7 @@ components:
         task: { type: string, maxLength: 500 }
         notes: { type: string, maxLength: 5000 }
         expectedActiveId: { type: [string, "null"] }
+        targetSeconds: { type: integer, minimum: 60, maximum: 604800, description: Optional timer target in seconds. }
         noteEntries:
           type: array
           maxItems: 100
@@ -723,9 +733,17 @@ components:
         partial: { type: boolean }
     TrackerState:
       type: object
-      required: [timezone, today, weekStart, weekEnd, generatedAt, activities, groups, habits, sessions, activeSession, dayTotals, activityTotals, budgets, habitProgress, weekHistory, jobs, goals, checkins, goalEntries, jobReports, insights]
+      required: [timezone, today, weekStart, weekEnd, generatedAt, activities, groups, habits, sessions, activeSession, dayTotals, activityTotals, budgets, habitProgress, weekHistory, jobs, goals, checkins, goalEntries, jobReports, insights, sessionGoalPresets]
       properties:
         weekStartsOn: { type: integer, minimum: 0, maximum: 6 }
+        sessionGoalPresets:
+          type: object
+          description: Saved clock-in target durations in minutes, keyed by job ID.
+          additionalProperties:
+            type: array
+            maxItems: 20
+            uniqueItems: true
+            items: { type: integer, minimum: 1, maximum: 10080 }
         timezone: { type: string }
         today: { type: string }
         weekStart: { type: string }
