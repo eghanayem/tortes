@@ -1,6 +1,7 @@
 import type { Records, Snapshot, Session } from "./tracker-records";
 import { dayKey, midnight, startOfWeek, addDays, overlap, eachDay } from "./tracker-time";
 import { jobsReport } from "./jobs-report";
+import { focusReport } from "./focus-routines";
 
 export function report(records: Records, selectedWeek?: string): Snapshot {
   const now = Date.now(), timezone = records.timezone;
@@ -118,6 +119,7 @@ export function report(records: Records, selectedWeek?: string): Snapshot {
   }
   return {
     ...jobsReport(records, weekStart, now),
+    ...focusReport(records),
     timezone, today, weekStart, weekEnd, weekStartsOn, sessionGoalPresets: records.sessionGoalPresets ?? {},
     generatedAt: new Date(now).toISOString(),
     activities: records.activities, groups: records.groups, habits: records.habits,

@@ -9,6 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ConflictNotice, NoteListEditor, NotesView, cleanNotes, isConflict, notesKey, validateNotes } from '@/components/steady/notes';
 import { JobDialog, JobSelect, Memberships, StatusPill } from '@/components/steady/job-bits';
 import { HistoryOffer } from '@/components/steady/history-offer';
+import { RoutineSelector } from '@/components/steady/routines';
+import { BreakTimer } from '@/components/steady/break-timer';
 import { Dot, ErrorPage, FormError, LoadingPage, PageHeader, Panel, useNow } from '@/components/steady/bits';
 import { primeSessionGoalAudio, SessionGoalPicker, SessionGoalProgress } from '@/components/steady/session-goal';
 import { dayInTimezone, describeGoal, effectiveEligibility, errMsg, goalWindowNoun, isEligibleDate, isTrackable, fmtClock, fmtDay, fmtDur, fmtTime, jobTree, parentsOf, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
@@ -90,7 +92,7 @@ function PomodoroGuidanceForUser({ userId }: { userId: string }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium">Optional focus-and-break idea</p>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            One common pattern is about 25 minutes of focus, then a 5-minute break; after around four rounds, take a longer break. Adapt it or skip it—this is guidance, not a rule. Set a session time goal above if you want a reminder. If you don’t want a break counted as work, clock out and resume when you’re ready.
+            One common pattern is about 25 minutes of focus, then a 5-minute break; after around four rounds, take a longer break. Adapt it or skip it—this is guidance, not a rule. Set a session time goal above for a reminder, then clock out and use the separate break timer below when you’re ready. Off-clock time stays untracked unless you attribute a break to a job.
           </p>
         </div>
         <button type="button" className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -111,11 +113,14 @@ function PomodoroGuidance() {
 }
 
 function TimerPanel({
-  data, onCreate, onDirtyChange, selectedTimeGoal, onTimeGoalChange,
+  data, onCreate, onDirtyChange, selectedTimeGoal, onTimeGoalChange, breakActive, routineId, routineWorkTargetSeconds,
 }: {
   data: TrackerState; onCreate: () => void; onDirtyChange: (dirty: boolean) => void;
   selectedTimeGoal: { jobId: string; minutes: number } | null;
   onTimeGoalChange: (jobId: string, minutes: number | null) => void;
+  breakActive: boolean;
+  routineId: string;
+  routineWorkTargetSeconds?: number;
 }) {
   const actions = useSteadyActions();
   const notify = useNotify();
@@ -228,10 +233,13 @@ function TimerPanel({
     const clean = cleanNotes(beforeNotes);
     const err = validateNotes(clean);
     if (err) return setFormError(err);
-    const targetSeconds = selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes * 60 : undefined;
+    const targetSeconds = routineId
+      ? routineWorkTargetSeconds
+      : selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes * 60 : undefined;
     if (targetSeconds) primeSessionGoalAudio();
     actions.startTimer.mutate(
-      { data: { activityId, task: task.trim() || undefined, notes: '', noteEntries: clean, targetSeconds } },
+      { data: { activityId, task: task.trim() || undefined, notes: '', noteEntries: clean, targetSeconds,
+        ...(routineId ? { routineId } : {}) } },
       { onSuccess: () => { reset(); notify.ok('Clocked in'); }, onError: (e) => setFormError(errMsg(e)) },
     );
   };
@@ -252,10 +260,13 @@ function TimerPanel({
     const clean = cleanNotes(beforeNotes);
     const err = validateNotes(clean);
     if (err) return setFormError(err);
-    const targetSeconds = selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes * 60 : undefined;
+    const targetSeconds = routineId
+      ? routineWorkTargetSeconds
+      : selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes * 60 : undefined;
     if (targetSeconds) primeSessionGoalAudio();
     actions.switchTimer.mutate(
-      { data: { activityId, task: task.trim() || undefined, notes: '', noteEntries: clean, expectedActiveId: active.id, targetSeconds } },
+      { data: { activityId, task: task.trim() || undefined, notes: '', noteEntries: clean, expectedActiveId: active.id, targetSeconds,
+        ...(routineId ? { routineId } : {}) } },
       { onSuccess: () => { reset(); notify.ok('Switched', 'Previous session saved with its notes; new one started at the same moment.'); }, onError: (e) => setFormError(errMsg(e)) },
     );
   };
@@ -333,7 +344,7 @@ function TimerPanel({
                   <ArrowRightLeft /> Switch job
                 </Button>
               </div>
-              <p className="text-xs text-muted-foreground">Taking a break? Clock out. Breaks aren't counted, and you can clock back in any time.</p>
+              <p className="text-xs text-muted-foreground">Clock out when you’re done. Time off the clock stays untracked; you can start a separate break timer below.</p>
             </div>
           ) : (
             <div className="mt-5 space-y-3 rounded-xl border border-dashed border-input bg-muted/40 p-4">
@@ -346,13 +357,17 @@ function TimerPanel({
                 }} clockInOnly testId="select-switch-job" />
                 <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Session label (optional)" maxLength={500} data-testid="input-switch-task" />
               </div>
-              <SessionGoalPicker job={data.jobs.find((job) => job.id === activityId)} presets={data.sessionGoalPresets?.[activityId] ?? []}
+              {routineId ? (
+                <p className="rounded-xl border border-primary/15 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
+                  The selected routine will set this work block’s {fmtDur(routineWorkTargetSeconds ?? 0)} target.
+                </p>
+              ) : <SessionGoalPicker job={data.jobs.find((job) => job.id === activityId)} presets={data.sessionGoalPresets?.[activityId] ?? []}
                 weekStartsOn={data.weekStartsOn ?? 0} selectedMinutes={selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes : null}
-                onChange={(minutes) => onTimeGoalChange(activityId, minutes)} disabled={busy} testIdPrefix="switch" />
+                onChange={(minutes) => onTimeGoalChange(activityId, minutes)} disabled={busy} testIdPrefix="switch" />}
               <NoteListEditor notes={beforeNotes} onChange={setBeforeNotes} phases={['before']} addable={['before']} idBase="switch-before" disabled={busy} />
               <FormError message={formError} />
               <div className="flex gap-2">
-                <Button onClick={doSwitch} disabled={!activityId || busy} data-testid="button-confirm-switch">
+                 <Button onClick={doSwitch} disabled={!activityId || busy || breakActive} data-testid="button-confirm-switch">
                   <ArrowRightLeft /> Switch now
                 </Button>
                 <Button variant="ghost" onClick={reset} data-testid="button-cancel-switch">Cancel</Button>
@@ -364,6 +379,7 @@ function TimerPanel({
         <div className="relative">
           <p className="text-sm text-muted-foreground">Off the clock</p>
           <div className="mt-2 font-mono text-6xl font-medium tracking-tight text-muted-foreground/50 tabular md:text-7xl">00:00:00</div>
+          {breakActive && <p className="mt-2 rounded-lg bg-chart-3/10 px-3 py-2 text-xs text-muted-foreground" role="status" data-testid="text-work-paused-for-break">Your break is running separately. Stop it before starting a work session.</p>}
           {live.length === 0 ? (
             <div className="mt-6 rounded-xl border border-dashed border-input bg-muted/40 p-5">
               <p className="font-display text-lg">Nothing to clock into yet</p>
@@ -380,13 +396,17 @@ function TimerPanel({
                 }} clockInOnly testId="select-start-job" />
                 <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Session label (optional)" maxLength={500} data-testid="input-start-task" />
               </div>
-              <SessionGoalPicker job={data.jobs.find((job) => job.id === activityId)} presets={data.sessionGoalPresets?.[activityId] ?? []}
+              {routineId ? (
+                <p className="rounded-xl border border-primary/15 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
+                  The selected routine will set this work block’s {fmtDur(routineWorkTargetSeconds ?? 0)} target.
+                </p>
+              ) : <SessionGoalPicker job={data.jobs.find((job) => job.id === activityId)} presets={data.sessionGoalPresets?.[activityId] ?? []}
                 weekStartsOn={data.weekStartsOn ?? 0} selectedMinutes={selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes : null}
-                onChange={(minutes) => onTimeGoalChange(activityId, minutes)} disabled={busy} testIdPrefix="start" />
+                onChange={(minutes) => onTimeGoalChange(activityId, minutes)} disabled={busy} testIdPrefix="start" />}
               <NoteListEditor notes={beforeNotes} onChange={setBeforeNotes} phases={['before']} addable={['before']} idBase="start-before" disabled={busy} />
               <p className="text-xs text-muted-foreground">During notes can be added once the timer is running; after notes when you clock out.</p>
               <FormError message={formError} />
-              <Button size="lg" onClick={start} disabled={!activityId || busy} data-testid="button-clock-in">
+               <Button size="lg" onClick={start} disabled={!activityId || busy || breakActive} data-testid="button-clock-in">
                 <Play className="fill-current" /> Clock in
               </Button>
             </div>
@@ -470,9 +490,19 @@ export default function TodayPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [duringDirty, setDuringDirty] = useState(false);
   const [selectedTimeGoal, setSelectedTimeGoal] = useState<{ jobId: string; minutes: number } | null>(null);
+  const [selectedRoutineId, setSelectedRoutineId] = useState('');
   const data = q.data;
 
   const reports = useMemo(() => new Map((data?.jobReports ?? []).map((r) => [r.jobId, r])), [data]);
+  useEffect(() => {
+    const activeRoutineId = data?.activeSession?.routineId;
+    if (activeRoutineId) setSelectedRoutineId(activeRoutineId);
+  }, [data?.activeSession?.routineId]);
+  useEffect(() => {
+    if (data && selectedRoutineId && !data.routines.some((routine) => routine.id === selectedRoutineId)) {
+      setSelectedRoutineId('');
+    }
+  }, [data?.routines, selectedRoutineId]);
 
   if (q.isLoading) return <LoadingPage />;
   if (!data) return <ErrorPage error={q.error} onRetry={() => q.refetch()} />;
@@ -491,15 +521,19 @@ export default function TodayPage() {
 
   const quick = (a: Job) => {
     if (active?.activityId === a.id) return;
+    if (data.activeBreak) { notify.fail('Stop your break before starting work.', 'Break is still running'); return; }
     if (duringDirty) { notify.fail('Use the timer controls to include your draft notes and label, or clear them before using a quick action.', 'Unsaved session details'); return; }
-    const targetSeconds = selectedTimeGoal?.jobId === a.id ? selectedTimeGoal.minutes * 60 : undefined;
+    const routine = data.routines.find((r) => r.id === selectedRoutineId);
+    const targetSeconds = routine
+      ? routine.workTargetSeconds
+      : selectedTimeGoal?.jobId === a.id ? selectedTimeGoal.minutes * 60 : undefined;
     if (targetSeconds) primeSessionGoalAudio();
     const handlers = {
       onError: (e: unknown) => notify.fail(e),
       onSuccess: () => { setSelectedTimeGoal(null); notify.ok(active ? `Switched to ${a.name}` : `Clocked in to ${a.name}`); },
     };
-    if (active) actions.switchTimer.mutate({ data: { activityId: a.id, expectedActiveId: active.id, targetSeconds } }, handlers);
-    else actions.startTimer.mutate({ data: { activityId: a.id, targetSeconds } }, handlers);
+    if (active) actions.switchTimer.mutate({ data: { activityId: a.id, expectedActiveId: active.id, targetSeconds, ...(routine ? { routineId: routine.id } : {}) } }, handlers);
+    else actions.startTimer.mutate({ data: { activityId: a.id, targetSeconds, ...(routine ? { routineId: routine.id } : {}) } }, handlers);
   };
   const quickBusy = actions.startTimer.isPending || actions.switchTimer.isPending;
 
@@ -510,10 +544,16 @@ export default function TodayPage() {
       </PageHeader>
       <HistoryOffer className="mb-5" />
       <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
-        <TimerPanel data={data} onCreate={() => setCreateOpen(true)} onDirtyChange={setDuringDirty}
+        <div className="space-y-5" data-selected-routine-id={selectedRoutineId} data-selected-routine-work-target={data.routines.find((r) => r.id === selectedRoutineId)?.workTargetSeconds ?? ''}>
+          <TimerPanel data={data} onCreate={() => setCreateOpen(true)} onDirtyChange={setDuringDirty} breakActive={!!data.activeBreak}
+          routineId={selectedRoutineId}
+          routineWorkTargetSeconds={data.routines.find((r) => r.id === selectedRoutineId)?.workTargetSeconds}
           selectedTimeGoal={selectedTimeGoal} onTimeGoalChange={(jobId, minutes) => {
             setSelectedTimeGoal(minutes === null ? null : { jobId, minutes });
           }} />
+        <RoutineSelector data={data} value={selectedRoutineId} onChange={(id) => { setSelectedRoutineId(id); setSelectedTimeGoal(null); }} />
+        <BreakTimer data={data} routineId={selectedRoutineId} />
+        </div>
 
         <Panel title="Jobs" className="rise-1" aside={<span className="text-xs text-muted-foreground">today · this week</span>}>
           {rows.length === 0 ? (
@@ -538,9 +578,9 @@ export default function TodayPage() {
                     </Link>
                     {!isTrackable(data.jobs, a) ? <span className="w-14 shrink-0 pr-2 text-right text-[11px] text-muted-foreground" title="Grouping only: track its sub-jobs">group</span> :
                     a.clockInEnabled === false ? <span className="w-14 shrink-0 pr-2 text-right text-[11px] text-muted-foreground">clock off</span> :
-                    <button type="button" onClick={() => quick(a)} disabled={quickBusy || isActive} data-testid={`button-quick-${a.id}`}
-                      className="w-14 shrink-0 pr-2 text-right text-xs font-medium text-primary disabled:text-muted-foreground md:opacity-0 md:group-hover:opacity-100">
-                      {isActive ? 'running' : active ? 'switch' : 'start'}
+                    <button type="button" onClick={() => quick(a)} disabled={quickBusy || isActive || !!data.activeBreak} data-testid={`button-quick-${a.id}`}
+                      className="mr-1 inline-flex h-8 min-w-[3.75rem] shrink-0 items-center justify-center gap-1 rounded-lg border border-primary/20 bg-primary/5 px-2 text-xs font-medium text-primary transition-colors hover:bg-primary/10 disabled:border-transparent disabled:bg-transparent disabled:text-muted-foreground">
+                      {isActive ? 'running' : <>{active ? <ArrowRightLeft className="size-3" /> : <Play className="size-3 fill-current" />}{active ? 'switch' : 'start'}</>}
                     </button>}
                   </li>
                 );

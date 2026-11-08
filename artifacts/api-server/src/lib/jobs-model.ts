@@ -86,10 +86,16 @@ export function eraseJob(records: Records, id: string): void {
   const job = jobById(records, id, true);
   requireValue(job.archivedAt, "Archive this job before permanently deleting it.");
   requireValue(!records.sessions.some(s => !s.end && s.activityId === id), "Clock out before deleting this job.");
+  requireValue(!(records.breakIntervals ?? []).some(b => !b.end && (b.jobId === id || b.jobPath?.includes(id))),
+    "Stop the active break before deleting a job used by it.");
   const goalIds = new Set(records.goals!.filter(g => g.jobId === id).map(g => g.id));
   const scheduleIds = records.schedules?.filter(s => s.jobId === id).map(s => s.id) ?? [];
   const removedSessionIds = new Set(records.sessions.filter(s => s.activityId === id).map(s => s.id));
   records.sessions = records.sessions.filter(s => s.activityId !== id);
+  for (const interval of records.breakIntervals ?? []) if (interval.sessionId && removedSessionIds.has(interval.sessionId)) {
+    interval.sessionId = null;
+    interval.jobId = null;
+  }
   for (const entry of records.goalEntries ?? []) if (entry.sessionId && removedSessionIds.has(entry.sessionId)) {
     entry.sessionId = null;
     entry.ownsSession = false;
@@ -133,6 +139,35 @@ export function eraseJob(records: Records, id: string): void {
     records.legacyBeforeJobs.habits = records.legacyBeforeJobs.habits.filter(h => h.activityId !== id && !goalIds.has(h.id));
   }
   syncJobActivities(records);
+}
+
+export function initializeDefaultBreakJob(records: Records): void {
+  if (records.defaultBreakJobSeeded) return;
+  const existing = records.jobs?.find(job => job.name.trim().toLocaleLowerCase() === "break");
+  if (existing) {
+    records.defaultBreakJobSeeded = true;
+    return;
+  }
+  const now = new Date().toISOString();
+  const id = randomUUID();
+  records.jobs ??= [];
+  records.jobs.push({
+    id,
+    name: "Break",
+    description: "Time intentionally set aside to rest, recharge, eat, move, or enjoy free time. Track it here only when you want these periods represented as a job.",
+    color: "#4E9C96",
+    kind: "focused",
+    parentId: null,
+    parentIds: [],
+    trackDirect: true,
+    clockInEnabled: true,
+    goalMode: "all",
+    createdAt: now,
+    archivedAt: null,
+  });
+  (records.activePeriods ??= {})[id] = [{ start: now, end: null }];
+  (records.jobModes ??= {})[id] = [{ effectiveOn: dayKey(now, records.timezone), mode: "all" }];
+  records.defaultBreakJobSeeded = true;
 }
 
 export function validateParent(records: Records, id: string | null, parentId: string | null): void {

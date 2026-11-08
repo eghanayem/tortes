@@ -286,6 +286,54 @@ paths:
             schema: { $ref: "#/components/schemas/TimerInput" }
       responses:
         "200": { $ref: "#/components/responses/Saved" }
+  /steady/routines:
+    post:
+      operationId: createRoutine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RoutineInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/routines/{id}:
+    patch:
+      operationId: updateRoutine
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RoutineUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+    delete:
+      operationId: deleteRoutine
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/break/start:
+    post:
+      operationId: startBreak
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BreakStartInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/break/stop:
+    post:
+      operationId: stopBreak
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BreakStopInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
   /steady/jobs:
     post:
       operationId: createJob
@@ -652,6 +700,9 @@ components:
         source: { type: string, enum: [manual, timer, scheduled] }
         scheduleId: { type: [string, "null"] }
         targetSeconds: { type: integer, minimum: 60, maximum: 604800, description: Optional timer target for a clock-in session. }
+        sessionType: { type: string, enum: [work, break] }
+        routineId: { type: [string, "null"] }
+        routineName: { type: string }
     TimerInput:
       type: object
       required: [activityId]
@@ -661,6 +712,7 @@ components:
         notes: { type: string, maxLength: 5000 }
         expectedActiveId: { type: [string, "null"] }
         targetSeconds: { type: integer, minimum: 60, maximum: 604800, description: Optional timer target in seconds. }
+        routineId: { type: string }
         noteEntries:
           type: array
           maxItems: 100
@@ -676,6 +728,74 @@ components:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/SessionNote" }
+    RoutineInput:
+      type: object
+      required: [name, workTargetSeconds, shortBreakSeconds, longBreakSeconds, longBreakEveryBlocks]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        workTargetSeconds: { type: integer, minimum: 60, maximum: 604800 }
+        shortBreakSeconds: { type: integer, minimum: 60, maximum: 604800 }
+        longBreakSeconds: { type: integer, minimum: 60, maximum: 604800 }
+        longBreakEveryBlocks: { type: integer, minimum: 1, maximum: 1000 }
+    RoutineUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        workTargetSeconds: { type: integer, minimum: 60, maximum: 604800 }
+        shortBreakSeconds: { type: integer, minimum: 60, maximum: 604800 }
+        longBreakSeconds: { type: integer, minimum: 60, maximum: 604800 }
+        longBreakEveryBlocks: { type: integer, minimum: 1, maximum: 1000 }
+    FocusRoutine:
+      allOf:
+        - { $ref: "#/components/schemas/RoutineInput" }
+        - type: object
+          required: [id, createdAt]
+          properties:
+            id: { type: string }
+            createdAt: { type: string }
+    RoutineProgress:
+      type: object
+      required: [routineId, completedBlocks]
+      properties:
+        routineId: { type: string }
+        completedBlocks: { type: integer, minimum: 0 }
+    BreakStartInput:
+      type: object
+      properties:
+        routineId: { type: string }
+        targetSeconds: { type: integer, minimum: 60, maximum: 604800, description: Optional target for a free break without a routine. }
+        jobId: { type: string, description: Optional explicit job attribution; breaks are otherwise unassigned. }
+    BreakStopInput:
+      type: object
+      required: [expectedActiveBreakId]
+      properties:
+        expectedActiveBreakId: { type: string }
+    BreakInterval:
+      type: object
+      required: [id, start, end, targetSeconds, routineId, routineName, jobId, sessionId]
+      properties:
+        id: { type: string }
+        start: { type: string }
+        end: { type: [string, "null"] }
+        targetSeconds: { type: [integer, "null"], minimum: 60, maximum: 604800 }
+        routineId: { type: [string, "null"] }
+        routineName: { type: [string, "null"] }
+        jobId: { type: [string, "null"] }
+        sessionId: { type: [string, "null"], description: Completed, explicitly attributed break session; this is the one job time record. }
+    TargetOverrunSummary:
+      type: object
+      required: [sampleCount, overTargetCount, overTargetRatePercent, averageOverrunSeconds]
+      properties:
+        sampleCount: { type: integer, minimum: 0 }
+        overTargetCount: { type: integer, minimum: 0 }
+        overTargetRatePercent: { type: number, minimum: 0, maximum: 100 }
+        averageOverrunSeconds: { type: number, minimum: 0 }
+    WorkBreakInsights:
+      type: object
+      required: [work, breaks]
+      properties:
+        work: { $ref: "#/components/schemas/TargetOverrunSummary" }
+        breaks: { $ref: "#/components/schemas/TargetOverrunSummary" }
     DayTotal:
       type: object
       required: [date, focusedSeconds, obligationSeconds]
@@ -733,7 +853,7 @@ components:
         partial: { type: boolean }
     TrackerState:
       type: object
-      required: [timezone, today, weekStart, weekEnd, generatedAt, activities, groups, habits, sessions, activeSession, dayTotals, activityTotals, budgets, habitProgress, weekHistory, jobs, goals, checkins, goalEntries, jobReports, insights, sessionGoalPresets]
+      required: [timezone, today, weekStart, weekEnd, generatedAt, activities, groups, habits, sessions, activeSession, dayTotals, activityTotals, budgets, habitProgress, weekHistory, jobs, goals, checkins, goalEntries, jobReports, insights, sessionGoalPresets, routines, routineProgress, breakIntervals, activeBreak, workBreakInsights]
       properties:
         weekStartsOn: { type: integer, minimum: 0, maximum: 6 }
         sessionGoalPresets:
@@ -744,6 +864,20 @@ components:
             maxItems: 20
             uniqueItems: true
             items: { type: integer, minimum: 1, maximum: 10080 }
+        routines:
+          type: array
+          items: { $ref: "#/components/schemas/FocusRoutine" }
+        routineProgress:
+          type: array
+          items: { $ref: "#/components/schemas/RoutineProgress" }
+        breakIntervals:
+          type: array
+          items: { $ref: "#/components/schemas/BreakInterval" }
+        activeBreak:
+          oneOf:
+            - { $ref: "#/components/schemas/BreakInterval" }
+            - { type: "null" }
+        workBreakInsights: { $ref: "#/components/schemas/WorkBreakInsights" }
         timezone: { type: string }
         today: { type: string }
         weekStart: { type: string }
@@ -823,6 +957,7 @@ components:
       required: [name, color, kind, parentId, goalMode]
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 2000 }
         color: { type: string }
         kind: { type: string, enum: [focused, obligation] }
         parentId: { type: [string, "null"] }
@@ -838,6 +973,7 @@ components:
       type: object
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 2000 }
         color: { type: string }
         kind: { type: string, enum: [focused, obligation] }
         parentId: { type: [string, "null"] }

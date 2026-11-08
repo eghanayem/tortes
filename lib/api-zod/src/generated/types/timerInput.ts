@@ -21,6 +21,7 @@ export interface TimerInput {
      * @maximum 604800
      */
   targetSeconds?: number;
+  routineId?: string;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
 }

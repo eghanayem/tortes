@@ -7,9 +7,11 @@
  */
 import type { Activity } from './activity';
 import type { ActivityTotal } from './activityTotal';
+import type { BreakInterval } from './breakInterval';
 import type { BudgetProgress } from './budgetProgress';
 import type { Checkin } from './checkin';
 import type { DayTotal } from './dayTotal';
+import type { FocusRoutine } from './focusRoutine';
 import type { Goal } from './goal';
 import type { GoalEntry } from './goalEntry';
 import type { Group } from './group';
@@ -18,10 +20,12 @@ import type { HabitProgress } from './habitProgress';
 import type { Job } from './job';
 import type { JobInsights } from './jobInsights';
 import type { JobReport } from './jobReport';
+import type { RoutineProgress } from './routineProgress';
 import type { Schedule } from './schedule';
 import type { Session } from './session';
 import type { TrackerStateSessionGoalPresets } from './trackerStateSessionGoalPresets';
 import type { WeekTotal } from './weekTotal';
+import type { WorkBreakInsights } from './workBreakInsights';
 
 export interface TrackerState {
   /**
@@ -31,6 +35,11 @@ export interface TrackerState {
   weekStartsOn?: number;
   /** Saved clock-in target durations in minutes, keyed by job ID. */
   sessionGoalPresets: TrackerStateSessionGoalPresets;
+  routines: FocusRoutine[];
+  routineProgress: RoutineProgress[];
+  breakIntervals: BreakInterval[];
+  activeBreak: BreakInterval | null;
+  workBreakInsights: WorkBreakInsights;
   timezone: string;
   today: string;
   weekStart: string;

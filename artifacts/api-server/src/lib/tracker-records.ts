@@ -7,6 +7,12 @@ export type SessionRecord = Session & { jobPath?: string[]; jobEdges?: Record<st
 export type Group = Snapshot["groups"][number];
 export type Habit = Snapshot["habits"][number];
 export type ActivePeriod = { start: string; end: string | null };
+export type BreakIntervalRecord = Snapshot["breakIntervals"][number] & {
+  jobKind?: Session["kind"];
+  jobGroupId?: string | null;
+  jobPath?: string[];
+  jobEdges?: Record<string, string[]>;
+};
 export type Records = {
   timezone: string;
   weekStartsOn?: number;
@@ -33,6 +39,10 @@ export type Records = {
   legacyBeforeJobs?: { activities: Activity[]; groups: Group[]; habits: Habit[] };
   schedules?: NonNullable<Snapshot["schedules"]>;
   scheduleCursors?: Record<string, number>;
+  defaultBreakJobSeeded?: boolean;
+  routines?: Snapshot["routines"];
+  routineProgress?: Snapshot["routineProgress"];
+  breakIntervals?: BreakIntervalRecord[];
 };
 
 export class TrackerError extends Error {
@@ -51,6 +61,7 @@ export function initialRecords(timezone: string): Records {
     habitHistory: {}, habitPeriods: {}, activePeriods: {},
     schemaVersion: 2, jobs: [], goals: [], checkins: [], goalEntries: [], goalVersions: {},
     goalPeriods: {}, jobModes: {},
+    routines: [], routineProgress: [], breakIntervals: [], defaultBreakJobSeeded: false,
   };
 }
 
@@ -69,19 +80,21 @@ export function activeSession(records: Records): Session | undefined {
   return records.sessions.find(s => s.end === null);
 }
 
-export function assertNoOverlap(records: Records, start: number, end: number, excludeId?: string): void {
+export function assertNoOverlap(records: Records, start: number, end: number, excludeId?: string, excludeBreakId?: string): void {
   requireValue(!records.sessions.some(s =>
     s.id !== excludeId && Date.parse(s.start) < end && (s.end ? Date.parse(s.end) : Infinity) > start,
-  ), "This time overlaps another session. Correct the existing session first.", 409);
+  ) && !(records.breakIntervals ?? []).some(b =>
+    b.id !== excludeBreakId && Date.parse(b.start) < end && (b.end ? Date.parse(b.end) : Infinity) > start,
+  ), "This time overlaps another tracked interval. Correct the existing record first.", 409);
 }
 
-export function validateSessionTimes(records: Records, start: string, end: string, excludeId?: string): void {
+export function validateSessionTimes(records: Records, start: string, end: string, excludeId?: string, excludeBreakId?: string): void {
   const begin = Date.parse(start), finish = Date.parse(end);
   requireValue(Number.isFinite(begin) && Number.isFinite(finish), "Enter valid start and end times.");
   requireValue(finish > begin, "End time must be after start time.");
   requireValue(finish <= Date.now(), "Sessions cannot end in the future.");
   requireValue(begin >= Date.UTC(2000, 0, 1), "Session start must be in 2000 or later.");
-  assertNoOverlap(records, begin, finish, excludeId);
+  assertNoOverlap(records, begin, finish, excludeId, excludeBreakId);
 }
 
 export function checkName(value: string): string {

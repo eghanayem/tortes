@@ -27,6 +27,7 @@ export function installJobRoutes(mutate: MutationRegistrar): void {
     const id = randomUUID(), now = new Date().toISOString();
     records.jobs!.push({
       ...input, id, name: checkName(input.name), color: checkColor(input.color),
+      description: input.description?.trim() ?? "",
       parentIds: parents, parentId: parents[0] ?? null, trackDirect: input.trackDirect ?? true,
       clockInEnabled: input.clockInEnabled ?? true, goalMode: "all",
       createdAt: now, archivedAt: null,
@@ -58,6 +59,7 @@ export function installJobRoutes(mutate: MutationRegistrar): void {
       job.clockInEnabled = input.clockInEnabled;
     }
     if (input.name !== undefined) job.name = checkName(input.name);
+    if (input.description !== undefined) job.description = input.description.trim();
     if (input.eligibility !== undefined) {
       validateEligibility(input.eligibility);
       job.eligibility = input.eligibility;
@@ -76,6 +78,8 @@ export function installJobRoutes(mutate: MutationRegistrar): void {
     if (input.archived === true && !job.archivedAt) {
       requireValue(!activeSession(records) || !jobPath(records, activeSession(records)!.activityId).includes(id),
         "Clock out of this job or its sub-jobs before archiving it.");
+      requireValue(!(records.breakIntervals ?? []).some(b => !b.end && (b.jobId === id || b.jobPath?.includes(id))),
+        "Stop the active break before archiving a job used by it.");
       job.archivedAt = now;
       const periods = records.activePeriods[id] ??= [{ start: job.createdAt, end: null }];
       if (periods.at(-1)) periods.at(-1)!.end = now;

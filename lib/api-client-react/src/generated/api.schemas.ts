@@ -368,6 +368,14 @@ export const SessionSource = {
   scheduled: 'scheduled',
 } as const;
 
+export type SessionSessionType = typeof SessionSessionType[keyof typeof SessionSessionType];
+
+
+export const SessionSessionType = {
+  work: 'work',
+  break: 'break',
+} as const;
+
 export interface Session {
   id: string;
   activityId: string;
@@ -392,6 +400,10 @@ export interface Session {
      * @maximum 604800
      */
   targetSeconds?: number;
+  sessionType?: SessionSessionType;
+  /** @nullable */
+  routineId?: string | null;
+  routineName?: string;
 }
 
 export interface TimerInput {
@@ -408,6 +420,7 @@ export interface TimerInput {
      * @maximum 604800
      */
   targetSeconds?: number;
+  routineId?: string;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
 }
@@ -420,6 +433,132 @@ export interface TimerStopInput {
   afterNotes?: string;
   /** @maxItems 100 */
   afterNoteEntries?: SessionNote[];
+}
+
+export interface RoutineInput {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  /**
+     * @minimum 60
+     * @maximum 604800
+     */
+  workTargetSeconds: number;
+  /**
+     * @minimum 60
+     * @maximum 604800
+     */
+  shortBreakSeconds: number;
+  /**
+     * @minimum 60
+     * @maximum 604800
+     */
+  longBreakSeconds: number;
+  /**
+     * @minimum 1
+     * @maximum 1000
+     */
+  longBreakEveryBlocks: number;
+}
+
+export interface RoutineUpdate {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name?: string;
+  /**
+     * @minimum 60
+     * @maximum 604800
+     */
+  workTargetSeconds?: number;
+  /**
+     * @minimum 60
+     * @maximum 604800
+     */
+  shortBreakSeconds?: number;
+  /**
+     * @minimum 60
+     * @maximum 604800
+     */
+  longBreakSeconds?: number;
+  /**
+     * @minimum 1
+     * @maximum 1000
+     */
+  longBreakEveryBlocks?: number;
+}
+
+export type FocusRoutine = RoutineInput & {
+  id: string;
+  createdAt: string;
+};
+
+export interface RoutineProgress {
+  routineId: string;
+  /** @minimum 0 */
+  completedBlocks: number;
+}
+
+export interface BreakStartInput {
+  routineId?: string;
+  /**
+     * Optional target for a free break without a routine.
+     * @minimum 60
+     * @maximum 604800
+     */
+  targetSeconds?: number;
+  /** Optional explicit job attribution; breaks are otherwise unassigned. */
+  jobId?: string;
+}
+
+export interface BreakStopInput {
+  expectedActiveBreakId: string;
+}
+
+export interface BreakInterval {
+  id: string;
+  start: string;
+  /** @nullable */
+  end: string | null;
+  /**
+     * @minimum 60
+     * @maximum 604800
+     * @nullable
+     */
+  targetSeconds: number | null;
+  /** @nullable */
+  routineId: string | null;
+  /** @nullable */
+  routineName: string | null;
+  /** @nullable */
+  jobId: string | null;
+  /**
+     * Completed
+     * @nullable
+     */
+  sessionId: string | null;
+}
+
+export interface TargetOverrunSummary {
+  /** @minimum 0 */
+  sampleCount: number;
+  /** @minimum 0 */
+  overTargetCount: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  overTargetRatePercent: number;
+  /** @minimum 0 */
+  averageOverrunSeconds: number;
+}
+
+export interface WorkBreakInsights {
+  work: TargetOverrunSummary;
+  breaks: TargetOverrunSummary;
 }
 
 export interface DayTotal {
@@ -526,6 +665,8 @@ export interface JobInput {
      * @maxLength 100
      */
   name: string;
+  /** @maxLength 2000 */
+  description?: string;
   color: string;
   kind: JobInputKind;
   /** @nullable */
@@ -838,6 +979,11 @@ export interface TrackerState {
   weekStartsOn?: number;
   /** Saved clock-in target durations in minutes, keyed by job ID. */
   sessionGoalPresets: TrackerStateSessionGoalPresets;
+  routines: FocusRoutine[];
+  routineProgress: RoutineProgress[];
+  breakIntervals: BreakInterval[];
+  activeBreak: BreakInterval | null;
+  workBreakInsights: WorkBreakInsights;
   timezone: string;
   today: string;
   weekStart: string;
@@ -884,6 +1030,8 @@ export interface JobUpdate {
      * @maxLength 100
      */
   name?: string;
+  /** @maxLength 2000 */
+  description?: string;
   color?: string;
   kind?: JobUpdateKind;
   /** @nullable */

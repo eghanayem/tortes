@@ -4,6 +4,7 @@ import type { DateEligibility, Goal, GoalInput, GoalTarget, GoalUpdate, Job, Job
 import { EligibilityEditor } from '@/components/steady/eligibility-editor';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -86,7 +87,7 @@ export function Memberships({ job, jobs, className }: { job: Job; jobs: Job[]; c
 
 /* ---------- job dialog ---------- */
 
-type JobDraft = { name: string; color: string; kind: Job['kind']; parentIds: string[]; trackDirect: boolean; clockInEnabled: boolean; eligibility: DateEligibility };
+type JobDraft = { name: string; description: string; color: string; kind: Job['kind']; parentIds: string[]; trackDirect: boolean; clockInEnabled: boolean; eligibility: DateEligibility };
 const ruleKey = (r: DateEligibility | null | undefined) => (r ? JSON.stringify([[...r.weekdays].sort(), [...r.excludedMonthDays].sort((a, b) => a - b), [...r.excludedYearDates].sort()]) : 'inherit');
 const sameRule = (a: DateEligibility | null | undefined, b: DateEligibility | null | undefined) => ruleKey(a) === ruleKey(b);
 
@@ -99,8 +100,8 @@ export function JobDialog({
   const notify = useNotify();
   const init = (): JobDraft =>
     job
-      ? { name: job.name, color: job.color, kind: job.kind, parentIds: parentsOf(job), trackDirect: job.trackDirect !== false, clockInEnabled: job.clockInEnabled !== false, eligibility: job.eligibility ?? ALL_DAYS }
-      : { name: '', color: SWATCHES[jobs.length % SWATCHES.length], kind: 'focused', parentIds: defaultParentId ? [defaultParentId] : [], trackDirect: true, clockInEnabled: true, eligibility: ALL_DAYS };
+      ? { name: job.name, description: job.description ?? '', color: job.color, kind: job.kind, parentIds: parentsOf(job), trackDirect: job.trackDirect !== false, clockInEnabled: job.clockInEnabled !== false, eligibility: job.eligibility ?? ALL_DAYS }
+      : { name: '', description: '', color: SWATCHES[jobs.length % SWATCHES.length], kind: 'focused', parentIds: defaultParentId ? [defaultParentId] : [], trackDirect: true, clockInEnabled: true, eligibility: ALL_DAYS };
   const [d, setD] = useState<JobDraft>(init);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -131,7 +132,7 @@ export function JobDialog({
     if (!name) return setError('Give the job a name.');
     if (name.length > 100) return setError('Keep the name under 100 characters.');
     const data = {
-      name, eligibility: d.eligibility, color: d.color, kind: d.kind,
+      name, description: d.description.trim(), eligibility: d.eligibility, color: d.color, kind: d.kind,
       parentId: d.parentIds[0] ?? null, parentIds: d.parentIds,
       trackDirect: showTrackDirect ? d.trackDirect : job ? job.trackDirect !== false : true,
       clockInEnabled: d.clockInEnabled,
@@ -156,6 +157,11 @@ export function JobDialog({
           <div>
             <FieldLabel htmlFor="job-name">Name</FieldLabel>
             <Input id="job-name" autoFocus maxLength={100} value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="e.g. Organic Chemistry" data-testid="input-job-name" />
+          </div>
+          <div>
+            <FieldLabel htmlFor="job-description">Description <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel>
+            <Textarea id="job-description" maxLength={2000} rows={3} value={d.description} onChange={(e) => setD({ ...d, description: e.target.value })} placeholder="A little context for future you…" data-testid="input-job-description" />
+            <p className="mt-1 text-[11px] text-muted-foreground">Shown beside this job in your list and on its page.</p>
           </div>
 
           <div>

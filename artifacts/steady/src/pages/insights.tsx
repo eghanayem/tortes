@@ -2,7 +2,7 @@ import { Link } from 'wouter';
 import { Plus } from 'lucide-react';
 import type { InsightEntry, Job } from '@workspace/api-client-react';
 import { Dot, ErrorPage, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
-import { fmtPoints, fmtRate, usePageMeta, useTracker } from '@/lib/steady';
+import { fmtDur, fmtPoints, fmtRate, usePageMeta, useTracker } from '@/lib/steady';
 import { cn } from '@/lib/utils';
 
 type Kind = 'improved' | 'consistent' | 'attention';
@@ -64,6 +64,23 @@ function Ranking({ kind, entries, jobs }: { kind: Kind; entries: InsightEntry[];
   );
 }
 
+function OverrunSummary({ title, summary, tone }: { title: string; summary: { sampleCount: number; overTargetCount: number; overTargetRatePercent: number; averageOverrunSeconds: number }; tone: string }) {
+  const rate = Math.max(0, Math.min(100, summary.overTargetRatePercent));
+  return <section className="rounded-2xl border border-card-border bg-card p-5" data-testid={`panel-overrun-${title.toLowerCase()}`}>
+    <div className="flex items-start justify-between gap-3">
+      <div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">{title}</p>
+        <p className="mt-2 font-display text-4xl tabular" data-testid={`text-overrun-rate-${title.toLowerCase()}`}>{rate.toFixed(1)}<span className="text-xl">%</span></p>
+      </div>
+      <span className={`mt-1 size-3 rounded-full ${tone}`} aria-hidden="true" />
+    </div>
+    <div className="mt-4 h-2 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${tone} transition-transform`} style={{ width: `${rate}%` }} /></div>
+    <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+      <p className="text-muted-foreground">Over target <span className="block font-mono text-sm text-foreground">{summary.overTargetCount} of {summary.sampleCount}</span></p>
+      <p className="text-muted-foreground">Average overrun <span className="block font-mono text-sm text-foreground">{fmtDur(summary.averageOverrunSeconds)}</span></p>
+    </div>
+  </section>;
+}
+
 export default function InsightsPage() {
   usePageMeta('Insights', 'Which jobs are improving, most consistent, or could use attention, with the evidence behind each.');
   const q = useTracker();
@@ -78,6 +95,17 @@ export default function InsightsPage() {
   return (
     <div>
       <PageHeader eyebrow="Patterns, with receipts" title="Insights" />
+      <section className="rise mb-6 rounded-2xl border border-card-border bg-accent/25 p-5 md:p-6" data-testid="section-target-overruns">
+        <div className="mb-4 max-w-2xl">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent-foreground/80">Time targets, without a score</p>
+          <h2 className="mt-1 font-display text-2xl">How often did the clock run long?</h2>
+          <p className="mt-1 text-sm text-muted-foreground">A look at finished work blocks and breaks with targets. Going over is simply information about how your days unfold.</p>
+        </div>
+        <div className="grid gap-3 md:grid-cols-2">
+          <OverrunSummary title="Work" summary={data.workBreakInsights.work} tone="bg-primary" />
+          <OverrunSummary title="Breaks" summary={data.workBreakInsights.breaks} tone="bg-chart-2" />
+        </div>
+      </section>
       {data.jobs.length === 0 ? (
         <Panel>
           <div className="mx-auto max-w-md py-10 text-center">

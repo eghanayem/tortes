@@ -28,6 +28,8 @@ import type {
   AccountStatus,
   ActivityInput,
   ActivityUpdate,
+  BreakStartInput,
+  BreakStopInput,
   CalendarFeedParams,
   CalendarLink,
   CalendarSettingsInput,
@@ -48,6 +50,8 @@ import type {
   JobInput,
   JobUpdate,
   PreferencesInput,
+  RoutineInput,
+  RoutineUpdate,
   SavedResponse,
   ScheduleInput,
   ScheduleUpdate,
@@ -2522,6 +2526,403 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getSwitchTimerMutationOptions(options), queryClient);
+    }
+
+export const getCreateRoutineUrl = () => {
+
+
+
+
+  return `/api/steady/routines`
+}
+
+export const createRoutine = async (routineInput: RoutineInput, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SavedResponse>(getCreateRoutineUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(routineInput)
+  }
+);}
+
+
+
+
+
+export const getCreateRoutineMutationKey = () => ['createRoutine'] as const;
+
+export const getCreateRoutineMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRoutine>>, TError,CreateRoutineMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createRoutine>>, TError,CreateRoutineMutationVariables, TContext> => {
+
+const mutationKey = getCreateRoutineMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createRoutine>>, CreateRoutineMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createRoutine(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateRoutineMutationResult = NonNullable<Awaited<ReturnType<typeof createRoutine>>>
+    export type CreateRoutineMutationBody = BodyType<RoutineInput>
+    export type CreateRoutineMutationError = ErrorType<unknown>
+    export type CreateRoutineMutationVariables = {data: BodyType<RoutineInput>}
+
+    export const useCreateRoutine = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRoutine>>, TError,CreateRoutineMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createRoutine>>,
+        TError,
+        CreateRoutineMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateRoutineMutationOptions(options), queryClient);
+    }
+
+export const getUpdateRoutineUrl = (id: string,) => {
+
+
+
+
+  return `/api/steady/routines/${id}`
+}
+
+export const updateRoutine = async (id: string,
+    routineUpdate: RoutineUpdate, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SavedResponse>(getUpdateRoutineUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(routineUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateRoutineMutationKey = () => ['updateRoutine'] as const;
+
+export const getUpdateRoutineMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateRoutine>>, TError,UpdateRoutineMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateRoutine>>, TError,UpdateRoutineMutationVariables, TContext> => {
+
+const mutationKey = getUpdateRoutineMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateRoutine>>, UpdateRoutineMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateRoutine(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateRoutineMutationResult = NonNullable<Awaited<ReturnType<typeof updateRoutine>>>
+    export type UpdateRoutineMutationBody = BodyType<RoutineUpdate>
+    export type UpdateRoutineMutationError = ErrorType<unknown>
+    export type UpdateRoutineMutationVariables = {id: string;data: BodyType<RoutineUpdate>}
+
+    export const useUpdateRoutine = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateRoutine>>, TError,UpdateRoutineMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateRoutine>>,
+        TError,
+        UpdateRoutineMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateRoutineMutationOptions(options), queryClient);
+    }
+
+export const getDeleteRoutineUrl = (id: string,) => {
+
+
+
+
+  return `/api/steady/routines/${id}`
+}
+
+export const deleteRoutine = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+  return customFetch<SavedResponse>(getDeleteRoutineUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteRoutineMutationKey = () => ['deleteRoutine'] as const;
+
+export const getDeleteRoutineMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteRoutine>>, TError,DeleteRoutineMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteRoutine>>, TError,DeleteRoutineMutationVariables, TContext> => {
+
+const mutationKey = getDeleteRoutineMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteRoutine>>, DeleteRoutineMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteRoutine(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteRoutineMutationResult = NonNullable<Awaited<ReturnType<typeof deleteRoutine>>>
+
+    export type DeleteRoutineMutationError = ErrorType<unknown>
+    export type DeleteRoutineMutationVariables = {id: string}
+
+    export const useDeleteRoutine = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteRoutine>>, TError,DeleteRoutineMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteRoutine>>,
+        TError,
+        DeleteRoutineMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteRoutineMutationOptions(options), queryClient);
+    }
+
+export const getStartBreakUrl = () => {
+
+
+
+
+  return `/api/steady/break/start`
+}
+
+export const startBreak = async (breakStartInput: BreakStartInput, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SavedResponse>(getStartBreakUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(breakStartInput)
+  }
+);}
+
+
+
+
+
+export const getStartBreakMutationKey = () => ['startBreak'] as const;
+
+export const getStartBreakMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startBreak>>, TError,StartBreakMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startBreak>>, TError,StartBreakMutationVariables, TContext> => {
+
+const mutationKey = getStartBreakMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startBreak>>, StartBreakMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  startBreak(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartBreakMutationResult = NonNullable<Awaited<ReturnType<typeof startBreak>>>
+    export type StartBreakMutationBody = BodyType<BreakStartInput>
+    export type StartBreakMutationError = ErrorType<unknown>
+    export type StartBreakMutationVariables = {data: BodyType<BreakStartInput>}
+
+    export const useStartBreak = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startBreak>>, TError,StartBreakMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startBreak>>,
+        TError,
+        StartBreakMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartBreakMutationOptions(options), queryClient);
+    }
+
+export const getStopBreakUrl = () => {
+
+
+
+
+  return `/api/steady/break/stop`
+}
+
+export const stopBreak = async (breakStopInput: BreakStopInput, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SavedResponse>(getStopBreakUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(breakStopInput)
+  }
+);}
+
+
+
+
+
+export const getStopBreakMutationKey = () => ['stopBreak'] as const;
+
+export const getStopBreakMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof stopBreak>>, TError,StopBreakMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof stopBreak>>, TError,StopBreakMutationVariables, TContext> => {
+
+const mutationKey = getStopBreakMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof stopBreak>>, StopBreakMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  stopBreak(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StopBreakMutationResult = NonNullable<Awaited<ReturnType<typeof stopBreak>>>
+    export type StopBreakMutationBody = BodyType<BreakStopInput>
+    export type StopBreakMutationError = ErrorType<unknown>
+    export type StopBreakMutationVariables = {data: BodyType<BreakStopInput>}
+
+    export const useStopBreak = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof stopBreak>>, TError,StopBreakMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof stopBreak>>,
+        TError,
+        StopBreakMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStopBreakMutationOptions(options), queryClient);
     }
 
 export const getCreateJobUrl = () => {

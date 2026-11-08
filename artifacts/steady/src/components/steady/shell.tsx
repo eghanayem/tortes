@@ -20,22 +20,34 @@ const NAV = [
 function ActiveChip() {
   const { data } = useTracker();
   const active = data?.activeSession ?? null;
-  const now = useNow(!!active);
+  const activeBreak = data?.activeBreak ?? null;
+  const now = useNow(!!active || !!activeBreak);
   const [location] = useLocation();
   const activity = active ? data?.jobs.find((a) => a.id === active.activityId) : undefined;
-  const elapsed = active ? (now - new Date(active.start).getTime()) / 1000 : 0;
+  const running = active ?? activeBreak;
+  const elapsed = running ? (now - new Date(running.start).getTime()) / 1000 : 0;
 
   useEffect(() => {
     document.title = active
       ? `${fmtClock(elapsed)} · ${activity?.name ?? 'Clocked in'} · Steady`
+      : activeBreak
+        ? `${fmtClock(elapsed)} · Break · Steady`
       : getBaseTitle();
-  }, [active, elapsed, activity?.name, location]);
+  }, [active, activeBreak, elapsed, activity?.name, location]);
 
-  if (!active) {
+  if (!active && !activeBreak) {
     return (
       <p className="text-xs leading-relaxed text-sidebar-foreground/55">
-        Not clocked in. Breaks are simply time off the clock.
+        Off the clock. Time stays untracked unless you start a break timer.
       </p>
+    );
+  }
+  if (activeBreak) {
+    return (
+      <Link href="/today" className="block rounded-xl bg-chart-3/15 p-3" data-testid="link-active-break">
+        <div className="text-xs text-sidebar-foreground/70">Break timer running</div>
+        <div className="mt-1 font-mono text-xl tabular text-sidebar-foreground">{fmtClock(elapsed)}</div>
+      </Link>
     );
   }
   return (

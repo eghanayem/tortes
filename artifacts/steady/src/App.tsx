@@ -18,7 +18,7 @@ import SchedulesPage from '@/pages/schedules';
 import ArchivePage from '@/pages/archive';
 import LandingPage from '@/pages/landing';
 import { Shell } from '@/components/steady/shell';
-import { SessionGoalMonitor } from '@/components/steady/session-goal';
+import { BreakGoalMonitor, SessionGoalMonitor } from '@/components/steady/session-goal';
 import {
   Link,
   Redirect,
@@ -165,6 +165,7 @@ function ProtectedApp() {
       <Show when="signed-in">
         <div key={user?.id ?? 'anon'}>
           <SessionGoalMonitor userId={user?.id ?? ''} />
+          <BreakGoalMonitor userId={user?.id ?? ''} />
           <Shell>
             <RoutedErrorBoundary>
               <Switch>

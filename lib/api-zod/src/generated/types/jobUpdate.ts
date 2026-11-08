@@ -15,6 +15,8 @@ export interface JobUpdate {
      * @maxLength 100
      */
   name?: string;
+  /** @maxLength 2000 */
+  description?: string;
   color?: string;
   kind?: JobUpdateKind;
   /** @nullable */

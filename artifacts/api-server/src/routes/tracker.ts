@@ -17,12 +17,14 @@ import {
 } from "../lib/tracker-records";
 import { report } from "../lib/tracker-report";
 import { dayKey, validDay, validTimezone } from "../lib/tracker-time";
-import { migrateJobs, upgradeJobModel, canTrackJob, canClockInJob, syncJobActivities, sessionJobPath, sessionJobEdges } from "../lib/jobs-model";
+import { initializeDefaultBreakJob, migrateJobs, upgradeJobModel, canTrackJob, canClockInJob, syncJobActivities, sessionJobPath, sessionJobEdges } from "../lib/jobs-model";
 import { installJobRoutes } from "./jobs";
+import { installFocusRoutes } from "./focus-routines";
 import { installScheduleRoutes } from "./schedules";
 import { materializeSchedules } from "../lib/scheduled-sessions";
 import { initializeWeekPreference, setWeekPreference } from "../lib/week-preferences";
 import { initializeSessionGoalPresets, setSessionGoalPresets } from "../lib/session-goals";
+import { initializeFocusTracking, recordCompletedWorkBlock } from "../lib/focus-routines";
 import { appendAfterNotes, clockInNotes, migrateNotes, migrateRecordNotes, notesProjection, replaceSessionNotes, validateNotes, type Note } from "../lib/session-notes";
 import { accountWorkspaceId, ownerOf } from "../lib/account-identity";
 
@@ -36,6 +38,8 @@ async function withRecords<T>(req: Request, res: Response, fn: (records: Records
     const records = workspace.records as Records;
     migrateJobs(records);
     upgradeJobModel(records);
+    initializeDefaultBreakJob(records);
+    initializeFocusTracking(records);
     initializeWeekPreference(records);
     migrateRecordNotes(records);
     syncJobActivities(records);
@@ -95,6 +99,7 @@ function mutate<T>(method: "post" | "patch" | "put" | "delete", path: string, sc
 
 installJobRoutes(mutate);
 installScheduleRoutes(mutate);
+installFocusRoutes(mutate);
 
 mutate("patch", "/steady/preferences", UpdatePreferencesBody, (records, input) => {
   setWeekPreference(records, input.weekStartsOn);
@@ -197,7 +202,8 @@ mutate("patch", "/steady/sessions/:id", UpdateSessionBody, (records, input, req)
   const activity = activityById(records, input.activityId, true);
   const sameActivity = session.activityId === activity.id;
   if (!sameActivity) canTrackJob(records, input.activityId);
-  validateSessionTimes(records, input.start, input.end, id);
+  const linkedBreak = (records.breakIntervals ?? []).find(interval => interval.sessionId === id);
+  validateSessionTimes(records, input.start, input.end, id, linkedBreak?.id);
   const nextPath = sameActivity ? session.jobPath ?? sessionJobPath(records, activity.id) : sessionJobPath(records, activity.id);
   for (const entry of (records.goalEntries ?? []).filter(e => e.sessionId === id)) {
     const goalJobId = records.goals?.find(goal => goal.id === entry.goalId)?.jobId;
@@ -226,6 +232,11 @@ mutate("patch", "/steady/sessions/:id", UpdateSessionBody, (records, input, req)
     jobPath: nextPath,
     jobEdges: sameActivity ? session.jobEdges : sessionJobEdges(records, activity.id),
   });
+  if (linkedBreak) {
+    linkedBreak.start = session.start;
+    linkedBreak.end = session.end;
+    if (!sameActivity) linkedBreak.jobId = activity.id;
+  }
 });
 
 mutate("patch", "/steady/sessions/:id/notes", UpdateSessionNotesBody, (records, input, req) => {
@@ -245,19 +256,32 @@ router.delete("/steady/sessions/:id", async (req, res): Promise<void> => {
       entry.sessionId = null;
       entry.ownsSession = false;
     }
+    for (const interval of records.breakIntervals ?? []) if (interval.sessionId === id) {
+      interval.sessionId = null;
+      interval.jobId = null;
+    }
     records.sessions = records.sessions.filter(s => s.id !== id);
   });
   res.json(CreateActivityResponse.parse({ ok: true }));
 });
 
-function beginSession(records: Records, activityId: string, now: string, task = "", notes = "", entries?: Note[], targetSeconds?: number): void {
+function beginSession(
+  records: Records, activityId: string, now: string, task = "", notes = "",
+  entries?: Note[], targetSeconds?: number, routineId?: string,
+): void {
   canClockInJob(records, activityId);
   const activity = activityById(records, activityId);
+  const routine = routineId ? records.routines?.find(item => item.id === routineId) : undefined;
+  requireValue(!routineId || routine, "Work/break routine not found.", 404);
+  requireValue(!routine || targetSeconds === undefined || targetSeconds === routine.workTargetSeconds,
+    "The selected routine’s work target cannot be overridden at clock-in.");
+  const appliedTargetSeconds = routine?.workTargetSeconds ?? targetSeconds;
   records.sessions.push({
     id: randomUUID(), activityId, start: now, end: null, task, notes: "",
     noteEntries: clockInNotes(entries, notes), notesRevision: 0,
-    source: "timer", afterNotes: "",
-    ...(targetSeconds === undefined ? {} : { targetSeconds }),
+    source: "timer", afterNotes: "", sessionType: "work",
+    ...(routine ? { routineId: routine.id, routineName: routine.name } : {}),
+    ...(appliedTargetSeconds === undefined ? {} : { targetSeconds: appliedTargetSeconds }),
     kind: activity.kind, groupId: activity.groupId ?? null,
     jobPath: sessionJobPath(records, activity.id),
     jobEdges: sessionJobEdges(records, activity.id),
@@ -268,7 +292,7 @@ mutate("post", "/steady/timer/start", StartTimerBody, (records, input) => {
   requireValue(!activeSession(records), "A session is already running. Switch activities or clock out first.", 409);
   const now = new Date().toISOString();
   assertNoOverlap(records, Date.parse(now), Infinity);
-  beginSession(records, input.activityId, now, input.task, input.notes, input.noteEntries, input.targetSeconds);
+  beginSession(records, input.activityId, now, input.task, input.notes, input.noteEntries, input.targetSeconds, input.routineId);
 });
 
 mutate("post", "/steady/timer/stop", StopTimerBody, (records, input) => {
@@ -278,7 +302,9 @@ mutate("post", "/steady/timer/stop", StopTimerBody, (records, input) => {
   requireValue(!input.notes || input.notes === session.notes,
     "Notes now have separate phases. Refresh the page before changing these notes.", 410);
   appendAfterNotes(session, input.afterNoteEntries, input.afterNotes);
-  session.end = new Date().toISOString();
+  const now = new Date().toISOString();
+  recordCompletedWorkBlock(records, session, now);
+  session.end = now;
 });
 
 mutate("post", "/steady/timer/switch", SwitchTimerBody, (records, input) => {
@@ -286,10 +312,11 @@ mutate("post", "/steady/timer/switch", SwitchTimerBody, (records, input) => {
   requireValue(session && session.id === input.expectedActiveId,
     "The active session changed in another tab. Refresh before switching.", 409);
   requireValue(session.activityId !== input.activityId, "Choose a different activity to switch to.");
-  activityById(records, input.activityId);
+  canClockInJob(records, input.activityId);
   const now = new Date().toISOString();
+  recordCompletedWorkBlock(records, session, now);
   session.end = now;
-  beginSession(records, input.activityId, now, input.task, input.notes, input.noteEntries, input.targetSeconds);
+  beginSession(records, input.activityId, now, input.task, input.notes, input.noteEntries, input.targetSeconds, input.routineId);
 });
 
 router.use((error: unknown, req: Request, res: Response, _next: NextFunction) => {

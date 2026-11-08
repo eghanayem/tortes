@@ -15,6 +15,8 @@ export interface JobInput {
      * @maxLength 100
      */
   name: string;
+  /** @maxLength 2000 */
+  description?: string;
   color: string;
   kind: JobInputKind;
   /** @nullable */

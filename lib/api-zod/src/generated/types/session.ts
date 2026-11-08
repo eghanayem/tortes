@@ -7,6 +7,7 @@
  */
 import type { SessionKind } from './sessionKind';
 import type { SessionNote } from './sessionNote';
+import type { SessionSessionType } from './sessionSessionType';
 import type { SessionSource } from './sessionSource';
 
 export interface Session {
@@ -33,4 +34,8 @@ export interface Session {
      * @maximum 604800
      */
   targetSeconds?: number;
+  sessionType?: SessionSessionType;
+  /** @nullable */
+  routineId?: string | null;
+  routineName?: string;
 }

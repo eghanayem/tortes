@@ -28,7 +28,7 @@ export function primeSessionGoalAudio(): void {
   }
 }
 
-function ringSessionGoal(): void {
+export function ringSessionGoal(): void {
   primeSessionGoalAudio();
   const context = alertAudioContext;
   if (!context) return;
@@ -311,6 +311,48 @@ export function SessionGoalMonitor({ userId }: { userId: string }) {
       }
     }
   }, [active?.activityId, active?.id, active?.start, active?.targetSeconds, data?.jobs, now, toast, userId]);
+
+  return null;
+}
+
+export function BreakGoalMonitor({ userId }: { userId: string }) {
+  const { data } = useTracker();
+  const active = data?.activeBreak;
+  const now = useNow(!!active?.targetSeconds);
+  const { toast } = useToast();
+  const alertedBreaks = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (!userId || !active?.targetSeconds) return;
+    const startedAt = Date.parse(active.start);
+    if (!Number.isFinite(startedAt) || now - startedAt < active.targetSeconds * 1000) return;
+    if (alertedBreaks.current.has(active.id)) return;
+    alertedBreaks.current.add(active.id);
+
+    const storageKey = `steady:break-goal-alerted:${userId}`;
+    try {
+      if (window.localStorage.getItem(storageKey) === active.id) return;
+      window.localStorage.setItem(storageKey, active.id);
+    } catch {
+      // The per-mount ref still prevents repeated alerts if storage is unavailable.
+    }
+
+    const duration = formatTimeGoal(Math.ceil(active.targetSeconds / 60));
+    const message = `Your ${duration} break target is reached. The timer keeps running until you stop it.`;
+    toast({ title: 'Break target reached', description: message, duration: 10_000 });
+    ringSessionGoal();
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        const notification = new Notification('Break target reached', {
+          body: message,
+          tag: `steady-break-goal-${active.id}`,
+        });
+        notification.onclick = () => { window.focus(); notification.close(); };
+      } catch {
+        // The in-app alert and chime still notify the user.
+      }
+    }
+  }, [active?.id, active?.start, active?.targetSeconds, now, toast, userId]);
 
   return null;
 }

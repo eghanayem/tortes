@@ -398,7 +398,7 @@ export default function JobDetailPage() {
       </nav>
       <PageHeader eyebrow={`${job.kind === 'obligation' ? 'Obligation' : 'Focused'} job${job.archivedAt ? ' · archived' : ''}`} title={job.name}>
         {trackable && (
-          <Button onClick={track} disabled={isRunning || actions.startTimer.isPending || actions.switchTimer.isPending} data-testid="button-track-job">
+          <Button onClick={track} disabled={isRunning || !!data.activeBreak || actions.startTimer.isPending || actions.switchTimer.isPending} data-testid="button-track-job">
             {active ? <ArrowRightLeft /> : <Play className="fill-current" />} {isRunning ? 'Running now' : active ? 'Switch here' : 'Clock in'}
           </Button>
         )}
@@ -408,6 +408,10 @@ export default function JobDetailPage() {
           {job.archivedAt ? <><ArchiveRestore /> Restore</> : <><Archive /> Archive</>}
         </Button>
       </PageHeader>
+      {data.activeBreak && trackable && <p className="rise mb-4 max-w-2xl rounded-xl border border-chart-3/30 bg-chart-3/10 px-4 py-3 text-sm text-muted-foreground" role="status" data-testid="text-job-paused-for-break">
+        Stop the separate break timer before clocking into a job.
+      </p>}
+      {job.description && <p className="rise -mt-5 mb-5 max-w-2xl whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground" data-testid="text-job-description">{job.description}</p>}
 
       {trackable && !isRunning && (
         <div className="rise mb-5 max-w-2xl">
