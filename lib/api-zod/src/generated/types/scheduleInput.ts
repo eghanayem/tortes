@@ -23,6 +23,8 @@ export interface ScheduleInput {
   durationMinutes: number;
   every: Recurrence;
   timezone: string;
+  /** Prompt to review past occurrences instead of recording them automatically. Defaults to true. */
+  askForReview?: boolean;
   /**
      * Inclusive final local date; mutually exclusive with endsAt
      * @nullable

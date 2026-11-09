@@ -5,6 +5,7 @@ import { jobPath, sessionJobPath, sessionJobEdges, canTrackJob, eraseJob, valida
 import { jobsReport } from "./jobs-report";
 import { occurrence, goalWindow, recurrenceIndex } from "./recurrence";
 import { materializeSchedules } from "./scheduled-sessions";
+import { materializePlannedSessions } from "./planned-sessions";
 
 const NOW = Date.parse("2026-11-07T20:00:00Z");
 function addJob(r: Records, id: string, parents: string[] = []) {
@@ -28,9 +29,13 @@ function report(r: Records) { return jobsReport(r, "2026-11-02", NOW); }
 function schedule(r: Records) {
   r.schedules = [{ id: "auto", jobId: "Class", name: "Auto class", start: "2026-11-07T18:00:00Z",
     every: { anchor: "2026-11-07T18:00:00Z", count: 23, unit: "hour" },
-    timezone: "UTC", durationMinutes: 27, notes: "Before", enabled: true,
+     timezone: "UTC", durationMinutes: 27, notes: "Before", enabled: true, askForReview: false,
     nextStart: "2026-11-07T18:00:00Z", skipped: 0, lastIssue: null }];
   r.scheduleCursors = {};
+}
+function materialize(r: Records, now: number) {
+  materializeSchedules(r, now);
+  materializePlannedSessions(r, now);
 }
 
 test("multiple parent diamond rollups count one session per ancestor and overall", () => {
@@ -169,21 +174,21 @@ test("explicit parent target overrides child sum; child-derived diamond is dedup
 });
 test("scheduled sessions only materialize after ending and are idempotent after deletion", () => {
   const r = initialRecords("UTC"); addJob(r, "Class"); schedule(r);
-  materializeSchedules(r, Date.parse("2026-11-07T18:26:00Z")); assert.equal(r.sessions.length, 0);
-  materializeSchedules(r, NOW); assert.equal(r.sessions.length, 1);
+  materialize(r, Date.parse("2026-11-07T18:26:00Z")); assert.equal(r.sessions.length, 0);
+  materialize(r, NOW); assert.equal(r.sessions.length, 1);
   assert.equal(Date.parse(r.sessions[0]!.end!) - Date.parse(r.sessions[0]!.start), 27 * 60000);
   assert.equal(r.sessions[0]!.source, "scheduled");
   assert.equal(r.schedules![0]!.nextStart, "2026-11-08T17:00:00.000Z");
-  materializeSchedules(r, NOW); assert.equal(r.sessions.length, 1);
-  r.sessions = []; materializeSchedules(r, NOW); assert.equal(r.sessions.length, 0);
+  materialize(r, NOW); assert.equal(r.sessions.length, 1);
+  r.sessions = []; materialize(r, NOW); assert.equal(r.sessions.length, 0);
 });
 test("scheduled conflicts skip visibly; archive/direct restrictions pause scheduling", () => {
   const r = initialRecords("UTC"); const job = addJob(r, "Class"); schedule(r);
   addSession(r, "Class", "2026-11-07T18:01Z", "2026-11-07T18:05Z");
-  materializeSchedules(r, NOW);
+  materialize(r, NOW);
   assert.equal(r.sessions.length, 1); assert.equal(r.schedules![0]!.skipped, 1);
   assert.match(r.schedules![0]!.lastIssue!, /overlaps/);
-  job.archivedAt = "2026-11-07T19:00Z"; materializeSchedules(r, NOW);
+  job.archivedAt = "2026-11-07T19:00Z"; materialize(r, NOW);
   assert.equal(r.schedules![0]!.enabled, false);
 });
 test("migration preserves historical paths and changes future completion to all selected", () => {

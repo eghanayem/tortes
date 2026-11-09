@@ -16,6 +16,7 @@ import InsightsPage from '@/pages/insights';
 import SettingsPage from '@/pages/settings';
 import SchedulesPage from '@/pages/schedules';
 import ArchivePage from '@/pages/archive';
+import CalendarPage from '@/pages/calendar';
 import LandingPage from '@/pages/landing';
 import { Shell } from '@/components/steady/shell';
 import { BreakGoalMonitor, SessionGoalMonitor } from '@/components/steady/session-goal';
@@ -174,6 +175,7 @@ function ProtectedApp() {
                 <Route path="/jobs" component={JobsPage} />
                 <Route path="/jobs/:id" component={JobDetailPage} />
                 <Route path="/planning" component={PlanningPage} />
+                <Route path="/calendar" component={CalendarPage} />
                 <Route path="/insights" component={InsightsPage} />
                 <Route path="/habits"><Redirect to="/jobs" replace /></Route>
                 <Route path="/activities"><Redirect to="/jobs" replace /></Route>

@@ -61,6 +61,33 @@ export const UpdateCalendarSettingsResponse = zod.object({
 })
 
 
+export const getCalendarViewQueryFromRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getCalendarViewQueryToRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const GetCalendarViewQueryParams = zod.object({
+  "from": zod.coerce.string().regex(getCalendarViewQueryFromRegExp),
+  "to": zod.coerce.string().regex(getCalendarViewQueryToRegExp),
+  "timezone": zod.coerce.string()
+})
+
+export const GetCalendarViewResponse = zod.object({
+  "entries": zod.array(zod.object({
+  "id": zod.string(),
+  "entryType": zod.enum(['session', 'plan']),
+  "status": zod.enum(['actual', 'planned', 'needs_review', 'skipped', 'skipped_conflict']),
+  "source": zod.enum(['manual', 'timer', 'planned', 'scheduled', 'event', 'schedule']),
+  "jobId": zod.string(),
+  "name": zod.string(),
+  "start": zod.string(),
+  "end": zod.string(),
+  "plannedSessionId": zod.string().nullable(),
+  "sessionId": zod.string().nullable(),
+  "scheduleId": zod.string().nullable()
+}))
+})
+
+
 export const AuthorizeGoogleCalendarResponse = zod.object({
   "url": zod.string()
 })
@@ -154,6 +181,12 @@ export const getTrackerStateResponseRoutinesItemOneLongBreakSecondsMax = 604800;
 
 export const getTrackerStateResponseRoutinesItemOneLongBreakEveryBlocksMax = 1000;
 
+export const getTrackerStateResponsePlannedSessionsItemNoteEntriesItemIdMax = 100;
+
+export const getTrackerStateResponsePlannedSessionsItemNoteEntriesItemTextMax = 5000;
+
+export const getTrackerStateResponsePlannedSessionsItemOccurrenceIndexMin = 0;
+
 export const getTrackerStateResponseRoutineProgressItemCompletedBlocksMin = 0;
 
 export const getTrackerStateResponseRoutineProgressItemNextBlockIndexMin = 0;
@@ -209,6 +242,8 @@ export const getTrackerStateResponseSessionsItemNoteEntriesItemTextMax = 5000;
 
 export const getTrackerStateResponseSessionsItemNotesRevisionMin = 0;
 
+export const getTrackerStateResponseSessionsItemScheduleOccurrenceIndexMin = 0;
+
 export const getTrackerStateResponseSessionsItemTargetSecondsMin = 60;
 export const getTrackerStateResponseSessionsItemTargetSecondsMax = 604800;
 
@@ -219,6 +254,8 @@ export const getTrackerStateResponseActiveSessionOneNoteEntriesItemIdMax = 100;
 export const getTrackerStateResponseActiveSessionOneNoteEntriesItemTextMax = 5000;
 
 export const getTrackerStateResponseActiveSessionOneNotesRevisionMin = 0;
+
+export const getTrackerStateResponseActiveSessionOneScheduleOccurrenceIndexMin = 0;
 
 export const getTrackerStateResponseActiveSessionOneTargetSecondsMin = 60;
 export const getTrackerStateResponseActiveSessionOneTargetSecondsMax = 604800;
@@ -313,6 +350,26 @@ export const GetTrackerStateResponse = zod.object({
   "id": zod.string(),
   "createdAt": zod.string()
 }))),
+  "plannedSessions": zod.array(zod.object({
+  "id": zod.string(),
+  "kind": zod.enum(['event', 'schedule']),
+  "jobId": zod.string(),
+  "name": zod.string(),
+  "start": zod.string(),
+  "end": zod.string(),
+  "noteEntries": zod.array(zod.object({
+  "id": zod.string().min(1).max(getTrackerStateResponsePlannedSessionsItemNoteEntriesItemIdMax),
+  "phase": zod.enum(['before', 'during', 'after', 'legacy']),
+  "text": zod.string().min(1).max(getTrackerStateResponsePlannedSessionsItemNoteEntriesItemTextMax)
+})),
+  "askForReview": zod.boolean(),
+  "status": zod.enum(['planned', 'needs_review', 'confirmed', 'auto_saved', 'skipped', 'skipped_conflict']),
+  "scheduleId": zod.string().nullable(),
+  "occurrenceIndex": zod.number().int().min(getTrackerStateResponsePlannedSessionsItemOccurrenceIndexMin).nullable(),
+  "sessionId": zod.string().nullable(),
+  "createdAt": zod.string(),
+  "lastIssue": zod.string().nullable()
+})),
   "routineProgress": zod.array(zod.object({
   "routineId": zod.string(),
   "completedBlocks": zod.number().int().min(getTrackerStateResponseRoutineProgressItemCompletedBlocksMin),
@@ -403,8 +460,10 @@ export const GetTrackerStateResponse = zod.object({
   "text": zod.string().min(1).max(getTrackerStateResponseSessionsItemNoteEntriesItemTextMax)
 })).optional(),
   "notesRevision": zod.number().int().min(getTrackerStateResponseSessionsItemNotesRevisionMin).optional(),
-  "source": zod.enum(['manual', 'timer', 'scheduled']).optional(),
+  "source": zod.enum(['manual', 'timer', 'scheduled', 'planned']).optional(),
   "scheduleId": zod.string().nullish(),
+  "plannedSessionId": zod.string().nullish(),
+  "scheduleOccurrenceIndex": zod.number().int().min(getTrackerStateResponseSessionsItemScheduleOccurrenceIndexMin).optional(),
   "targetSeconds": zod.number().int().min(getTrackerStateResponseSessionsItemTargetSecondsMin).max(getTrackerStateResponseSessionsItemTargetSecondsMax).optional().describe('Optional timer target for a clock-in session.'),
   "sessionType": zod.enum(['work', 'break']).optional(),
   "routineId": zod.string().nullish(),
@@ -427,8 +486,10 @@ export const GetTrackerStateResponse = zod.object({
   "text": zod.string().min(1).max(getTrackerStateResponseActiveSessionOneNoteEntriesItemTextMax)
 })).optional(),
   "notesRevision": zod.number().int().min(getTrackerStateResponseActiveSessionOneNotesRevisionMin).optional(),
-  "source": zod.enum(['manual', 'timer', 'scheduled']).optional(),
+  "source": zod.enum(['manual', 'timer', 'scheduled', 'planned']).optional(),
   "scheduleId": zod.string().nullish(),
+  "plannedSessionId": zod.string().nullish(),
+  "scheduleOccurrenceIndex": zod.number().int().min(getTrackerStateResponseActiveSessionOneScheduleOccurrenceIndexMin).optional(),
   "targetSeconds": zod.number().int().min(getTrackerStateResponseActiveSessionOneTargetSecondsMin).max(getTrackerStateResponseActiveSessionOneTargetSecondsMax).optional().describe('Optional timer target for a clock-in session.'),
   "sessionType": zod.enum(['work', 'break']).optional(),
   "routineId": zod.string().nullish(),
@@ -665,6 +726,7 @@ export const GetTrackerStateResponse = zod.object({
   "anchor": zod.string()
 }),
   "timezone": zod.string(),
+  "askForReview": zod.boolean().describe('Prompt to review past occurrences instead of recording them automatically. Defaults to true.'),
   "endsOn": zod.string().regex(getTrackerStateResponseSchedulesItemOneEndsOnRegExp).nullish().describe('Inclusive final local date; mutually exclusive with endsAt'),
   "endsAt": zod.string().nullish().describe('Inclusive final occurrence-start instant; mutually exclusive with endsOn'),
   "notes": zod.string().max(getTrackerStateResponseSchedulesItemOneNotesMax),
@@ -676,6 +738,7 @@ export const GetTrackerStateResponse = zod.object({
 }).and(zod.object({
   "id": zod.string(),
   "enabled": zod.boolean(),
+  "askForReview": zod.boolean(),
   "exhausted": zod.boolean().optional(),
   "nextStart": zod.string(),
   "skipped": zod.number().int(),
@@ -1501,6 +1564,7 @@ export const CreateScheduleBody = zod.object({
   "anchor": zod.string()
 }),
   "timezone": zod.string(),
+  "askForReview": zod.boolean().optional().describe('Prompt to review past occurrences instead of recording them automatically. Defaults to true.'),
   "endsOn": zod.string().regex(createScheduleBodyEndsOnRegExp).nullish().describe('Inclusive final local date; mutually exclusive with endsAt'),
   "endsAt": zod.string().nullish().describe('Inclusive final occurrence-start instant; mutually exclusive with endsOn'),
   "notes": zod.string().max(createScheduleBodyNotesMax),
@@ -1535,6 +1599,7 @@ export const updateScheduleBodyNoteEntriesMax = 100;
 
 export const UpdateScheduleBody = zod.object({
   "enabled": zod.boolean().optional(),
+  "askForReview": zod.boolean().optional(),
   "name": zod.string().min(1).max(updateScheduleBodyNameMax).optional(),
   "endsOn": zod.string().regex(updateScheduleBodyEndsOnRegExp).nullish(),
   "endsAt": zod.string().nullish(),
@@ -1556,6 +1621,120 @@ export const DeleteScheduleParams = zod.object({
 })
 
 export const DeleteScheduleResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const createPlannedSessionBodyNameMax = 100;
+
+export const createPlannedSessionBodyNoteEntriesItemIdMax = 100;
+
+export const createPlannedSessionBodyNoteEntriesItemTextMax = 5000;
+
+export const createPlannedSessionBodyNoteEntriesMax = 100;
+
+
+
+export const CreatePlannedSessionBody = zod.object({
+  "jobId": zod.string(),
+  "name": zod.string().min(1).max(createPlannedSessionBodyNameMax),
+  "start": zod.string(),
+  "end": zod.string(),
+  "askForReview": zod.boolean().optional().describe('If false'),
+  "noteEntries": zod.array(zod.object({
+  "id": zod.string().min(1).max(createPlannedSessionBodyNoteEntriesItemIdMax),
+  "phase": zod.enum(['before', 'during', 'after', 'legacy']),
+  "text": zod.string().min(1).max(createPlannedSessionBodyNoteEntriesItemTextMax)
+})).max(createPlannedSessionBodyNoteEntriesMax).optional()
+})
+
+export const CreatePlannedSessionResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const UpdatePlannedSessionParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const updatePlannedSessionBodyNameMax = 100;
+
+export const updatePlannedSessionBodyNoteEntriesItemIdMax = 100;
+
+export const updatePlannedSessionBodyNoteEntriesItemTextMax = 5000;
+
+export const updatePlannedSessionBodyNoteEntriesMax = 100;
+
+
+
+export const UpdatePlannedSessionBody = zod.object({
+  "jobId": zod.string().optional(),
+  "name": zod.string().min(1).max(updatePlannedSessionBodyNameMax).optional(),
+  "start": zod.string().optional(),
+  "end": zod.string().optional(),
+  "askForReview": zod.boolean().optional(),
+  "noteEntries": zod.array(zod.object({
+  "id": zod.string().min(1).max(updatePlannedSessionBodyNoteEntriesItemIdMax),
+  "phase": zod.enum(['before', 'during', 'after', 'legacy']),
+  "text": zod.string().min(1).max(updatePlannedSessionBodyNoteEntriesItemTextMax)
+})).max(updatePlannedSessionBodyNoteEntriesMax).optional()
+})
+
+export const UpdatePlannedSessionResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const DeletePlannedSessionParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DeletePlannedSessionResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const ConfirmPlannedSessionParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const confirmPlannedSessionBodyNameMax = 100;
+
+export const confirmPlannedSessionBodyNoteEntriesItemIdMax = 100;
+
+export const confirmPlannedSessionBodyNoteEntriesItemTextMax = 5000;
+
+export const confirmPlannedSessionBodyNoteEntriesMax = 100;
+
+
+
+export const ConfirmPlannedSessionBody = zod.object({
+  "jobId": zod.string(),
+  "name": zod.string().min(1).max(confirmPlannedSessionBodyNameMax),
+  "start": zod.string(),
+  "end": zod.string(),
+  "noteEntries": zod.array(zod.object({
+  "id": zod.string().min(1).max(confirmPlannedSessionBodyNoteEntriesItemIdMax),
+  "phase": zod.enum(['before', 'during', 'after', 'legacy']),
+  "text": zod.string().min(1).max(confirmPlannedSessionBodyNoteEntriesItemTextMax)
+})).max(confirmPlannedSessionBodyNoteEntriesMax).optional(),
+  "dontAskAgain": zod.boolean().optional().describe('For a repeating schedule')
+})
+
+export const ConfirmPlannedSessionResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const SkipPlannedSessionParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const SkipPlannedSessionBody = zod.object({
+  "expectedStatus": zod.enum(['needs_review'])
+})
+
+export const SkipPlannedSessionResponse = zod.object({
   "ok": zod.boolean()
 })
 

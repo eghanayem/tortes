@@ -1,16 +1,18 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
-import { Archive, CalendarClock, CalendarRange, Clock3, FolderTree, ListChecks, Settings2, Sparkles } from 'lucide-react';
+import { Archive, CalendarClock, CalendarDays, CalendarRange, Clock3, FolderTree, ListChecks, Settings2, Sparkles } from 'lucide-react';
 import { fmtClock, getBaseTitle, useTracker } from '@/lib/steady';
 import { useNow } from '@/components/steady/bits';
 import { AccountChip } from '@/components/steady/account-chip';
 import { cn } from '@/lib/utils';
+import { PlannedReviewQueue } from '@/components/steady/planned-review-queue';
 
 const NAV = [
   { href: '/today', label: 'Today', icon: Clock3 },
   { href: '/sessions', label: 'Sessions', icon: ListChecks },
   { href: '/jobs', label: 'Jobs', icon: FolderTree },
   { href: '/planning', label: 'Planning', icon: CalendarRange },
+  { href: '/calendar', label: 'Calendar', icon: CalendarDays },
   { href: '/schedules', label: 'Schedules', icon: CalendarClock },
   { href: '/insights', label: 'Insights', icon: Sparkles },
   { href: '/archive', label: 'Archive', icon: Archive },
@@ -98,10 +100,11 @@ export function Shell({ children }: { children: ReactNode }) {
           })}
         </nav>
         <div className="absolute bottom-6 left-3 right-3 hidden space-y-3 md:block">
+          <PlannedReviewQueue />
           <ActiveChip />
           <AccountChip />
         </div>
-        <div className="px-3 pb-3 md:hidden"><AccountChip compact /></div>
+        <div className="px-3 pb-3 md:hidden"><PlannedReviewQueue compact /><AccountChip compact /></div>
       </aside>
       <main className="mx-auto w-full max-w-6xl px-4 py-8 md:px-10 md:py-12">{children}</main>
     </div>

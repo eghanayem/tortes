@@ -43,6 +43,19 @@ paths:
             schema: { $ref: "#/components/schemas/CalendarSettingsInput" }
       responses:
         "200": { $ref: "#/components/responses/Saved" }
+  /steady/calendar/view:
+    get:
+      operationId: getCalendarView
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' } }
+        - { name: to, in: query, required: true, schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' } }
+        - { name: timezone, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Actual sessions, plans, and repeating schedule occurrences for a local-date range
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CalendarView" }
   /steady/calendar/google/authorize:
     post:
       operationId: authorizeGoogleCalendar
@@ -468,6 +481,58 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         "200": { $ref: "#/components/responses/Saved" }
+  /steady/planned-sessions:
+    post:
+      operationId: createPlannedSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlannedSessionInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/planned-sessions/{id}:
+    patch:
+      operationId: updatePlannedSession
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlannedSessionUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+    delete:
+      operationId: deletePlannedSession
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/planned-sessions/{id}/confirm:
+    post:
+      operationId: confirmPlannedSession
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlannedSessionConfirmInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/planned-sessions/{id}/skip:
+    post:
+      operationId: skipPlannedSession
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlannedSessionSkipInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
 components:
   responses:
     Saved:
@@ -646,6 +711,7 @@ components:
         durationMinutes: { type: number, exclusiveMinimum: 0, maximum: 525600 }
         every: { $ref: "#/components/schemas/Recurrence" }
         timezone: { type: string }
+        askForReview: { type: boolean, description: Prompt to review past occurrences instead of recording them automatically. Defaults to true. }
         endsOn: { type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$', description: Inclusive final local date; mutually exclusive with endsAt }
         endsAt: { type: [string, "null"], description: Inclusive final occurrence-start instant; mutually exclusive with endsOn }
         notes: { type: string, maxLength: 5000 }
@@ -657,6 +723,7 @@ components:
       type: object
       properties:
         enabled: { type: boolean }
+        askForReview: { type: boolean }
         name: { type: string, minLength: 1, maxLength: 100 }
         endsOn: { type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$' }
         endsAt: { type: [string, "null"] }
@@ -669,14 +736,100 @@ components:
       allOf:
         - { $ref: "#/components/schemas/ScheduleInput" }
         - type: object
-          required: [id, enabled, nextStart, skipped, lastIssue]
+          required: [id, enabled, askForReview, nextStart, skipped, lastIssue]
           properties:
             id: { type: string }
             enabled: { type: boolean }
+            askForReview: { type: boolean }
             exhausted: { type: boolean }
             nextStart: { type: string }
             skipped: { type: integer }
             lastIssue: { type: [string, "null"] }
+    PlannedSessionInput:
+      type: object
+      required: [jobId, name, start, end]
+      properties:
+        jobId: { type: string }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        start: { type: string }
+        end: { type: string }
+        askForReview: { type: boolean, description: If false, save the plan as a session when its end passes. Defaults to true. }
+        noteEntries:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/SessionNote" }
+    PlannedSessionUpdate:
+      type: object
+      properties:
+        jobId: { type: string }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        start: { type: string }
+        end: { type: string }
+        askForReview: { type: boolean }
+        noteEntries:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/SessionNote" }
+    PlannedSessionConfirmInput:
+      type: object
+      required: [jobId, name, start, end]
+      properties:
+        jobId: { type: string }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        start: { type: string }
+        end: { type: string }
+        noteEntries:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/SessionNote" }
+        dontAskAgain: { type: boolean, description: For a repeating schedule, save this occurrence and stop prompting for future ones. }
+    PlannedSessionSkipInput:
+      type: object
+      required: [expectedStatus]
+      properties:
+        expectedStatus: { type: string, enum: [needs_review] }
+    PlannedSession:
+      type: object
+      required: [id, kind, jobId, name, start, end, noteEntries, askForReview, status, scheduleId, occurrenceIndex, sessionId, createdAt, lastIssue]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [event, schedule] }
+        jobId: { type: string }
+        name: { type: string }
+        start: { type: string }
+        end: { type: string }
+        noteEntries:
+          type: array
+          items: { $ref: "#/components/schemas/SessionNote" }
+        askForReview: { type: boolean }
+        status: { type: string, enum: [planned, needs_review, confirmed, auto_saved, skipped, skipped_conflict] }
+        scheduleId: { type: [string, "null"] }
+        occurrenceIndex: { type: [integer, "null"], minimum: 0 }
+        sessionId: { type: [string, "null"] }
+        createdAt: { type: string }
+        lastIssue: { type: [string, "null"] }
+    CalendarEntry:
+      type: object
+      required: [id, entryType, status, source, jobId, name, start, end, plannedSessionId, sessionId, scheduleId]
+      properties:
+        id: { type: string }
+        entryType: { type: string, enum: [session, plan] }
+        status: { type: string, enum: [actual, planned, needs_review, skipped, skipped_conflict] }
+        source: { type: string, enum: [manual, timer, planned, scheduled, event, schedule] }
+        jobId: { type: string }
+        name: { type: string }
+        start: { type: string }
+        end: { type: string }
+        plannedSessionId: { type: [string, "null"] }
+        sessionId: { type: [string, "null"] }
+        scheduleId: { type: [string, "null"] }
+    CalendarView:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items: { $ref: "#/components/schemas/CalendarEntry" }
     SessionInput:
       type: object
       required: [activityId, start, end, task, notes]
@@ -709,8 +862,10 @@ components:
           type: array
           items: { $ref: "#/components/schemas/SessionNote" }
         notesRevision: { type: integer, minimum: 0 }
-        source: { type: string, enum: [manual, timer, scheduled] }
+        source: { type: string, enum: [manual, timer, scheduled, planned] }
         scheduleId: { type: [string, "null"] }
+        plannedSessionId: { type: [string, "null"] }
+        scheduleOccurrenceIndex: { type: integer, minimum: 0 }
         targetSeconds: { type: integer, minimum: 60, maximum: 604800, description: Optional timer target for a clock-in session. }
         sessionType: { type: string, enum: [work, break] }
         routineId: { type: [string, "null"] }
@@ -897,7 +1052,7 @@ components:
         partial: { type: boolean }
     TrackerState:
       type: object
-      required: [timezone, today, weekStart, weekEnd, generatedAt, activities, groups, habits, sessions, activeSession, dayTotals, activityTotals, budgets, habitProgress, weekHistory, jobs, goals, checkins, goalEntries, jobReports, insights, sessionGoalPresets, routines, routineProgress, breakIntervals, activeBreak, workBreakInsights]
+      required: [timezone, today, weekStart, weekEnd, generatedAt, activities, groups, habits, sessions, activeSession, dayTotals, activityTotals, budgets, habitProgress, weekHistory, jobs, goals, checkins, goalEntries, jobReports, insights, sessionGoalPresets, routines, routineProgress, breakIntervals, activeBreak, workBreakInsights, plannedSessions]
       properties:
         weekStartsOn: { type: integer, minimum: 0, maximum: 6 }
         sessionGoalPresets:
@@ -911,6 +1066,9 @@ components:
         routines:
           type: array
           items: { $ref: "#/components/schemas/FocusRoutine" }
+        plannedSessions:
+          type: array
+          items: { $ref: "#/components/schemas/PlannedSession" }
         routineProgress:
           type: array
           items: { $ref: "#/components/schemas/RoutineProgress" }

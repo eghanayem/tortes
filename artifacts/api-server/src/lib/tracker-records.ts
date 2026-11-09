@@ -4,6 +4,7 @@ export type Snapshot = ReturnType<typeof GetTrackerStateResponse.parse>;
 export type Activity = Snapshot["activities"][number];
 export type Session = Snapshot["sessions"][number];
 export type SessionRecord = Session & { jobPath?: string[]; jobEdges?: Record<string, string[]> };
+export type PlannedSessionRecord = Snapshot["plannedSessions"][number];
 export type Group = Snapshot["groups"][number];
 export type Habit = Snapshot["habits"][number];
 export type ActivePeriod = { start: string; end: string | null };
@@ -39,6 +40,7 @@ export type Records = {
   legacyBeforeJobs?: { activities: Activity[]; groups: Group[]; habits: Habit[] };
   schedules?: NonNullable<Snapshot["schedules"]>;
   scheduleCursors?: Record<string, number>;
+  plannedSessions?: PlannedSessionRecord[];
   defaultBreakJobSeeded?: boolean;
   defaultBreakJobId?: string | null;
   routines?: Snapshot["routines"];
@@ -62,7 +64,8 @@ export function initialRecords(timezone: string): Records {
     habitHistory: {}, habitPeriods: {}, activePeriods: {},
     schemaVersion: 2, jobs: [], goals: [], checkins: [], goalEntries: [], goalVersions: {},
     goalPeriods: {}, jobModes: {},
-    routines: [], routineProgress: [], breakIntervals: [], defaultBreakJobSeeded: false, defaultBreakJobId: null,
+    routines: [], routineProgress: [], breakIntervals: [], plannedSessions: [],
+    defaultBreakJobSeeded: false, defaultBreakJobId: null,
   };
 }
 

@@ -28,6 +28,10 @@ export interface Session {
   source?: SessionSource;
   /** @nullable */
   scheduleId?: string | null;
+  /** @nullable */
+  plannedSessionId?: string | null;
+  /** @minimum 0 */
+  scheduleOccurrenceIndex?: number;
   /**
      * Optional timer target for a clock-in session.
      * @minimum 60

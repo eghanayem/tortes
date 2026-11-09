@@ -5,6 +5,7 @@ import { type Goal, type Job, correctGoalStart, eraseGoal } from "./jobs-model";
 import { jobsReport } from "./jobs-report";
 import { ALL_DATES, eligibleDate, goalEligibility, validateEligibility, eligibleSeconds } from "./date-eligibility";
 import { materializeSchedules } from "./scheduled-sessions";
+import { materializePlannedSessions } from "./planned-sessions";
 import { validateScheduleEnding, scheduleCutoff } from "./schedule-ending";
 import { installJobRoutes, type MutationRegistrar } from "../routes/jobs";
 import { installScheduleRoutes } from "../routes/schedules";
@@ -39,10 +40,14 @@ function report(r: Records, now = NOW, week = "2026-11-01") {
 function schedule(r: Records, start = "2026-11-07T10:00:00Z") {
   const s: NonNullable<Records["schedules"]>[number] = {
     id: "sch", name: "Block", jobId: "j", start, durationMinutes: 15,
-    every: { count: 1, unit: "hour", anchor: start }, timezone: r.timezone, notes: "",
+    every: { count: 1, unit: "hour", anchor: start }, timezone: r.timezone, notes: "", askForReview: false,
     enabled: true, nextStart: start, skipped: 0, lastIssue: null,
   };
   r.schedules = [s]; r.scheduleCursors = { sch: 0 }; return s;
+}
+function materialize(r: Records, now: number) {
+  materializeSchedules(r, now);
+  materializePlannedSessions(r, now);
 }
 const mutations = new Map<string, (r: Records, body: unknown, id?: string) => void>();
 const register: MutationRegistrar = (method, path, schema, fn) => {
@@ -232,30 +237,30 @@ test("date-only endings include the whole 25-hour local day and catch-up stops e
   const r = fixture("America/Chicago"), s = schedule(r, "2026-11-01T05:00:00Z");
   s.endsOn = "2026-11-01";
   assert.equal(scheduleCutoff(s), Date.parse("2026-11-02T06:00:00Z") - 1);
-  materializeSchedules(r, Date.parse("2026-11-04T00:00:00Z"));
+  materialize(r, Date.parse("2026-11-04T00:00:00Z"));
   assert.equal(r.sessions.length, 25); assert.equal(s.exhausted, true);
   assert.equal(s.nextStart, "2026-11-02T06:00:00.000Z");
-  materializeSchedules(r, Date.parse("2026-11-05T00:00:00Z"));
+  materialize(r, Date.parse("2026-11-05T00:00:00Z"));
   assert.equal(r.sessions.length, 25);
 });
 test("datetime ending includes its start boundary and does not truncate the final session", () => {
   const r = fixture(), s = schedule(r);
   s.endsAt = s.start; s.durationMinutes = 45;
-  materializeSchedules(r, Date.parse("2026-11-07T10:30:00Z"));
+  materialize(r, Date.parse("2026-11-07T10:30:00Z"));
   assert.equal(r.sessions.length, 0); assert.equal(s.exhausted, false);
-  materializeSchedules(r, Date.parse("2026-11-07T10:45:00Z"));
+  materialize(r, Date.parse("2026-11-07T10:45:00Z"));
   assert.equal(r.sessions.length, 1); assert.equal(r.sessions[0]!.end, "2026-11-07T10:45:00.000Z");
   assert.equal(s.exhausted, true);
 });
 test("editing and clearing schedule endings reopens the same cursor without duplicating sessions", () => {
   const r = fixture(), s = schedule(r); s.endsAt = s.start;
-  materializeSchedules(r, NOW); assert.equal(r.sessions.length, 1);
+  materialize(r, NOW); assert.equal(r.sessions.length, 1);
   mutate("patch /steady/schedules/:id", r, { endsOn: null, endsAt: "2026-11-07T12:00:00Z" }, "sch");
   assert.equal(s.exhausted, false);
-  materializeSchedules(r, NOW); assert.equal(r.sessions.length, 3); assert.equal(s.exhausted, true);
+  materialize(r, NOW); assert.equal(r.sessions.length, 3); assert.equal(s.exhausted, true);
   const oldSessions = structuredClone(r.sessions);
   mutate("patch /steady/schedules/:id", r, { endsOn: null, endsAt: null }, "sch");
-  materializeSchedules(r, NOW);
+  materialize(r, NOW);
   assert.deepEqual(r.sessions.slice(0, 3), oldSessions);
   assert.equal(r.sessions.length, 8); assert.equal(s.exhausted, false);
   mutate("patch /steady/schedules/:id", r, { endsOn: "2026-11-07", endsAt: null }, "sch");

@@ -35,7 +35,9 @@ import type {
   CalendarSettingsInput,
   CalendarStatus,
   CalendarSyncInput,
+  CalendarView,
   CheckinInput,
+  GetCalendarViewParams,
   GetTrackerStateParams,
   GoalEntryInput,
   GoalEntryUpdate,
@@ -49,6 +51,10 @@ import type {
   HistoryClaimInput,
   JobInput,
   JobUpdate,
+  PlannedSessionConfirmInput,
+  PlannedSessionInput,
+  PlannedSessionSkipInput,
+  PlannedSessionUpdate,
   PreferencesInput,
   RoutineAdvanceInput,
   RoutineInput,
@@ -444,6 +450,108 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getUpdateCalendarSettingsMutationOptions(options), queryClient);
     }
+
+export const getGetCalendarViewUrl = (params: GetCalendarViewParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/steady/calendar/view?${stringifiedParams}` : `/api/steady/calendar/view`
+}
+
+export const getCalendarView = async (params: GetCalendarViewParams, options?: Parameters<typeof customFetch>[1]): Promise<CalendarView> => {
+
+  return customFetch<CalendarView>(getGetCalendarViewUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCalendarViewQueryKey = (params?: GetCalendarViewParams,) => {
+    return [
+    `/api/steady/calendar/view`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetCalendarViewQueryOptions = <TData = Awaited<ReturnType<typeof getCalendarView>>, TError = ErrorType<unknown>>(params: GetCalendarViewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCalendarView>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCalendarViewQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCalendarView>>> = ({ signal }) => getCalendarView(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCalendarView>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCalendarViewQueryResult = NonNullable<Awaited<ReturnType<typeof getCalendarView>>>
+export type GetCalendarViewQueryError = ErrorType<unknown>
+
+
+export function useGetCalendarView<TData = Awaited<ReturnType<typeof getCalendarView>>, TError = ErrorType<unknown>>(
+ params: GetCalendarViewParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCalendarView>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCalendarView>>,
+          TError,
+          Awaited<ReturnType<typeof getCalendarView>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCalendarView<TData = Awaited<ReturnType<typeof getCalendarView>>, TError = ErrorType<unknown>>(
+ params: GetCalendarViewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCalendarView>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCalendarView>>,
+          TError,
+          Awaited<ReturnType<typeof getCalendarView>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCalendarView<TData = Awaited<ReturnType<typeof getCalendarView>>, TError = ErrorType<unknown>>(
+ params: GetCalendarViewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCalendarView>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetCalendarView<TData = Awaited<ReturnType<typeof getCalendarView>>, TError = ErrorType<unknown>>(
+ params: GetCalendarViewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCalendarView>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetCalendarViewQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getAuthorizeGoogleCalendarUrl = () => {
 
@@ -4021,5 +4129,404 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getDeleteScheduleMutationOptions(options), queryClient);
+    }
+
+export const getCreatePlannedSessionUrl = () => {
+
+
+
+
+  return `/api/steady/planned-sessions`
+}
+
+export const createPlannedSession = async (plannedSessionInput: PlannedSessionInput, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SavedResponse>(getCreatePlannedSessionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(plannedSessionInput)
+  }
+);}
+
+
+
+
+
+export const getCreatePlannedSessionMutationKey = () => ['createPlannedSession'] as const;
+
+export const getCreatePlannedSessionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPlannedSession>>, TError,CreatePlannedSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPlannedSession>>, TError,CreatePlannedSessionMutationVariables, TContext> => {
+
+const mutationKey = getCreatePlannedSessionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPlannedSession>>, CreatePlannedSessionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createPlannedSession(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePlannedSessionMutationResult = NonNullable<Awaited<ReturnType<typeof createPlannedSession>>>
+    export type CreatePlannedSessionMutationBody = BodyType<PlannedSessionInput>
+    export type CreatePlannedSessionMutationError = ErrorType<unknown>
+    export type CreatePlannedSessionMutationVariables = {data: BodyType<PlannedSessionInput>}
+
+    export const useCreatePlannedSession = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPlannedSession>>, TError,CreatePlannedSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createPlannedSession>>,
+        TError,
+        CreatePlannedSessionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreatePlannedSessionMutationOptions(options), queryClient);
+    }
+
+export const getUpdatePlannedSessionUrl = (id: string,) => {
+
+
+
+
+  return `/api/steady/planned-sessions/${id}`
+}
+
+export const updatePlannedSession = async (id: string,
+    plannedSessionUpdate: PlannedSessionUpdate, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SavedResponse>(getUpdatePlannedSessionUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(plannedSessionUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdatePlannedSessionMutationKey = () => ['updatePlannedSession'] as const;
+
+export const getUpdatePlannedSessionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePlannedSession>>, TError,UpdatePlannedSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePlannedSession>>, TError,UpdatePlannedSessionMutationVariables, TContext> => {
+
+const mutationKey = getUpdatePlannedSessionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePlannedSession>>, UpdatePlannedSessionMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updatePlannedSession(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePlannedSessionMutationResult = NonNullable<Awaited<ReturnType<typeof updatePlannedSession>>>
+    export type UpdatePlannedSessionMutationBody = BodyType<PlannedSessionUpdate>
+    export type UpdatePlannedSessionMutationError = ErrorType<unknown>
+    export type UpdatePlannedSessionMutationVariables = {id: string;data: BodyType<PlannedSessionUpdate>}
+
+    export const useUpdatePlannedSession = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePlannedSession>>, TError,UpdatePlannedSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updatePlannedSession>>,
+        TError,
+        UpdatePlannedSessionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdatePlannedSessionMutationOptions(options), queryClient);
+    }
+
+export const getDeletePlannedSessionUrl = (id: string,) => {
+
+
+
+
+  return `/api/steady/planned-sessions/${id}`
+}
+
+export const deletePlannedSession = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+  return customFetch<SavedResponse>(getDeletePlannedSessionUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePlannedSessionMutationKey = () => ['deletePlannedSession'] as const;
+
+export const getDeletePlannedSessionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePlannedSession>>, TError,DeletePlannedSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePlannedSession>>, TError,DeletePlannedSessionMutationVariables, TContext> => {
+
+const mutationKey = getDeletePlannedSessionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePlannedSession>>, DeletePlannedSessionMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deletePlannedSession(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePlannedSessionMutationResult = NonNullable<Awaited<ReturnType<typeof deletePlannedSession>>>
+
+    export type DeletePlannedSessionMutationError = ErrorType<unknown>
+    export type DeletePlannedSessionMutationVariables = {id: string}
+
+    export const useDeletePlannedSession = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePlannedSession>>, TError,DeletePlannedSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deletePlannedSession>>,
+        TError,
+        DeletePlannedSessionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeletePlannedSessionMutationOptions(options), queryClient);
+    }
+
+export const getConfirmPlannedSessionUrl = (id: string,) => {
+
+
+
+
+  return `/api/steady/planned-sessions/${id}/confirm`
+}
+
+export const confirmPlannedSession = async (id: string,
+    plannedSessionConfirmInput: PlannedSessionConfirmInput, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SavedResponse>(getConfirmPlannedSessionUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(plannedSessionConfirmInput)
+  }
+);}
+
+
+
+
+
+export const getConfirmPlannedSessionMutationKey = () => ['confirmPlannedSession'] as const;
+
+export const getConfirmPlannedSessionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmPlannedSession>>, TError,ConfirmPlannedSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmPlannedSession>>, TError,ConfirmPlannedSessionMutationVariables, TContext> => {
+
+const mutationKey = getConfirmPlannedSessionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmPlannedSession>>, ConfirmPlannedSessionMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  confirmPlannedSession(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmPlannedSessionMutationResult = NonNullable<Awaited<ReturnType<typeof confirmPlannedSession>>>
+    export type ConfirmPlannedSessionMutationBody = BodyType<PlannedSessionConfirmInput>
+    export type ConfirmPlannedSessionMutationError = ErrorType<unknown>
+    export type ConfirmPlannedSessionMutationVariables = {id: string;data: BodyType<PlannedSessionConfirmInput>}
+
+    export const useConfirmPlannedSession = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmPlannedSession>>, TError,ConfirmPlannedSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof confirmPlannedSession>>,
+        TError,
+        ConfirmPlannedSessionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConfirmPlannedSessionMutationOptions(options), queryClient);
+    }
+
+export const getSkipPlannedSessionUrl = (id: string,) => {
+
+
+
+
+  return `/api/steady/planned-sessions/${id}/skip`
+}
+
+export const skipPlannedSession = async (id: string,
+    plannedSessionSkipInput: PlannedSessionSkipInput, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SavedResponse>(getSkipPlannedSessionUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(plannedSessionSkipInput)
+  }
+);}
+
+
+
+
+
+export const getSkipPlannedSessionMutationKey = () => ['skipPlannedSession'] as const;
+
+export const getSkipPlannedSessionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof skipPlannedSession>>, TError,SkipPlannedSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof skipPlannedSession>>, TError,SkipPlannedSessionMutationVariables, TContext> => {
+
+const mutationKey = getSkipPlannedSessionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof skipPlannedSession>>, SkipPlannedSessionMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  skipPlannedSession(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SkipPlannedSessionMutationResult = NonNullable<Awaited<ReturnType<typeof skipPlannedSession>>>
+    export type SkipPlannedSessionMutationBody = BodyType<PlannedSessionSkipInput>
+    export type SkipPlannedSessionMutationError = ErrorType<unknown>
+    export type SkipPlannedSessionMutationVariables = {id: string;data: BodyType<PlannedSessionSkipInput>}
+
+    export const useSkipPlannedSession = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof skipPlannedSession>>, TError,SkipPlannedSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof skipPlannedSession>>,
+        TError,
+        SkipPlannedSessionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSkipPlannedSessionMutationOptions(options), queryClient);
     }
 

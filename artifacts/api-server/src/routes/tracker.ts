@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { db, trackerWorkspaces } from "@workspace/db";
 import {
   GetTrackerStateQueryParams, GetTrackerStateResponse,
+  GetCalendarViewQueryParams, GetCalendarViewResponse,
   CreateActivityBody, UpdateActivityBody, UpdateActivityParams,
   CreateGroupBody, UpdateGroupBody, UpdateGroupParams,
   CreateHabitBody, UpdateHabitBody, UpdateHabitParams,
@@ -22,6 +23,9 @@ import { installJobRoutes } from "./jobs";
 import { installFocusRoutes } from "./focus-routines";
 import { installScheduleRoutes } from "./schedules";
 import { materializeSchedules } from "../lib/scheduled-sessions";
+import { installPlannedSessionRoutes } from "./planned-sessions";
+import { materializePlannedSessions } from "../lib/planned-sessions";
+import { calendarView } from "../lib/calendar-view";
 import { initializeWeekPreference, setWeekPreference } from "../lib/week-preferences";
 import { initializeSessionGoalPresets, setSessionGoalPresets } from "../lib/session-goals";
 import { initializeFocusTracking, recordCompletedWorkBlock } from "../lib/focus-routines";
@@ -45,6 +49,7 @@ async function withRecords<T>(req: Request, res: Response, fn: (records: Records
     syncJobActivities(records);
     initializeSessionGoalPresets(records);
     materializeSchedules(records);
+    materializePlannedSessions(records);
     const result = fn(records);
     syncJobActivities(records);
     await tx.update(trackerWorkspaces).set({ records, updatedAt: new Date() }).where(eq(trackerWorkspaces.id, id));
@@ -82,6 +87,15 @@ router.get("/steady/state", async (req, res): Promise<void> => {
   res.json(GetTrackerStateResponse.parse(snapshot));
 });
 
+router.get("/steady/calendar/view", async (req, res): Promise<void> => {
+  const query = GetCalendarViewQueryParams.parse(req.query);
+  requireValue(validTimezone(query.timezone), "Invalid calendar timezone.");
+  const view = await withRecords(req, res, records => calendarView(
+    records, query.from, query.to, query.timezone,
+  ), query.timezone);
+  res.json(GetCalendarViewResponse.parse(view));
+});
+
 // All writes run under the same row lock, and update the materialized daily
 // achievement history in the transaction that corrects the original records.
 function mutate<T>(method: "post" | "patch" | "put" | "delete", path: string, schema: { parse: (input: unknown) => T },
@@ -91,6 +105,7 @@ function mutate<T>(method: "post" | "patch" | "put" | "delete", path: string, sc
     await withRecords(req, res, records => {
       fn(records, input, req);
       materializeSchedules(records);
+      materializePlannedSessions(records);
       syncJobActivities(records);
     });
     res.json(CreateActivityResponse.parse({ ok: true }));
@@ -99,6 +114,7 @@ function mutate<T>(method: "post" | "patch" | "put" | "delete", path: string, sc
 
 installJobRoutes(mutate);
 installScheduleRoutes(mutate);
+installPlannedSessionRoutes(mutate);
 installFocusRoutes(mutate);
 
 mutate("patch", "/steady/preferences", UpdatePreferencesBody, (records, input) => {

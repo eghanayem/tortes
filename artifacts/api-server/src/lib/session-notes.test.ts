@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { initialRecords, type SessionRecord } from "./tracker-records";
 import { appendAfterNotes, clockInNotes, migrateNotes, migrateRecordNotes, replaceSessionNotes, setScheduleNotes, validateNotes, type Note } from "./session-notes";
 import { materializeSchedules } from "./scheduled-sessions";
+import { materializePlannedSessions } from "./planned-sessions";
 
 const before: Note = { id: "b1", phase: "before", text: "Read the questions" };
 const during: Note = { id: "d1", phase: "during", text: "Found another approach" };
@@ -131,13 +132,14 @@ test("generated sessions copy template notes independently; template edits do no
   records.schedules = [{
     id: "schedule", jobId: "study", name: "Block", start: "2026-11-06T10:00:00Z",
     durationMinutes: 30, every: { count: 1, unit: "day", anchor: "2026-11-06T10:00:00Z" },
-    timezone: "UTC", notes: "", noteEntries: [structuredClone(before)], enabled: true,
+     timezone: "UTC", notes: "", noteEntries: [structuredClone(before)], enabled: true, askForReview: false,
     nextStart: "2026-11-06T10:00:00Z", skipped: 0, lastIssue: null,
   }];
   materializeSchedules(records, Date.parse("2026-11-06T11:00:00Z"));
+  materializePlannedSessions(records, Date.parse("2026-11-06T11:00:00Z"));
   const saved = records.sessions[0]!;
   assert.equal(saved.source, "scheduled"); assert.deepEqual(saved.noteEntries, [before]);
-  records.schedules[0]!.noteEntries![0]!.text = "New future instructions";
+  records.schedules![0]!.noteEntries![0]!.text = "New future instructions";
   assert.equal(saved.noteEntries![0]!.text, before.text);
   migrateRecordNotes(records);
   assert.deepEqual(saved.noteEntries, [before]);

@@ -13,4 +13,5 @@ export const SessionSource = {
   manual: 'manual',
   timer: 'timer',
   scheduled: 'scheduled',
+  planned: 'planned',
 } as const;

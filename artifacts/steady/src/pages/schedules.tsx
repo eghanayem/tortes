@@ -21,7 +21,7 @@ import {
 import { cn } from '@/lib/utils';
 
 type EndMode = 'never' | 'date' | 'datetime';
-type Draft = { jobId: string; name: string; date: string; time: string; hours: string; minutes: string; count: string; unit: RecurrenceUnit; endMode: EndMode; endDate: string; endTime: string; noteEntries: SessionNote[] };
+type Draft = { jobId: string; name: string; date: string; time: string; hours: string; minutes: string; count: string; unit: RecurrenceUnit; endMode: EndMode; endDate: string; endTime: string; askForReview: boolean; noteEntries: SessionNote[] };
 
 function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean; onOpenChange: (o: boolean) => void; jobs: Job[]; schedule: Schedule | null }) {
   const actions = useSteadyActions();
@@ -36,11 +36,12 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
         count: String(schedule.every.count), unit: schedule.every.unit,
         endMode: schedule.endsOn ? 'date' : ending ? 'datetime' : 'never',
         endDate: schedule.endsOn ?? ending?.date ?? '', endTime: ending?.time ?? '17:00',
+        askForReview: schedule.askForReview ?? true,
         noteEntries: schedule.noteEntries ?? [],
       };
     }
     const s = splitLocal(new Date(Date.now() + 3600_000));
-    return { jobId: '', name: '', date: s.date, time: `${s.time.slice(0, 2)}:00`, hours: '1', minutes: '0', count: '1', unit: 'week', endMode: 'never', endDate: s.date, endTime: '17:00', noteEntries: [] };
+    return { jobId: '', name: '', date: s.date, time: `${s.time.slice(0, 2)}:00`, hours: '1', minutes: '0', count: '1', unit: 'week', endMode: 'never', endDate: s.date, endTime: '17:00', askForReview: true, noteEntries: [] };
   };
   const [d, setD] = useState<Draft>(init);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +75,7 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
     }
     const h = { onSuccess: () => { notify.ok(editing ? 'Schedule updated' : 'Schedule created', editing ? undefined : 'Entries appear after each occurrence ends.'); onOpenChange(false); }, onError: (e: unknown) => setError(errMsg(e)) };
     if (schedule) {
-      actions.updateSchedule.mutate({ id: schedule.id, data: { name, notes: '', noteEntries, endsOn, endsAt } }, h);
+      actions.updateSchedule.mutate({ id: schedule.id, data: { name, notes: '', noteEntries, endsOn, endsAt, askForReview: d.askForReview } }, h);
       return;
     }
     if (!d.jobId) return setError('Choose a job.');
@@ -85,7 +86,7 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
     if (dur > 525600) return setError('One occurrence can last at most a year.');
     if (!Number.isInteger(countN) || countN < 1 || countN > 10000) return setError('Repeat every 1 to 10,000 units, in whole numbers.');
     actions.createSchedule.mutate({
-      data: { jobId: d.jobId, name, start, durationMinutes: Math.round(dur), every: { count: countN, unit: d.unit, anchor: start }, timezone: browserTimezone, endsOn, endsAt, notes: '', noteEntries },
+      data: { jobId: d.jobId, name, start, durationMinutes: Math.round(dur), every: { count: countN, unit: d.unit, anchor: start }, timezone: browserTimezone, endsOn, endsAt, askForReview: d.askForReview, notes: '', noteEntries },
     }, h);
   };
 
@@ -168,6 +169,10 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
                   : 'The schedule keeps repeating until you pause or delete it.'}
             </p>
           </div>
+          <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-input p-3 text-sm">
+            <input type="checkbox" className="mt-1 accent-primary" checked={d.askForReview} onChange={(e) => setD({ ...d, askForReview: e.target.checked })} data-testid="checkbox-schedule-review" />
+            <span><span className="font-medium">Review occurrences when you return</span><span className="mt-0.5 block text-xs text-muted-foreground">Turn this off to automatically record finished occurrences instead.</span></span>
+          </label>
           {!editing && (() => { const st = combineLocal(d.date, d.time); return st && new Date(st).getTime() < Date.now() ? (
             <p className="flex items-start gap-1.5 rounded-lg bg-accent/60 px-3 py-2 text-xs text-accent-foreground" data-testid="text-backfill-warning">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />

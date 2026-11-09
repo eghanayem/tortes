@@ -19,7 +19,8 @@ export function installScheduleRoutes(mutate: MutationRegistrar): void {
       "Scheduled duration cannot be longer than its repeat interval.");
     const id = randomUUID();
     const schedule = {
-      ...input, name: checkName(input.name), id, enabled: true, exhausted: false, nextStart: input.start, skipped: 0, lastIssue: null,
+      ...input, name: checkName(input.name), id, enabled: true, askForReview: input.askForReview ?? true,
+      exhausted: false, nextStart: input.start, skipped: 0, lastIssue: null,
     };
     migrateNotes(schedule, id);
     setScheduleNotes(schedule, schedule.noteEntries!);
@@ -37,6 +38,7 @@ export function installScheduleRoutes(mutate: MutationRegistrar): void {
     schedule.endsOn = ending.endsOn; schedule.endsAt = ending.endsAt;
     schedule.exhausted = Date.parse(schedule.nextStart) > scheduleCutoff(schedule);
     if (input.name !== undefined) schedule.name = checkName(input.name);
+    if (input.askForReview !== undefined) schedule.askForReview = input.askForReview;
     if (input.noteEntries !== undefined) setScheduleNotes(schedule, input.noteEntries);
     else if (input.notes !== undefined) {
       requireValue(input.notes === schedule.notes, "Refresh the page to edit phase-separated schedule notes.", 410);

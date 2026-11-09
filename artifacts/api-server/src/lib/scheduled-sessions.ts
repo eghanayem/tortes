@@ -1,18 +1,22 @@
 import { createHash } from "node:crypto";
 import { db, trackerWorkspaces } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
-import type { Records, SessionRecord } from "./tracker-records";
-import { canClockInJob, sessionJobPath, sessionJobEdges, migrateJobs, syncJobActivities, upgradeJobModel } from "./jobs-model";
+import type { PlannedSessionRecord, Records } from "./tracker-records";
+import { canClockInJob, migrateJobs, syncJobActivities, upgradeJobModel } from "./jobs-model";
 import { occurrence } from "./recurrence";
 import { logger } from "./logger";
-import { migrateRecordNotes, notesProjection } from "./session-notes";
+import { migrateRecordNotes } from "./session-notes";
 import { scheduleCutoff } from "./schedule-ending";
+import { assertNoPlannedOverlap, materializePlannedSessions, recordPlannedSession } from "./planned-sessions";
+import { assertNoOverlap, TrackerError } from "./tracker-records";
 
-// The cursor is advanced in the same locked transaction as every generated
-// session. Deleted/corrected generated sessions are never regenerated.
+// The cursor advances atomically with each persisted occurrence so review
+// queues and auto-saved sessions cannot be duplicated on retry.
 export function materializeSchedules(records: Records, now = Date.now()): void {
   migrateRecordNotes(records);
+  records.plannedSessions ??= [];
   for (const schedule of records.schedules ?? []) {
+    schedule.askForReview ??= true;
     if (!schedule.enabled) continue;
     const cutoff = scheduleCutoff(schedule);
     schedule.exhausted = Date.parse(schedule.nextStart) > cutoff;
@@ -32,22 +36,39 @@ export function materializeSchedules(records: Records, now = Date.now()): void {
       const end = start + schedule.durationMinutes * 60000;
       if (end > now) break;
       const id = createHash("sha256").update(`${schedule.id}:${index}`).digest("hex");
-      if (!records.sessions.some(s => s.id === id)) {
-        const conflict = records.sessions.some(s => Date.parse(s.start) < end &&
-          (s.end ? Date.parse(s.end) : Infinity) > start);
-        if (conflict) {
+      const existingPlan = records.plannedSessions.find(plan =>
+        plan.scheduleId === schedule.id && plan.occurrenceIndex === index);
+      const existingSession = records.sessions.find(session => session.id === id);
+      if (!existingPlan && existingSession) {
+        const plan: PlannedSessionRecord = {
+          id, kind: "schedule", jobId: job.id, name: schedule.name,
+          start: new Date(start).toISOString(), end: new Date(end).toISOString(),
+          noteEntries: structuredClone(schedule.noteEntries ?? []),
+          askForReview: schedule.askForReview, status: "auto_saved",
+          scheduleId: schedule.id, occurrenceIndex: index, sessionId: existingSession.id,
+          createdAt: new Date(now).toISOString(), lastIssue: null,
+        };
+        recordPlannedSession(records, plan);
+      } else if (!existingPlan) {
+        const plan: PlannedSessionRecord = {
+          id, kind: "schedule", jobId: job.id, name: schedule.name,
+          start: new Date(start).toISOString(), end: new Date(end).toISOString(),
+          noteEntries: structuredClone(schedule.noteEntries ?? []),
+          askForReview: schedule.askForReview, status: "planned",
+          scheduleId: schedule.id, occurrenceIndex: index, sessionId: null,
+          createdAt: new Date(now).toISOString(), lastIssue: null,
+        };
+        try {
+          assertNoOverlap(records, start, end);
+          assertNoPlannedOverlap(records, start, end);
+          recordPlannedSession(records, plan);
+        } catch (error) {
+          if (!(error instanceof TrackerError)) throw error;
+          plan.status = "skipped_conflict";
+          plan.lastIssue = error.message;
           schedule.skipped++;
-          schedule.lastIssue = `Skipped ${new Date(start).toISOString()}: overlaps a recorded or running session.`;
-        } else {
-          const session: SessionRecord = {
-          id, activityId: job.id, start: new Date(start).toISOString(), end: new Date(end).toISOString(),
-          task: schedule.name, notes: schedule.notes, afterNotes: "", source: "scheduled",
-          scheduleId: schedule.id, kind: job.kind, groupId: null, jobPath: sessionJobPath(records, job.id),
-          jobEdges: sessionJobEdges(records, job.id),
-          noteEntries: structuredClone(schedule.noteEntries ?? []), notesRevision: 0,
-          };
-          notesProjection(session);
-          records.sessions.push(session);
+          schedule.lastIssue = `Skipped ${new Date(start).toISOString()}: ${error.message}`;
+          recordPlannedSession(records, plan);
         }
       }
       index++;
@@ -63,10 +84,11 @@ export async function processScheduledWorkspaces(): Promise<void> {
   if (running) return;
   running = true;
   try {
-    // Only workspaces with enabled schedules. The per-workspace row lock also
-    // coordinates multiple server instances and interactive manual corrections.
+    // Process enabled schedules and due one-off plans under the same workspace
+    // lock used by interactive corrections.
     const workspaces = await db.select({ id: trackerWorkspaces.id }).from(trackerWorkspaces)
-      .where(sql`jsonb_path_exists(${trackerWorkspaces.records}, '$.schedules[*] ? (@.enabled == true && (!(exists(@.exhausted)) || @.exhausted == false))')`);
+      .where(sql`jsonb_path_exists(${trackerWorkspaces.records}, '$.schedules[*] ? (@.enabled == true && (!(exists(@.exhausted)) || @.exhausted == false))')
+        OR jsonb_path_exists(${trackerWorkspaces.records}, '$.plannedSessions[*] ? (@.status == "planned")')`);
     for (const { id } of workspaces) {
       await db.transaction(async tx => {
         const [workspace] = await tx.select().from(trackerWorkspaces).where(eq(trackerWorkspaces.id, id)).for("update");
@@ -74,6 +96,7 @@ export async function processScheduledWorkspaces(): Promise<void> {
         const records = workspace.records as Records;
         migrateJobs(records); upgradeJobModel(records); syncJobActivities(records);
         materializeSchedules(records);
+        materializePlannedSessions(records);
         await tx.update(trackerWorkspaces).set({ records, updatedAt: new Date() }).where(eq(trackerWorkspaces.id, id));
       });
     }

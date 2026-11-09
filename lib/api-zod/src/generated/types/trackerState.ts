@@ -20,6 +20,7 @@ import type { HabitProgress } from './habitProgress';
 import type { Job } from './job';
 import type { JobInsights } from './jobInsights';
 import type { JobReport } from './jobReport';
+import type { PlannedSession } from './plannedSession';
 import type { RoutineProgress } from './routineProgress';
 import type { Schedule } from './schedule';
 import type { Session } from './session';
@@ -36,6 +37,7 @@ export interface TrackerState {
   /** Saved clock-in target durations in minutes, keyed by job ID. */
   sessionGoalPresets: TrackerStateSessionGoalPresets;
   routines: FocusRoutine[];
+  plannedSessions: PlannedSession[];
   routineProgress: RoutineProgress[];
   breakIntervals: BreakInterval[];
   activeBreak: BreakInterval | null;

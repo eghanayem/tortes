@@ -288,6 +288,8 @@ export interface ScheduleInput {
   durationMinutes: number;
   every: Recurrence;
   timezone: string;
+  /** Prompt to review past occurrences instead of recording them automatically. Defaults to true. */
+  askForReview?: boolean;
   /**
      * Inclusive final local date; mutually exclusive with endsAt
      * @nullable
@@ -307,6 +309,7 @@ export interface ScheduleInput {
 
 export interface ScheduleUpdate {
   enabled?: boolean;
+  askForReview?: boolean;
   /**
      * @minLength 1
      * @maxLength 100
@@ -328,12 +331,164 @@ export interface ScheduleUpdate {
 export type Schedule = ScheduleInput & ({
   id: string;
   enabled: boolean;
+  askForReview: boolean;
   exhausted?: boolean;
   nextStart: string;
   skipped: number;
   /** @nullable */
   lastIssue: string | null;
 });
+
+export interface PlannedSessionInput {
+  jobId: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  start: string;
+  end: string;
+  /** If false */
+  askForReview?: boolean;
+  /** @maxItems 100 */
+  noteEntries?: SessionNote[];
+}
+
+export interface PlannedSessionUpdate {
+  jobId?: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name?: string;
+  start?: string;
+  end?: string;
+  askForReview?: boolean;
+  /** @maxItems 100 */
+  noteEntries?: SessionNote[];
+}
+
+export interface PlannedSessionConfirmInput {
+  jobId: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  start: string;
+  end: string;
+  /** @maxItems 100 */
+  noteEntries?: SessionNote[];
+  /** For a repeating schedule */
+  dontAskAgain?: boolean;
+}
+
+export type PlannedSessionSkipInputExpectedStatus = typeof PlannedSessionSkipInputExpectedStatus[keyof typeof PlannedSessionSkipInputExpectedStatus];
+
+
+export const PlannedSessionSkipInputExpectedStatus = {
+  needs_review: 'needs_review',
+} as const;
+
+export interface PlannedSessionSkipInput {
+  expectedStatus: PlannedSessionSkipInputExpectedStatus;
+}
+
+export type PlannedSessionKind = typeof PlannedSessionKind[keyof typeof PlannedSessionKind];
+
+
+export const PlannedSessionKind = {
+  event: 'event',
+  schedule: 'schedule',
+} as const;
+
+export type PlannedSessionStatus = typeof PlannedSessionStatus[keyof typeof PlannedSessionStatus];
+
+
+export const PlannedSessionStatus = {
+  planned: 'planned',
+  needs_review: 'needs_review',
+  confirmed: 'confirmed',
+  auto_saved: 'auto_saved',
+  skipped: 'skipped',
+  skipped_conflict: 'skipped_conflict',
+} as const;
+
+export interface PlannedSession {
+  id: string;
+  kind: PlannedSessionKind;
+  jobId: string;
+  name: string;
+  start: string;
+  end: string;
+  noteEntries: SessionNote[];
+  askForReview: boolean;
+  status: PlannedSessionStatus;
+  /** @nullable */
+  scheduleId: string | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  occurrenceIndex: number | null;
+  /** @nullable */
+  sessionId: string | null;
+  createdAt: string;
+  /** @nullable */
+  lastIssue: string | null;
+}
+
+export type CalendarEntryEntryType = typeof CalendarEntryEntryType[keyof typeof CalendarEntryEntryType];
+
+
+export const CalendarEntryEntryType = {
+  session: 'session',
+  plan: 'plan',
+} as const;
+
+export type CalendarEntryStatus = typeof CalendarEntryStatus[keyof typeof CalendarEntryStatus];
+
+
+export const CalendarEntryStatus = {
+  actual: 'actual',
+  planned: 'planned',
+  needs_review: 'needs_review',
+  skipped: 'skipped',
+  skipped_conflict: 'skipped_conflict',
+} as const;
+
+export type CalendarEntrySource = typeof CalendarEntrySource[keyof typeof CalendarEntrySource];
+
+
+export const CalendarEntrySource = {
+  manual: 'manual',
+  timer: 'timer',
+  planned: 'planned',
+  scheduled: 'scheduled',
+  event: 'event',
+  schedule: 'schedule',
+} as const;
+
+export interface CalendarEntry {
+  id: string;
+  entryType: CalendarEntryEntryType;
+  status: CalendarEntryStatus;
+  source: CalendarEntrySource;
+  jobId: string;
+  name: string;
+  start: string;
+  end: string;
+  /** @nullable */
+  plannedSessionId: string | null;
+  /** @nullable */
+  sessionId: string | null;
+  /** @nullable */
+  scheduleId: string | null;
+}
+
+export interface CalendarView {
+  entries: CalendarEntry[];
+}
 
 export interface SessionInput {
   activityId: string;
@@ -366,6 +521,7 @@ export const SessionSource = {
   manual: 'manual',
   timer: 'timer',
   scheduled: 'scheduled',
+  planned: 'planned',
 } as const;
 
 export type SessionSessionType = typeof SessionSessionType[keyof typeof SessionSessionType];
@@ -394,6 +550,10 @@ export interface Session {
   source?: SessionSource;
   /** @nullable */
   scheduleId?: string | null;
+  /** @nullable */
+  plannedSessionId?: string | null;
+  /** @minimum 0 */
+  scheduleOccurrenceIndex?: number;
   /**
      * Optional timer target for a clock-in session.
      * @minimum 60
@@ -1033,6 +1193,7 @@ export interface TrackerState {
   /** Saved clock-in target durations in minutes, keyed by job ID. */
   sessionGoalPresets: TrackerStateSessionGoalPresets;
   routines: FocusRoutine[];
+  plannedSessions: PlannedSession[];
   routineProgress: RoutineProgress[];
   breakIntervals: BreakInterval[];
   activeBreak: BreakInterval | null;
@@ -1155,6 +1316,18 @@ export interface GoalEntryUpdate {
  * Saved successfully; refetch tracker state
  */
 export type SavedResponse = SaveResult;
+
+export type GetCalendarViewParams = {
+/**
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+from: string;
+/**
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+to: string;
+timezone: string;
+};
 
 export type GoogleCalendarCallbackParams = {
 state: string;

@@ -123,6 +123,7 @@ export function report(records: Records, selectedWeek?: string): Snapshot {
     timezone, today, weekStart, weekEnd, weekStartsOn, sessionGoalPresets: records.sessionGoalPresets ?? {},
     generatedAt: new Date(now).toISOString(),
     activities: records.activities, groups: records.groups, habits: records.habits,
+    plannedSessions: records.plannedSessions ?? [],
     sessions: records.sessions.filter(s => s.end !== null).sort((a, b) => Date.parse(b.start) - Date.parse(a.start)),
     activeSession: records.sessions.find(s => s.end === null) ?? null,
     dayTotals, activityTotals, budgets, habitProgress, weekHistory,
