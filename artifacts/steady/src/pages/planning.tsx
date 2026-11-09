@@ -10,7 +10,7 @@ import { addDays, describeGoal, fmtDay, fmtDur, fmtPeriod, jobTree, usePageMeta,
 import { cn } from '@/lib/utils';
 
 export default function PlanningPage() {
-  usePageMeta('Planning', 'Weekly actuals per job and sub-job, with each job’s own goals, in Steady.');
+  usePageMeta('Planning', 'Weekly actuals per job and sub-job, with each job’s own goals, in Tortes.');
   const [week, setWeek] = useState<string | undefined>(undefined);
   const q = useTracker(week);
   const [jobOpen, setJobOpen] = useState(false);

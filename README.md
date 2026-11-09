@@ -1,6 +1,6 @@
-# Steady — Time, thoughtfully tracked
+# Tortes — Time, thoughtfully tracked
 
-Steady helps people plan and understand how they spend their time. Jobs can be organized into nested hierarchies, tracked as timed sessions or habit/count completions, and measured against flexible goals. Planned work stays separate from completed work until it is confirmed.
+Tortes helps people plan and understand how they spend their time. Jobs can be organized into nested hierarchies, tracked as timed sessions or habit/count completions, and measured against flexible goals. Planned work stays separate from completed work until it is confirmed. The name is pronounced like “tortoise” and refers to “the tortoise and the hare,” whose message is that slow and steady wins the race.
 
 ## What the app does
 
@@ -9,7 +9,7 @@ Steady helps people plan and understand how they spend their time. Jobs can be o
 - Set flexible goals and review progress over time.
 - Plan one-off events or repeating schedules. Past planned events can be reviewed, corrected, saved as actual sessions, deferred, or deleted.
 - View sessions and plans in the in-app calendar. Planned events can be published before they happen, with a separate calendar-publication setting for each event or scheduled occurrence.
-- Connect a user's own Google Calendar or use an iCalendar (`.ics`) snapshot or private subscription feed. Publishing is one-way: changes made in an external calendar do not change Steady.
+- Connect a user's own Google Calendar or use an iCalendar (`.ics`) snapshot or private subscription feed. Publishing is one-way: changes made in an external calendar do not change Tortes.
 
 ## Workspace
 
@@ -18,6 +18,8 @@ Steady helps people plan and understand how they spend their time. Jobs can be o
 - `lib/api-spec/openapi.yaml` — API contract.
 - `lib/api-client-react` and `lib/api-zod` — generated API client and validators.
 - `lib/db` — shared database package.
+
+For compatibility with existing data and integrations, the internal artifact slug, package name, and API prefix remain `steady`; the product and user-facing app name is Tortes.
 
 The API contract is the source of truth for generated types and client hooks. Update the OpenAPI specification first, then regenerate the client and validators.
 
@@ -69,7 +71,7 @@ Configure credentials through Replit Secrets; never commit secret values.
 - `SESSION_SECRET` encrypts stored calendar credentials. Keep it stable; changing it requires users to reconnect their calendars.
 - Direct Google Calendar publishing uses `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Configure the Google OAuth consent screen, enable the Google Calendar API, and register each environment's callback URL at `/api/steady/calendar/google/callback`.
 
-Signing in with Google and granting Google Calendar access are separate steps. Calendar publishing is one-way from Steady. Calendar event titles use `job: label`; descriptions keep before, during, after, and legacy notes in separate sections.
+Signing in with Google and granting Google Calendar access are separate steps. Calendar publishing is one-way from Tortes. Calendar event titles use `job: label`; descriptions keep before, during, after, and legacy notes in separate sections.
 
 ## Keeping this guide current
 

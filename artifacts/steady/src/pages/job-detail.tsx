@@ -326,7 +326,7 @@ export default function JobDetailPage() {
   const notify = useNotify();
   const data = q.data;
   const job = data?.jobs.find((j) => j.id === params.id);
-  usePageMeta(job?.name ?? 'Job', 'Goals, history and tracked time for one job in Steady.');
+  usePageMeta(job?.name ?? 'Job', 'Goals, history and tracked time for one job in Tortes.');
 
   const [editOpen, setEditOpen] = useState(false);
   const [childOpen, setChildOpen] = useState(false);

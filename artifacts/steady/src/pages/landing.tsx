@@ -15,7 +15,7 @@ export default function LandingPage() {
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-6 md:px-10">
         <span className="flex items-center gap-2.5">
           <img src={`${basePath}/logo.svg`} alt="" className="size-8" />
-          <span className="font-display text-2xl font-medium tracking-tight">Steady</span>
+          <span className="font-display text-2xl font-medium tracking-tight">Tortes</span>
         </span>
         <nav className="flex items-center gap-2">
           <Link href="/sign-in" className="rounded-lg px-3 py-2 text-sm hover:bg-muted" data-testid="link-sign-in">Sign in</Link>
@@ -30,7 +30,7 @@ export default function LandingPage() {
             Your time,<br />without the <em className="text-accent-foreground">verdict.</em>
           </h1>
           <p className="rise rise-2 mt-6 max-w-md text-lg text-muted-foreground">
-            Clock in when you start. Clock out when you stop. Steady keeps an honest record for students and anyone steering their own days, and never tells you what an hour was worth.
+            Clock in when you start. Clock out when you stop. Tortes keeps an honest record for students and anyone steering their own days, and never tells you what an hour was worth.
           </p>
           <div className="rise rise-3 mt-8 flex flex-wrap gap-3">
             <Link href="/sign-up" className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-primary-foreground" data-testid="button-hero-sign-up">Open your notebook <ArrowRight className="size-4" /></Link>
@@ -67,10 +67,10 @@ export default function LandingPage() {
 
       <section className="mx-auto max-w-3xl px-5 py-20 text-center md:px-10">
         <p className="font-display text-3xl leading-snug md:text-4xl">Breaks are just time off the clock. Missed weeks are just weeks. The record stays yours.</p>
-        <p className="mt-6 text-sm text-muted-foreground">Used Steady in this browser before accounts? Sign in and you’ll be offered a one-time move of those records.</p>
+        <p className="mt-6 text-sm text-muted-foreground">Used Tortes in this browser before accounts? Sign in and you’ll be offered a one-time move of those records.</p>
         <Link href="/sign-up" className="mt-8 inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-primary-foreground" data-testid="button-footer-sign-up">Start a notebook <ArrowRight className="size-4" /></Link>
       </section>
-      <footer className="pb-10 text-center text-xs text-muted-foreground">Steady · your time, without the verdict</footer>
+      <footer className="pb-10 text-center text-xs text-muted-foreground">Tortes · your time, without the verdict</footer>
     </div>
   );
 }

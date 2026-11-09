@@ -73,8 +73,8 @@ export function GoogleCalendarPanel() {
       ) : !s.connected || s.needsReauth ? (
         <div className="space-y-3">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Direct connection · Google Calendar</p>
-          <p className="text-sm">{s.needsReauth ? 'Google needs you to approve access again before Steady can keep publishing.' : 'Connect your own Google account to write sessions into a calendar you pick. This is separate from how you sign in to Steady.'}</p>
-          {s.calendarName && <p className="text-xs text-muted-foreground">Previous destination: {s.calendarName}. Reconnecting and keeping it reuses the events Steady already made there.</p>}
+          <p className="text-sm">{s.needsReauth ? 'Google needs you to approve access again before Tortes can keep publishing.' : 'Connect your own Google account to write sessions into a calendar you pick. This is separate from how you sign in to Tortes.'}</p>
+          {s.calendarName && <p className="text-xs text-muted-foreground">Previous destination: {s.calendarName}. Reconnecting and keeping it reuses the events Tortes already made there.</p>}
           <Button onClick={() => authorize.mutate()} disabled={authorize.isPending} data-testid="button-connect-google"><Link2 /> {authorize.isPending ? 'Opening Google…' : s.needsReauth ? 'Reconnect Google' : 'Connect Google Calendar'}</Button>
           <p className="text-xs text-muted-foreground">You’ll approve access on Google’s own consent page, then come back here.</p>
         </div>
@@ -110,7 +110,7 @@ export function GoogleCalendarPanel() {
                 <Seg value={s.mode} disabled={update.isPending} onChange={(m) => save({ mode: m }, m === 'automatic' ? 'Publishing automatically' : 'Publishing only when you sync')} />
                 <p className="mt-2 text-xs text-muted-foreground">
                   {s.mode === 'automatic'
-                    ? 'Clock-ins appear with a provisional display end, extended while you work; the real end replaces it at clock-out. The provisional time never changes your Steady record.'
+                    ? 'Clock-ins appear with a provisional display end, extended while you work; the real end replaces it at clock-out. The provisional time never changes your Tortes record.'
                     : 'Nothing is written until you press Sync now.'}
                 </p>
               </div>
@@ -147,13 +147,13 @@ export function GoogleCalendarPanel() {
       {s.lastError && (!locked || !s.connected) && <p className="mt-3 text-xs text-destructive" role="alert">{s.lastError}</p>}
       <p className="mt-3 text-xs text-muted-foreground">If Google’s consent app is still in testing, only its listed test users can connect and Google may expire test grants after seven days. Public access can require Google verification.</p>
       {new URLSearchParams(window.location.search).get('calendar') === 'authorization-failed' && <p className="mt-3 text-xs text-destructive" role="alert">Google authorization did not finish. Check that the Calendar API is enabled, this redirect address is registered, and your Google account is allowed as a test user. Then connect again.</p>}
-      <p className="mt-5 text-xs leading-relaxed text-muted-foreground">Event titles use “job: label”, or the job name when the label is blank. Notes appear grouped by phase, with legacy notes kept as they are. External calendar edits never change Steady, and the next publish may overwrite the fields Steady manages. Anyone with access to the destination calendar may be able to read your notes.</p>
+      <p className="mt-5 text-xs leading-relaxed text-muted-foreground">Event titles use “job: label”, or the job name when the label is blank. Notes appear grouped by phase, with legacy notes kept as they are. External calendar edits never change Tortes, and the next publish may overwrite the fields Tortes manages. Anyone with access to the destination calendar may be able to read your notes.</p>
 
       <AlertDialog open={confirmOff} onOpenChange={setConfirmOff}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="font-display text-2xl font-medium">Disconnect Google Calendar?</AlertDialogTitle>
-            <AlertDialogDescription>Steady stops writing and revokes its access. Events already in {s.calendarName ?? 'your calendar'} stay there. Reconnecting the same calendar picks up where it left off; choosing another leaves the old copies behind. Your private feed is unaffected.</AlertDialogDescription>
+            <AlertDialogDescription>Tortes stops writing and revokes its access. Events already in {s.calendarName ?? 'your calendar'} stay there. Reconnecting the same calendar picks up where it left off; choosing another leaves the old copies behind. Your private feed is unaffected.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep connected</AlertDialogCancel>
@@ -217,7 +217,7 @@ export function PortabilityPanel() {
                 <Input readOnly value={link} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" data-testid="input-feed-url" />
                 <Button variant="outline" size="icon" onClick={() => void copy()} aria-label="Copy link" data-testid="button-copy-feed">{copied ? <Check /> : <Copy />}</Button>
               </div>
-              <p className="flex gap-2 rounded-lg bg-accent px-3 py-2 text-xs text-accent-foreground"><AlertTriangle className="size-3.5 shrink-0" />Anyone with this link can read your sessions and notes. It is shown only now; Steady can’t display it again.</p>
+              <p className="flex gap-2 rounded-lg bg-accent px-3 py-2 text-xs text-accent-foreground"><AlertTriangle className="size-3.5 shrink-0" />Anyone with this link can read your sessions and notes. It is shown only now; Tortes can’t display it again.</p>
             </div>
           ) : enabled ? (
             <p className="mt-3 text-xs" data-testid="text-feed-active">A feed link is active. For privacy it can’t be shown again; generate a replacement to see a link (the old one stops working).</p>

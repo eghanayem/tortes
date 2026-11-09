@@ -122,7 +122,7 @@ function SessionDialog({
 }
 
 export default function SessionsPage() {
-  usePageMeta('Sessions', 'Review, filter, add, correct and delete your saved Steady sessions.');
+  usePageMeta('Sessions', 'Review, filter, add, correct and delete your saved Tortes sessions.');
   const q = useTracker();
   const actions = useSteadyActions();
   const notify = useNotify();

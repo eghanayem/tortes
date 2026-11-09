@@ -23,7 +23,7 @@ export const nonce = () => randomBytes(32).toString("base64url");
 export class GoogleFailure extends Error {
   constructor(public status: number, public authorization = false) {
     super(authorization ? "Google access expired or was revoked. Reconnect your calendar."
-      : status === 429 || status >= 500 ? "Google is temporarily unavailable or rate limited. Steady will retry."
+      : status === 429 || status >= 500 ? "Google is temporarily unavailable or rate limited. Tortes will retry."
       : "Google could not publish an event. Check calendar permissions and try Sync now.");
   }
 }

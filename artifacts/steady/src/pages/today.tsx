@@ -414,7 +414,7 @@ function TimerPanel({
           {live.length === 0 ? (
             <div className="mt-6 rounded-xl border border-dashed border-input bg-muted/40 p-5">
               <p className="font-display text-lg">Nothing to clock into yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">Steady starts empty on purpose. Name the first thing you spend time on, a class, a project, a habit, and the clock is ready.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Tortes starts empty on purpose. Name the first thing you spend time on, a class, a project, a habit, and the clock is ready.</p>
               <Button className="mt-4" onClick={onCreate} data-testid="button-create-first-job-timer"><Plus /> Create your first job</Button>
             </div>
           ) : (
@@ -514,7 +514,7 @@ function QuantityRow({ data, goal, job }: { data: TrackerState; goal: Goal; job:
 }
 
 export default function TodayPage() {
-  usePageMeta('Today', 'Clock in, see today’s jobs and goals, and glance at your current week in Steady.');
+  usePageMeta('Today', 'Clock in, see today’s jobs and goals, and glance at your current week in Tortes.');
   const q = useTracker();
   const actions = useSteadyActions();
   const notify = useNotify();

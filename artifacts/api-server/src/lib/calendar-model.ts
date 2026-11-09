@@ -148,7 +148,7 @@ export function eventBody(owner: string, records: Records, session: SessionRecor
   const planPreamble = waiting
     ? "Planned session — awaiting confirmation.\n\n" : "";
   const description = planPreamble + sessionDescription(session, records) + (!session.end
-    ? "\n\nIn progress — the end is a provisional calendar display only. Steady records actual elapsed time and replaces this end when you clock out." : "");
+    ? "\n\nIn progress — the end is a provisional calendar display only. Tortes records actual elapsed time and replaces this end when you clock out." : "");
   return {
     summary: sessionTitle(records, session),
     // Google descriptions can render HTML. Notes remain literal text.
@@ -214,8 +214,8 @@ export function foldLine(line: string): string {
 const icsDate = (iso: string) => new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
 export function renderIcs(owner: string, records: Records, modified: Date): string {
   normalizeNotes(records);
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Steady//Personal sessions//EN",
-    "CALSCALE:GREGORIAN", "X-WR-CALNAME:Steady sessions", "REFRESH-INTERVAL;VALUE=DURATION:PT1H"];
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Tortes//Personal sessions//EN",
+    "CALSCALE:GREGORIAN", "X-WR-CALNAME:Tortes sessions", "REFRESH-INTERVAL;VALUE=DURATION:PT1H"];
   const pendingPlans = publishedPlans(records, modified.getTime()).map(plan => sessionFromPlan(records, plan));
   const sessions = [
     ...records.sessions.filter(session => session.end && session.publishToCalendar !== false),

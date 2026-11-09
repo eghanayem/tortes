@@ -31,9 +31,9 @@ function ActiveChip() {
 
   useEffect(() => {
     document.title = active
-      ? `${fmtClock(elapsed)} · ${activity?.name ?? 'Clocked in'} · Steady`
+      ? `${fmtClock(elapsed)} · ${activity?.name ?? 'Clocked in'} · Tortes`
       : activeBreak
-        ? `${fmtClock(elapsed)} · Break · Steady`
+        ? `${fmtClock(elapsed)} · Break · Tortes`
       : getBaseTitle();
   }, [active, activeBreak, elapsed, activity?.name, location]);
 
@@ -73,7 +73,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <aside className="sticky top-0 z-30 bg-sidebar text-sidebar-foreground md:h-[100dvh] md:border-r md:border-sidebar-border">
         <div className="flex items-center justify-between px-5 py-4 md:block md:px-6 md:py-8">
           <Link href="/today" className="flex items-baseline gap-2" data-testid="link-home">
-            <span className="font-display text-2xl font-medium tracking-tight">Steady</span>
+            <span className="font-display text-2xl font-medium tracking-tight">Tortes</span>
             <span className="size-1.5 rounded-full bg-sidebar-primary" />
           </Link>
           <p className="mt-1 hidden text-xs text-sidebar-foreground/55 md:block">your time, without the verdict</p>

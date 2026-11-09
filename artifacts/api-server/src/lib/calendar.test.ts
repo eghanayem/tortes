@@ -197,7 +197,7 @@ test("deletion retries treat missing external events as success", async () => {
   await deliverOne("o", state, async (_p, method) => { assert.equal(method, "DELETE"); return response(404); }, now);
   assert.equal(Object.keys(state.mappings).length, 0); assert.equal(Object.keys(state.queue).length, 0);
 });
-test("revoked authorization pauses retries and never changes Steady records", async () => {
+test("revoked authorization pauses retries and never changes Tortes records", async () => {
   const r = records(), prior = structuredClone(r), state = ready(); enqueue("o", state, r, now);
   await deliverOne("o", state, async () => { throw new GoogleFailure(401, true); }, now);
   assert.equal(state.needsReauth, true);

@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { browserTimezone, WEEKDAYS, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
 
 export default function SettingsPage() {
-  usePageMeta('Settings', 'Your Steady account, calendar publishing, exports, reporting week and timezone.');
+  usePageMeta('Settings', 'Your Tortes account, calendar publishing, exports, reporting week and timezone.');
   const tracker = useTracker();
   const actions = useSteadyActions();
   const notify = useNotify();
@@ -31,7 +31,7 @@ export default function SettingsPage() {
           <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Changing this updates weekly reports and calendar-week goals, not recorded session times or anchored custom intervals. Closed goal periods keep their original boundaries. Around a change, shortened goal windows are shown but are not scored once closed; full weeks resume on your chosen day.</p>
         </Panel>
         <Panel title="Timezone">
-          <p className="text-sm">Steady uses your browser’s timezone automatically:</p>
+          <p className="text-sm">Tortes uses your browser’s timezone automatically:</p>
           <p className="mt-2 font-mono text-lg" data-testid="text-timezone">{browserTimezone}</p>
           <p className="mt-2 text-sm text-muted-foreground">Days, weeks, months and checkbox dates are calculated in this zone. Weeks use your selected start day. Sessions that cross midnight or a week boundary are split automatically.</p>
         </Panel>
@@ -66,7 +66,7 @@ export default function SettingsPage() {
             <li>Optional focus advice offers a common 25-minute focus interval, a 5-minute break, and a longer break after several rounds. It is not a timer or a rule; adapt or dismiss it. Clock out for breaks you do not want counted as work.</li>
             <li>Archived jobs keep their history and take no new work. Permanent deletion in the archive removes the job’s own sessions, goals, check-ins and schedules; sub-jobs are kept and detached.</li>
             <li>Weekly averages only use completed weeks; the current week is shown on its own.</li>
-            <li>Steady publishes timed sessions and opted-in planned events to connected calendars or iCalendar feeds. External edits never change Steady, and untimed habit completions stay off calendars.</li>
+            <li>Tortes publishes timed sessions and opted-in planned events to connected calendars or iCalendar feeds. External edits never change Tortes, and untimed habit completions stay off calendars.</li>
           </ul>
         </Panel>
       </div>

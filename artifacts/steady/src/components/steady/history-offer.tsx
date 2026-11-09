@@ -68,7 +68,7 @@ export function HistoryOffer({ className, alwaysExplain = false }: { className?:
       <div className={cn('rise rounded-2xl border border-card-border bg-muted/60 p-4 text-sm', className)} data-testid="status-history-retained">
         <p className="font-medium">Browser records stay where they are.</p>
         <p className="mt-1 text-muted-foreground">
-          {a.claimUsed ? 'This account has already used its one-time move.' : 'This account already holds records, and Steady never merges two histories.'}{' '}
+          {a.claimUsed ? 'This account has already used its one-time move.' : 'This account already holds records, and Tortes never merges two histories.'}{' '}
           {hasBrowser && `The ${plural(a.browserJobs, 'job')} and ${plural(a.browserSessions, 'session')} kept in this browser are retained untouched; nothing was deleted.`}
         </p>
       </div>
@@ -104,7 +104,7 @@ export function HistoryOffer({ className, alwaysExplain = false }: { className?:
             <AlertDialogTitle className="font-display text-2xl font-medium">Move this browser’s history?</AlertDialogTitle>
             <AlertDialogDescription>
               {plural(a.browserJobs, 'job')} and {plural(a.browserSessions, 'session')}, with their goals, notes and schedules, become part of this account.
-              This can happen only once per account, and only while the account is empty. If the browser records change before you confirm, Steady stops and asks again.
+              This can happen only once per account, and only while the account is empty. If the browser records change before you confirm, Tortes stops and asks again.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

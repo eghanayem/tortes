@@ -106,7 +106,7 @@ function AuthFrame({ children, line }: { children: ReactNode; line: string }) {
     <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-6 bg-background px-4 py-10">
       <div className="rise">{children}</div>
       <p className="rise rise-2 max-w-sm text-center text-sm text-muted-foreground">{line}</p>
-      <Link href="/" className="text-xs text-muted-foreground underline-offset-4 hover:underline" data-testid="link-back-home">Back to Steady</Link>
+      <Link href="/" className="text-xs text-muted-foreground underline-offset-4 hover:underline" data-testid="link-back-home">Back to Tortes</Link>
     </div>
   );
 }
@@ -121,7 +121,7 @@ function SignInPage() {
 
 function SignUpPage() {
   return (
-    <AuthFrame line="Records stay private to your account. Steady never judges what an hour was worth.">
+    <AuthFrame line="Records stay private to your account. Tortes never judges what an hour was worth.">
       <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
     </AuthFrame>
   );
@@ -218,7 +218,7 @@ function ClerkProviderWithRoutes() {
       signUpUrl={`${basePath}/sign-up`}
       localization={{
         signIn: { start: { title: 'Back to your notebook', subtitle: 'Sign in to pick up where you left off' } },
-        signUp: { start: { title: 'Start your Steady notebook', subtitle: 'A private place to clock in and keep the record' } },
+        signUp: { start: { title: 'Start your Tortes notebook', subtitle: 'A private place to clock in and keep the record' } },
       }}
       routerPush={(to) => setLocation(stripBase(to))}
       routerReplace={(to) => setLocation(stripBase(to), { replace: true })}

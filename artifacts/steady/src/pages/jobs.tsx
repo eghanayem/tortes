@@ -7,7 +7,7 @@ import { JobDialog, Memberships, StatusPill } from '@/components/steady/job-bits
 import { fmtDur, isTrackable, jobTree, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
 
 export default function JobsPage() {
-  usePageMeta('Jobs', 'Your jobs and sub-jobs in Steady, with direct and rolled-up time and goal status.');
+  usePageMeta('Jobs', 'Your jobs and sub-jobs in Tortes, with direct and rolled-up time and goal status.');
   const q = useTracker();
   const actions = useSteadyActions();
   const notify = useNotify();
@@ -48,7 +48,7 @@ export default function JobsPage() {
         <Panel>
           <div className="mx-auto max-w-md py-10 text-center">
             <p className="font-display text-3xl">Nothing here yet, by design.</p>
-            <p className="mt-2 text-sm text-muted-foreground">Steady doesn’t guess what matters to you. Start with one job, like a class or a project, and add sub-jobs whenever it helps.</p>
+            <p className="mt-2 text-sm text-muted-foreground">Tortes doesn’t guess what matters to you. Start with one job, like a class or a project, and add sub-jobs whenever it helps.</p>
             <Button className="mt-6" size="lg" onClick={() => create(null)} data-testid="button-first-job"><Plus /> Create your first job</Button>
           </div>
         </Panel>

@@ -242,7 +242,7 @@ export function SessionGoalPicker({
         ) : (
           <span className="inline-flex items-center gap-1.5"><BellOff className="size-3.5" /> This browser does not support desktop notifications.</span>
         )}
-        <span>Alerts run while Steady is open and never clock you out automatically.</span>
+        <span>Alerts run while Tortes is open and never clock you out automatically.</span>
       </div>
       {error && <p role="alert" className="mt-2 text-xs text-destructive" data-testid={`${testIdPrefix}-session-goal-error`}>{error}</p>}
     </section>

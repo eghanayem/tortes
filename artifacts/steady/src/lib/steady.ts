@@ -116,12 +116,12 @@ export function useNotify() {
   };
 }
 
-let baseTitle = 'Steady';
+let baseTitle = 'Tortes';
 export const getBaseTitle = () => baseTitle;
 
 export function usePageMeta(title: string, description: string) {
   useEffect(() => {
-    baseTitle = `${title} · Steady`;
+    baseTitle = `${title} · Tortes`;
     document.title = baseTitle;
     let meta = document.querySelector('meta[name="description"]');
     if (!meta) {

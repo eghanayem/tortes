@@ -131,13 +131,13 @@ router.post("/steady/calendar/disconnect", async (req, res): Promise<void> => {
     try { await revokeGoogle(owner, state); } catch { revokeFailed = true; }
     delete state.refresh; delete state.access; delete state.accessExpires; delete state.oauth;
     state.needsReauth = false; state.ready = false; state.queue = {};
-    state.lastError = revokeFailed ? "Disconnected locally. Google revocation could not be confirmed; remove Steady from your Google Account permissions." : undefined;
+    state.lastError = revokeFailed ? "Disconnected locally. Google revocation could not be confirmed; remove Tortes from your Google Account permissions." : undefined;
   });
   res.json({ ok: true });
 });
 router.get("/steady/calendar/export", async (req, res): Promise<void> => {
   const owner = ownerOf(req), { records, modified } = await readAccountRecords(owner);
-  res.set("Content-Disposition", 'attachment; filename="steady-sessions.ics"');
+  res.set("Content-Disposition", 'attachment; filename="tortes-sessions.ics"');
   res.type("text/calendar; charset=utf-8").send(renderIcs(owner, records, modified));
 });
 router.post("/steady/calendar/feed", async (req, res): Promise<void> => {

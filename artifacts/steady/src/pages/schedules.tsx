@@ -97,7 +97,7 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
         <DialogHeader>
           <DialogTitle className="font-display text-2xl font-medium">{editing ? 'Edit schedule' : 'New schedule'}</DialogTitle>
           <DialogDescription>
-            {editing ? 'Change the final occurrence or leave the schedule open-ended. Earlier recorded sessions are never removed. Name and notes still apply only to future entries.' : 'A planned, repeating block that Steady records for you once each occurrence has ended.'}
+            {editing ? 'Change the final occurrence or leave the schedule open-ended. Earlier recorded sessions are never removed. Name and notes still apply only to future entries.' : 'A planned, repeating block that Tortes records for you once each occurrence has ended.'}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
@@ -200,7 +200,7 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
 }
 
 export default function SchedulesPage() {
-  usePageMeta('Schedules', 'Repeating planned blocks that Steady records as sessions after they end.');
+  usePageMeta('Schedules', 'Repeating planned blocks that Tortes records as sessions after they end.');
   const q = useTracker();
   const actions = useSteadyActions();
   const notify = useNotify();
@@ -305,7 +305,7 @@ export default function SchedulesPage() {
 
         <Panel title="How schedules work" className="rise-1 h-fit">
           <ul className="space-y-2 text-sm text-muted-foreground">
-            <li>A schedule is a plan you write down. Steady doesn’t detect devices, apps or locations; it records what you said would happen.</li>
+            <li>A schedule is a plan you write down. Tortes doesn’t detect devices, apps or locations; it records what you said would happen.</li>
             <li>Each occurrence becomes a session only after its scheduled end, marked as scheduled so it’s never mistaken for a timer.</li>
             <li>If an occurrence would overlap time already recorded, it is skipped and the reason shown here. Nothing is doubled.</li>
             <li>The server catches up after downtime, a large batch at a time, so long gaps fill in over a few refreshes.</li>

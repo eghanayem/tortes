@@ -12,7 +12,7 @@ import { Dot, ErrorPage, FormError, LoadingPage, PageHeader, Panel } from '@/com
 import { childrenOf, errMsg, fmtDur, parentsOf, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
 
 export default function ArchivePage() {
-  usePageMeta('Archive', 'Archived jobs in Steady: restore them, or permanently delete one and its records.');
+  usePageMeta('Archive', 'Archived jobs in Tortes: restore them, or permanently delete one and its records.');
   const q = useTracker();
   const actions = useSteadyActions();
   const notify = useNotify();
