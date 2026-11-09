@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { initialRecords, type SessionRecord } from "./tracker-records";
 import { assertClaim, digest, accountWorkspaceId } from "./account-identity";
 import {
-  initialCalendar, eventBody, bodyHash, desiredChanges, enqueue, mappedEventId,
+  initialCalendar, eventBody, bodyHash, desiredChanges, enqueue, mappedEventId, accountDeletionEventIds,
   renderIcs, foldLine, seal, unseal, type CalendarState,
 } from "./calendar-model";
 import { deliverOne } from "./calendar-worker";
@@ -42,6 +42,26 @@ test("titles and descriptions contain the exact job label and distinct note phas
   assert.equal(eventBody("owner", r, r.sessions[0], now).summary, "Math");
   r.sessions[0].noteEntries![0].text = "<script>&";
   assert.ok(eventBody("owner", r, r.sessions[0], now).description.includes("&lt;script&gt;&amp;"));
+});
+test("account deletion always removes unfinished events and optionally removes completed history", () => {
+  const r = records();
+  r.sessions[0].id = "completed";
+  r.sessions[0].end = "2026-11-01T09:00:00.000Z";
+  r.sessions.push({ ...session(), id: "active", end: null });
+  r.plannedSessions = [{
+    id: "planned", kind: "event", jobId: "job", name: "Exam preparation",
+    start: "2026-11-02T10:00:00.000Z", end: "2026-11-02T11:00:00.000Z",
+    noteEntries: [], askForReview: true, publishToCalendar: true, status: "needs_review",
+    scheduleId: null, occurrenceIndex: null, sessionId: null,
+    createdAt: "2026-11-01T09:00:00.000Z", lastIssue: null,
+  }];
+  const state = ready();
+  state.mappings = Object.fromEntries(["completed", "active", "planned", "orphan"].map(id =>
+    [id, { eventId: `event-${id}`, generation: 0, hash: "published" }],
+  ));
+
+  assert.deepEqual(accountDeletionEventIds(state, r, false, now), ["active", "planned", "orphan"]);
+  assert.deepEqual(accountDeletionEventIds(state, r, true, now), ["completed", "active", "planned", "orphan"]);
 });
 test("active provisional display ends never modify session times and clock-out publishes actual end", () => {
   const r = records(); r.sessions[0].end = null;

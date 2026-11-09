@@ -10,6 +10,8 @@ Tortes helps people plan and understand how they spend their time. Jobs can be o
 - Plan one-off events or repeating schedules. Past planned events can be reviewed, corrected, saved as actual sessions, deferred, or deleted.
 - View sessions and plans in the in-app calendar. Planned events can be published before they happen, with a separate calendar-publication setting for each event or scheduled occurrence.
 - Connect a user's own Google Calendar or use an iCalendar (`.ics`) snapshot or private subscription feed. Publishing is one-way: changes made in an external calendar do not change Tortes.
+- Permanently delete an account and its Tortes data. Future and planned Google Calendar events are removed; users choose whether completed events are removed or kept.
+- Account deletion revokes private iCalendar feeds, but calendar apps may retain cached copies. Unclaimed browser-only history remains separate from the account.
 
 ## Workspace
 
@@ -72,6 +74,8 @@ Configure credentials through Replit Secrets; never commit secret values.
 - Direct Google Calendar publishing uses `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Configure the Google OAuth consent screen, enable the Google Calendar API, and register each environment's callback URL at `/api/steady/calendar/google/callback`.
 
 Signing in with Google and granting Google Calendar access are separate steps. Calendar publishing is one-way from Tortes. Calendar event titles use `job: label`; descriptions keep before, during, after, and legacy notes in separate sections.
+
+Account deletion removes the sign-in identity, account records, calendar credentials, and private feed token. Future/planned Google Calendar events must be removed first; users can also choose to remove completed event copies. If access has expired and those events cannot be removed, account deletion stops until calendar access is restored. Calendar apps control removal of cached `.ics` copies.
 
 ## Keeping this guide current
 

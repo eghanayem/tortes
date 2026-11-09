@@ -22,6 +22,17 @@ export interface AccountStatus {
   sourceVersion: string | null;
 }
 
+export interface AccountDeletionInput {
+  /** Also remove completed events published by Tortes to Google Calendar */
+  deleteCompletedEvents: boolean;
+}
+
+export interface AccountDeletionResult {
+  ok: boolean;
+  /** Whether Google access revocation was confirmed */
+  googleAccessRevoked: boolean;
+}
+
 export type CalendarSettingsInputMode = typeof CalendarSettingsInputMode[keyof typeof CalendarSettingsInputMode];
 
 

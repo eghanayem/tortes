@@ -15,6 +15,21 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AccountStatus" }
+    delete:
+      operationId: deleteAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountDeletionInput" }
+      responses:
+        "200":
+          description: Account and its Tortes data were deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountDeletionResult" }
+        "409":
+          description: Required Google Calendar cleanup could not be completed; account remains
   /steady/account/claim:
     post:
       operationId: claimBrowserHistory
@@ -568,6 +583,17 @@ components:
         browserJobs: { type: integer }
         browserSessions: { type: integer }
         sourceVersion: { type: [string, "null"] }
+    AccountDeletionInput:
+      type: object
+      required: [deleteCompletedEvents]
+      properties:
+        deleteCompletedEvents: { type: boolean, description: Also remove completed events published by Tortes to Google Calendar }
+    AccountDeletionResult:
+      type: object
+      required: [ok, googleAccessRevoked]
+      properties:
+        ok: { type: boolean }
+        googleAccessRevoked: { type: boolean, description: Whether Google access revocation was confirmed }
     CalendarSettingsInput:
       type: object
       properties:

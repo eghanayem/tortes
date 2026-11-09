@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './accountDeletionInput';
+export * from './accountDeletionResult';
 export * from './accountStatus';
 export * from './activity';
 export * from './activityInput';

@@ -183,6 +183,17 @@ export function desiredChanges(owner: string, state: CalendarState, records: Rec
     changes[id] = { body: null, hash: "deleted", attempts: 0, nextAt: now };
   return changes;
 }
+export function accountDeletionEventIds(state: CalendarState, records: Records, deleteCompletedEvents: boolean, now = Date.now()): string[] {
+  if (deleteCompletedEvents) return Object.keys(state.mappings);
+  const pendingPlans = new Set((records.plannedSessions ?? [])
+    .filter(plan => ["planned", "needs_review"].includes(plan.status)).map(plan => plan.id));
+  const completed = new Set(records.sessions
+    .filter(session => session.end && Date.parse(session.end) <= now && !pendingPlans.has(session.id))
+    .map(session => session.id));
+  // Any mapping without a completed session is unfinished, planned, or stale;
+  // those events must be removed even when the user keeps completed history.
+  return Object.keys(state.mappings).filter(id => !completed.has(id));
+}
 export function enqueue(owner: string, state: CalendarState, records: Records, now = Date.now()): void {
   const changes = desiredChanges(owner, state, records, now);
   // The latest automatic state supersedes unsent changes. Manual queues are

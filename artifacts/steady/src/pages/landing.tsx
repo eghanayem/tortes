@@ -10,6 +10,8 @@ const POINTS = [
 ];
 
 export default function LandingPage() {
+  const query = new URLSearchParams(window.location.search);
+  const accountDeleted = query.get('account') === 'deleted';
   return (
     <div className="min-h-[100dvh] bg-background">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-6 md:px-10">
@@ -22,6 +24,23 @@ export default function LandingPage() {
           <Link href="/sign-up" className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground" data-testid="link-sign-up">Start a notebook</Link>
         </nav>
       </header>
+
+      {accountDeleted && (
+        <div className="mx-auto max-w-6xl px-5 md:px-10">
+          <div className="rounded-2xl border border-border bg-card p-4 text-sm" role="status" aria-live="polite">
+            <p className="font-medium">Your Tortes account and account data were deleted.</p>
+            <p className="mt-1 text-muted-foreground">
+              Future and planned Google Calendar events were removed{query.get('calendarEvents') === 'removed'
+                ? ', along with completed Tortes events.'
+                : '. Completed Tortes events remain in Google Calendar.'}
+            </p>
+            {query.get('googleRevoked') === '0' && (
+              <p className="mt-1 text-destructive">Google access could not be revoked automatically. Remove Tortes from your Google Account permissions.</p>
+            )}
+            <p className="mt-1 text-muted-foreground">Private iCalendar feeds are revoked, but calendar apps may retain cached copies. Unclaimed browser-only history remains in this browser.</p>
+          </div>
+        </div>
+      )}
 
       <section className="mx-auto grid max-w-6xl gap-12 px-5 pb-20 pt-10 md:grid-cols-[1.2fr_1fr] md:px-10 md:pt-20">
         <div>

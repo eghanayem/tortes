@@ -1,6 +1,7 @@
 import { useUser } from '@clerk/react';
 import { HistoryOffer } from '@/components/steady/history-offer';
 import { GoogleCalendarPanel, PortabilityPanel } from '@/components/steady/calendar-panel';
+import { DeleteAccountPanel } from '@/components/steady/delete-account';
 import { ErrorPage, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { browserTimezone, WEEKDAYS, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
@@ -43,6 +44,7 @@ export default function SettingsPage() {
           </ul>
           <div className="mt-4"><HistoryOffer alwaysExplain /></div>
         </Panel>
+        <DeleteAccountPanel />
         <GoogleCalendarPanel />
         <PortabilityPanel />
         <Panel title="How time is counted">

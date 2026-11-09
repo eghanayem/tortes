@@ -17,6 +17,16 @@ export const GetAccountStatusResponse = zod.object({
 })
 
 
+export const DeleteAccountBody = zod.object({
+  "deleteCompletedEvents": zod.boolean().describe('Also remove completed events published by Tortes to Google Calendar')
+})
+
+export const DeleteAccountResponse = zod.object({
+  "ok": zod.boolean(),
+  "googleAccessRevoked": zod.boolean().describe('Whether Google access revocation was confirmed')
+})
+
+
 export const claimBrowserHistoryBodyExpectedSourceVersionMin = 64;
 export const claimBrowserHistoryBodyExpectedSourceVersionMax = 64;
 
