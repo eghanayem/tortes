@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createFocusRoutine, focusReport, initializeFocusTracking, recordCompletedWorkBlock, startBreak, stopBreak } from "./focus-routines";
-import { initializeDefaultBreakJob } from "./jobs-model";
+import {
+  advanceRoutine, createFocusRoutine, focusReport, initializeFocusTracking,
+  recordCompletedWorkBlock, startBreak, stopBreak,
+} from "./focus-routines";
+import { initializeDefaultBreakJob, syncJobActivities } from "./jobs-model";
 import { initialRecords, type SessionRecord, type Snapshot } from "./tracker-records";
 
 function createJob(records: ReturnType<typeof initialRecords>, id = "job-break"): Snapshot["jobs"][number] {
@@ -11,6 +14,18 @@ function createJob(records: ReturnType<typeof initialRecords>, id = "job-break")
     goalMode: "all", createdAt: new Date(Date.now() - 60_000).toISOString(), archivedAt: null,
   };
   records.jobs!.push(job);
+  syncJobActivities(records);
+  return job;
+}
+
+function createWorkJob(records: ReturnType<typeof initialRecords>, id: string, name: string): Snapshot["jobs"][number] {
+  const job: Snapshot["jobs"][number] = {
+    id, name, description: "", color: "#315A87", kind: "focused",
+    parentId: null, parentIds: [], trackDirect: true, clockInEnabled: true,
+    goalMode: "all", createdAt: new Date(Date.now() - 60_000).toISOString(), archivedAt: null,
+  };
+  records.jobs!.push(job);
+  syncJobActivities(records);
   return job;
 }
 
@@ -108,4 +123,86 @@ test("break timer cannot overlap work or a second break", () => {
 
   startBreak(records, {});
   assert.throws(() => startBreak(records, {}), /A break is already running/);
+});
+
+test("ordered routines manually advance work to attributed break and the next job", () => {
+  const records = initialRecords("UTC");
+  const breakJob = createJob(records);
+  records.defaultBreakJobId = breakJob.id;
+  const math = createWorkJob(records, "math", "Math");
+  const chemistry = createWorkJob(records, "chemistry", "Chemistry");
+  initializeFocusTracking(records);
+  createFocusRoutine(records, {
+    name: "Study block",
+    jobId: math.id,
+    blocks: [
+      { kind: "work", jobId: math.id, targetSeconds: 60 },
+      { kind: "break", jobId: null, targetSeconds: 30 },
+      { kind: "work", jobId: chemistry.id, targetSeconds: 120 },
+    ],
+    countBreaksTowardBreakJob: true,
+    workTargetSeconds: 60,
+    shortBreakSeconds: 60,
+    longBreakSeconds: 120,
+    longBreakEveryBlocks: 4,
+  });
+  const routine = records.routines![0]!;
+  const start = new Date(Date.now() - 90_000);
+  records.sessions.push({
+    id: "routine-work-1", activityId: math.id, start: start.toISOString(), end: null,
+    task: "", notes: "", afterNotes: "", noteEntries: [], notesRevision: 0,
+    source: "timer", sessionType: "work", routineId: routine.id, routineName: routine.name,
+    routineBlockIndex: 0, targetSeconds: 60, kind: "focused", groupId: null,
+    jobPath: [math.id], jobEdges: { [math.id]: [] },
+  });
+
+  const workEnd = new Date(Date.now() - 30_000);
+  advanceRoutine(records, routine.id, { expectedActiveId: "routine-work-1", afterNotes: "Finished the exercise." }, workEnd);
+  const breakInterval = records.breakIntervals![0]!;
+  assert.equal(breakInterval.targetSeconds, 30);
+  assert.equal(breakInterval.jobId, breakJob.id);
+  assert.equal(records.sessions[0]!.end, workEnd.toISOString());
+  assert.equal(records.sessions[0]!.afterNotes, "Finished the exercise.");
+  assert.equal(records.routineProgress![0]!.nextBlockIndex, 2);
+  assert.throws(() => advanceRoutine(records, routine.id, { expectedActiveId: "routine-work-1" }), /active session changed/);
+
+  const breakEnd = new Date(Date.now() - 1_000);
+  advanceRoutine(records, routine.id, { expectedActiveBreakId: breakInterval.id }, breakEnd);
+  assert.equal(breakInterval.end, breakEnd.toISOString());
+  assert.ok(breakInterval.sessionId);
+  assert.equal(records.sessions[1]!.sessionType, "break");
+  assert.equal(records.sessions[2]!.activityId, chemistry.id);
+  assert.equal(records.sessions[2]!.routineBlockIndex, 2);
+  assert.equal(records.sessions[2]!.targetSeconds, 120);
+});
+
+test("ordered routine breaks are separate from job time by default", () => {
+  const records = initialRecords("UTC");
+  const job = createWorkJob(records, "reading", "Reading");
+  initializeFocusTracking(records);
+  createFocusRoutine(records, {
+    name: "Reading and pause",
+    jobId: job.id,
+    blocks: [
+      { kind: "work", jobId: job.id, targetSeconds: 60 },
+      { kind: "break", jobId: null, targetSeconds: 60 },
+    ],
+    workTargetSeconds: 60,
+    shortBreakSeconds: 60,
+    longBreakSeconds: 120,
+    longBreakEveryBlocks: 4,
+  });
+  const routine = records.routines![0]!;
+  records.sessions.push({
+    id: "routine-work", activityId: job.id, start: new Date(Date.now() - 60_000).toISOString(),
+    end: null, task: "", notes: "", afterNotes: "", noteEntries: [], notesRevision: 0,
+    source: "timer", sessionType: "work", routineId: routine.id, routineName: routine.name,
+    routineBlockIndex: 0, targetSeconds: 60, kind: "focused", groupId: null,
+    jobPath: [job.id], jobEdges: { [job.id]: [] },
+  });
+
+  advanceRoutine(records, routine.id, { expectedActiveId: "routine-work" }, new Date(Date.now() - 1_000));
+  assert.equal(records.breakIntervals![0]!.jobId, null);
+  assert.equal(records.breakIntervals![0]!.sessionId, null);
+  assert.equal(records.routineProgress![0]!.completedBlocks, 0);
 });

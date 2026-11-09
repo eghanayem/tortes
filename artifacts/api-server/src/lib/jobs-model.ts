@@ -127,6 +127,16 @@ export function eraseJob(records: Records, id: string): void {
   records.checkins = records.checkins!.filter(c => !goalIds.has(c.goalId));
   records.goalEntries = (records.goalEntries ?? []).filter(entry => !goalIds.has(entry.goalId));
   records.schedules = records.schedules?.filter(s => s.jobId !== id);
+  const removedRoutines = new Set((records.routines ?? [])
+    .filter(routine => routine.jobId === id || routine.blocks?.some(block => block.kind === "work" && block.jobId === id))
+    .map(routine => routine.id));
+  requireValue(!records.sessions.some(session => !session.end && session.routineId && removedRoutines.has(session.routineId)),
+    "Advance or stop the active routine before deleting a job used by it.", 409);
+  requireValue(!(records.breakIntervals ?? []).some(interval => !interval.end && interval.routineId && removedRoutines.has(interval.routineId)),
+    "Advance or stop the active routine before deleting a job used by it.", 409);
+  records.routines = (records.routines ?? []).filter(routine => !removedRoutines.has(routine.id));
+  records.routineProgress = (records.routineProgress ?? []).filter(progress => !removedRoutines.has(progress.routineId));
+  if (records.defaultBreakJobId === id) records.defaultBreakJobId = null;
   for (const goalId of goalIds) {
     delete records.goalVersions?.[goalId]; delete records.goalPeriods?.[goalId];
     delete records.habitHistory[goalId]; delete records.habitPeriods[goalId];
@@ -142,10 +152,16 @@ export function eraseJob(records: Records, id: string): void {
 }
 
 export function initializeDefaultBreakJob(records: Records): void {
-  if (records.defaultBreakJobSeeded) return;
+  if (records.defaultBreakJobId && records.jobs?.some(job => job.id === records.defaultBreakJobId)) return;
+  if (records.defaultBreakJobSeeded) {
+    const existing = records.jobs?.find(job => job.name.trim().toLocaleLowerCase() === "break");
+    if (existing) records.defaultBreakJobId = existing.id;
+    return;
+  }
   const existing = records.jobs?.find(job => job.name.trim().toLocaleLowerCase() === "break");
   if (existing) {
     records.defaultBreakJobSeeded = true;
+    records.defaultBreakJobId = existing.id;
     return;
   }
   const now = new Date().toISOString();
@@ -168,6 +184,7 @@ export function initializeDefaultBreakJob(records: Records): void {
   (records.activePeriods ??= {})[id] = [{ start: now, end: null }];
   (records.jobModes ??= {})[id] = [{ effectiveOn: dayKey(now, records.timezone), mode: "all" }];
   records.defaultBreakJobSeeded = true;
+  records.defaultBreakJobId = id;
 }
 
 export function validateParent(records: Records, id: string | null, parentId: string | null): void {

@@ -14,6 +14,7 @@ import { primeSessionGoalAudio, SessionGoalPicker } from '@/components/steady/se
 import { AllocationNotes, AllocationTable } from '@/components/steady/allocation';
 import { GoalDialog, JobDialog, StatusPill } from '@/components/steady/job-bits';
 import { GoalEntryDialog } from '@/components/steady/goal-entry-dialog';
+import { JobRoutineEditor } from '@/components/steady/job-routine-editor';
 import { DaysChart, GoalHistoryChart, QuantityHistoryChart } from '@/components/steady/charts';
 import {
   addDays, ancestry, childrenOf, dayInTimezone, describeGoal, descendantIds, effectiveEligibility, fmtDay, fmtDur, fmtPeriod, fmtPoints, fmtRate, goalWindowNoun, isEligibleDate, isEvaluative,
@@ -444,6 +445,10 @@ export default function JobDetailPage() {
         Total includes every descendant session once; direct is time logged on {job.name} itself.
         {job.kind === 'obligation' ? ' This is an obligation, so its time is kept out of focused totals and goal progress.' : ' Obligation sub-jobs are logged but not counted toward focused time or goals.'}
       </p>
+
+      <div className="mb-5 max-w-3xl">
+        <JobRoutineEditor data={data} jobId={job.id} disabled={!!job.archivedAt} />
+      </div>
 
       <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
         <Panel title="Goals" aside={!job.archivedAt && <Button size="sm" onClick={() => { setEditingGoal(null); setGoalOpen(true); }} data-testid="button-add-goal"><Plus /> Goal</Button>}>

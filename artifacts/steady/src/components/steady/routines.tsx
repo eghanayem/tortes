@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
-import type { FocusRoutine, RoutineInput, TrackerState } from '@workspace/api-client-react';
+import { Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import type { FocusRoutine, RoutineBlock, RoutineInput, TrackerState } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { primeSessionGoalAudio } from '@/components/steady/session-goal';
 import { FieldLabel, FormError } from '@/components/steady/bits';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useNotify, useSteadyActions } from '@/lib/steady';
+import { fmtDur, useNotify, useSteadyActions } from '@/lib/steady';
 
 const minutes = (seconds: number) => Math.round(seconds / 60);
 const seconds = (value: string) => Math.round(Number(value) * 60);
+const fmtBlock = (value: number) => fmtDur(value);
 
 type Draft = { name: string; work: string; short: string; long: string; every: string };
 const emptyDraft: Draft = { name: '', work: '25', short: '5', long: '20', every: '4' };
@@ -65,6 +67,29 @@ export function RoutineSelector({ data, value, onChange, testId = 'select-routin
   const [editing, setEditing] = useState<FocusRoutine | null>(null);
   const [deleteId, setDeleteId] = useState('');
   const selected = data.routines.find((r) => r.id === value);
+  const progress = selected ? data.routineProgress.find((item) => item.routineId === selected.id) : undefined;
+  const activeRoutineIndex = data.activeSession?.routineId === selected?.id
+    ? data.activeSession?.routineBlockIndex
+    : data.activeBreak?.routineId === selected?.id ? data.activeBreak?.routineBlockIndex : undefined;
+  const currentBlock = activeRoutineIndex != null ? selected?.blocks?.[activeRoutineIndex] : undefined;
+  const blockIndex = selected?.blocks?.length
+    ? (activeRoutineIndex != null ? activeRoutineIndex + 1 : progress?.nextBlockIndex ?? 0) % selected.blocks.length
+    : -1;
+  const nextBlock: RoutineBlock | undefined = blockIndex >= 0 ? selected?.blocks?.[blockIndex] : undefined;
+  const blockJob = nextBlock?.kind === 'work' ? data.jobs.find((job) => job.id === nextBlock.jobId) : undefined;
+  const blockBusy = actions.startTimer.isPending || actions.startBreak.isPending;
+  const startBlock = () => {
+    if (!selected || !nextBlock || data.activeSession || data.activeBreak) return;
+    if (nextBlock.kind === 'work' && nextBlock.jobId) {
+      primeSessionGoalAudio();
+      actions.startTimer.mutate({ data: { activityId: nextBlock.jobId, routineId: selected.id, targetSeconds: nextBlock.targetSeconds } }, {
+        onSuccess: () => notify.ok('Work block started', `${blockJob?.name ?? 'Your job'} · ${selected.name}`),
+        onError: (error) => notify.fail(error, 'Could not start work block'),
+      });
+    } else if (nextBlock.kind === 'break') {
+      notify.fail('Start the preceding work block, then choose Next block to begin its break.', 'Break blocks follow work');
+    }
+  };
   const remove = () => {
     const routine = data.routines.find((r) => r.id === deleteId);
     if (!routine) return;
@@ -78,15 +103,30 @@ export function RoutineSelector({ data, value, onChange, testId = 'select-routin
     <div className="flex flex-wrap items-center gap-2">
       <Select value={value || 'none'} onValueChange={(v) => onChange(v === 'none' ? '' : v)}>
         <SelectTrigger className="min-w-[12rem] flex-1" data-testid={testId}><SelectValue placeholder="No routine" /></SelectTrigger>
-        <SelectContent><SelectItem value="none">No routine</SelectItem>{data.routines.map((routine) => <SelectItem key={routine.id} value={routine.id}>{routine.name} · {minutes(routine.workTargetSeconds)} min work</SelectItem>)}</SelectContent>
+        <SelectContent><SelectItem value="none">No routine</SelectItem>{data.routines.map((routine) => <SelectItem key={routine.id} value={routine.id}>{routine.name} · {routine.blocks?.length ? `${routine.blocks.length} blocks` : `${minutes(routine.workTargetSeconds)} min work`}</SelectItem>)}</SelectContent>
       </Select>
-      {selected && <>
+    {selected && !selected.blocks?.length && <>
         <Button type="button" size="icon" variant="ghost" aria-label={`Edit ${selected.name}`} onClick={() => { setEditing(selected); setDialogOpen(true); }} data-testid={`button-edit-routine-${selected.id}`}><Pencil /></Button>
         <Button type="button" size="icon" variant="ghost" aria-label={`Delete ${selected.name}`} disabled={actions.deleteRoutine.isPending} onClick={() => setDeleteId(selected.id)} data-testid={`button-delete-routine-${selected.id}`}><Trash2 /></Button>
       </>}
+      {selected?.blocks?.length ? <span className="text-[11px] text-muted-foreground">Edit this sequence on its job page.</span> : null}
       <Button type="button" variant="outline" size={compact ? 'sm' : 'default'} onClick={() => { setEditing(null); setDialogOpen(true); }} data-testid="button-new-routine"><Plus /> New routine</Button>
     </div>
-    {selected && <p className="mt-2 text-[11px] text-muted-foreground" data-testid="text-selected-routine">Work {minutes(selected.workTargetSeconds)}m · short break {minutes(selected.shortBreakSeconds)}m · long break {minutes(selected.longBreakSeconds)}m every {selected.longBreakEveryBlocks} blocks · {data.routineProgress.find((p) => p.routineId === selected.id)?.completedBlocks ?? 0} completed</p>}
+    {selected && <p className="mt-2 text-[11px] text-muted-foreground" data-testid="text-selected-routine">{selected.blocks?.length
+      ? `${selected.blocks.length} ordered blocks · ${progress?.completedBlocks ?? 0} completed`
+      : `Work ${minutes(selected.workTargetSeconds)}m · short break ${minutes(selected.shortBreakSeconds)}m · long break ${minutes(selected.longBreakSeconds)}m every ${selected.longBreakEveryBlocks} blocks · ${progress?.completedBlocks ?? 0} completed`}</p>}
+    {selected?.blocks?.length ? <div className="mt-3 rounded-xl border border-primary/15 bg-primary/5 p-3" aria-live="polite" data-testid="panel-routine-next-block">
+      {currentBlock && <p className="mb-2 text-xs text-muted-foreground" data-testid="text-routine-current-block">Now: {currentBlock.kind === 'work' ? data.jobs.find((job) => job.id === currentBlock.jobId)?.name ?? 'Work' : 'Break'} · {fmtBlock(currentBlock.targetSeconds)}</p>}
+      {nextBlock ? <>
+        <p className="text-[11px] font-medium uppercase tracking-wide text-primary">Next block · {blockIndex + 1} of {selected.blocks.length}</p>
+        <p className="mt-1 text-sm font-medium">{nextBlock.kind === 'work' ? blockJob?.name ?? 'Choose a work job' : 'Break'} <span className="font-mono text-xs font-normal text-muted-foreground">· {fmtBlock(nextBlock.targetSeconds)}</span></p>
+        {data.activeSession || data.activeBreak
+          ? <p className="mt-1 text-xs text-muted-foreground">Finish the active timer, or use its Next block control, before starting this block.</p>
+          : <Button type="button" size="sm" className="mt-2" onClick={startBlock} disabled={blockBusy || nextBlock.kind !== 'work' || !blockJob || !!blockJob.archivedAt || blockJob.clockInEnabled === false} data-testid="button-start-next-routine-block">
+            <Play className="fill-current" /> {blockBusy ? 'Starting…' : 'Start work block'}
+          </Button>}
+      </> : <p className="text-xs text-muted-foreground" data-testid="text-routine-complete">This sequence repeats after its final block.</p>}
+    </div> : null}
     {deleteId && <div role="alertdialog" aria-labelledby="delete-routine-title" className="mt-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
       <p id="delete-routine-title" className="text-sm font-medium">Delete this routine?</p><p className="mt-1 text-xs text-muted-foreground">Past work and breaks stay recorded; this only removes the routine.</p>
       <div className="mt-3 flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => setDeleteId('')}>Keep routine</Button><Button size="sm" variant="destructive" onClick={remove} disabled={actions.deleteRoutine.isPending} data-testid="button-confirm-delete-routine">{actions.deleteRoutine.isPending ? 'Deleting…' : 'Delete routine'}</Button></div>

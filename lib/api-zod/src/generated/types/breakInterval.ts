@@ -21,6 +21,8 @@ export interface BreakInterval {
   routineId: string | null;
   /** @nullable */
   routineName: string | null;
+  /** @minimum 0 */
+  routineBlockIndex?: number;
   /** @nullable */
   jobId: string | null;
   /**

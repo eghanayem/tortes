@@ -314,6 +314,18 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         "200": { $ref: "#/components/responses/Saved" }
+  /steady/routines/{id}/advance:
+    post:
+      operationId: advanceRoutine
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RoutineAdvanceInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
   /steady/break/start:
     post:
       operationId: startBreak
@@ -703,6 +715,7 @@ components:
         sessionType: { type: string, enum: [work, break] }
         routineId: { type: [string, "null"] }
         routineName: { type: string }
+        routineBlockIndex: { type: integer, minimum: 0 }
     TimerInput:
       type: object
       required: [activityId]
@@ -733,6 +746,12 @@ components:
       required: [name, workTargetSeconds, shortBreakSeconds, longBreakSeconds, longBreakEveryBlocks]
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
+        jobId: { type: [string, "null"], description: The job whose detail page owns this routine. Required for ordered block routines. }
+        blocks:
+          type: array
+          maxItems: 32
+          items: { $ref: "#/components/schemas/RoutineBlock" }
+        countBreaksTowardBreakJob: { type: boolean, description: Record this routine's break blocks under the default Break job. Defaults to false. }
         workTargetSeconds: { type: integer, minimum: 60, maximum: 604800 }
         shortBreakSeconds: { type: integer, minimum: 60, maximum: 604800 }
         longBreakSeconds: { type: integer, minimum: 60, maximum: 604800 }
@@ -741,10 +760,33 @@ components:
       type: object
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
+        jobId: { type: [string, "null"] }
+        blocks:
+          type: array
+          maxItems: 32
+          items: { $ref: "#/components/schemas/RoutineBlock" }
+        countBreaksTowardBreakJob: { type: boolean }
         workTargetSeconds: { type: integer, minimum: 60, maximum: 604800 }
         shortBreakSeconds: { type: integer, minimum: 60, maximum: 604800 }
         longBreakSeconds: { type: integer, minimum: 60, maximum: 604800 }
         longBreakEveryBlocks: { type: integer, minimum: 1, maximum: 1000 }
+    RoutineBlock:
+      type: object
+      required: [kind, jobId, targetSeconds]
+      properties:
+        kind: { type: string, enum: [work, break] }
+        jobId: { type: [string, "null"], description: Required for work blocks and null for break blocks. }
+        targetSeconds: { type: integer, minimum: 60, maximum: 604800 }
+    RoutineAdvanceInput:
+      type: object
+      properties:
+        expectedActiveId: { type: string, description: Expected current work session; provide this or expectedActiveBreakId. }
+        expectedActiveBreakId: { type: string, description: Expected current break timer; provide this or expectedActiveId. }
+        afterNotes: { type: string, maxLength: 5000 }
+        afterNoteEntries:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/SessionNote" }
     FocusRoutine:
       allOf:
         - { $ref: "#/components/schemas/RoutineInput" }
@@ -755,10 +797,11 @@ components:
             createdAt: { type: string }
     RoutineProgress:
       type: object
-      required: [routineId, completedBlocks]
+      required: [routineId, completedBlocks, nextBlockIndex]
       properties:
         routineId: { type: string }
         completedBlocks: { type: integer, minimum: 0 }
+        nextBlockIndex: { type: integer, minimum: 0 }
     BreakStartInput:
       type: object
       properties:
@@ -780,6 +823,7 @@ components:
         targetSeconds: { type: [integer, "null"], minimum: 60, maximum: 604800 }
         routineId: { type: [string, "null"] }
         routineName: { type: [string, "null"] }
+        routineBlockIndex: { type: integer, minimum: 0 }
         jobId: { type: [string, "null"] }
         sessionId: { type: [string, "null"], description: Completed, explicitly attributed break session; this is the one job time record. }
     TargetOverrunSummary:

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRightLeft, Check, CornerDownRight, Play, Plus, Square, X } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, Check, CornerDownRight, Play, Plus, Square, X } from 'lucide-react';
 import { Link } from 'wouter';
 import { useUser } from '@clerk/react';
 import type { Goal, Job, SessionNote, TrackerState } from '@workspace/api-client-react';
@@ -271,6 +271,21 @@ function TimerPanel({
     );
   };
 
+  const activeRoutine = active?.routineId ? data.routines.find((routine) => routine.id === active.routineId) : undefined;
+  const activeBlockIndex = active?.routineBlockIndex;
+  const nextRoutineBlockIndex = activeRoutine?.blocks?.length
+    ? (activeBlockIndex != null ? activeBlockIndex + 1 : (data.routineProgress.find((p) => p.routineId === activeRoutine.id)?.nextBlockIndex ?? 0)) % activeRoutine.blocks.length
+    : -1;
+  const nextRoutineBlock = nextRoutineBlockIndex >= 0 ? activeRoutine?.blocks?.[nextRoutineBlockIndex] : undefined;
+  const nextRoutineJob = nextRoutineBlock?.kind === 'work' ? data.jobs.find((job) => job.id === nextRoutineBlock.jobId) : undefined;
+  const advanceRoutine = () => {
+    if (!active || !activeRoutine || !nextRoutineBlock || dirty || saving || cleanNotes(afterNotes).length > 0) return;
+    actions.advanceRoutine.mutate({ id: activeRoutine.id, data: { expectedActiveId: active.id } }, {
+      onSuccess: () => notify.ok('Moved to next block', nextRoutineBlock.kind === 'work' ? nextRoutineJob?.name ?? 'Work block' : 'Break block'),
+      onError: (error) => setFormError(errMsg(error)),
+    });
+  };
+
   const color = current?.color ?? '#2F6B73';
 
   return (
@@ -295,6 +310,22 @@ function TimerPanel({
             Started {fmtTime(active.start)}
             {active.task && <> · <span className="text-foreground">{active.task}</span></>}
           </p>
+          {activeRoutine?.blocks?.length ? <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-primary/15 bg-primary/5 p-3" data-testid="panel-active-routine-block">
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-primary">{activeRoutine.name} · next block</p>
+              {nextRoutineBlock
+                ? <p className="mt-0.5 text-sm">{nextRoutineBlock.kind === 'work' ? nextRoutineJob?.name ?? 'Work' : 'Break'} <span className="font-mono text-xs text-muted-foreground">· {fmtDur(nextRoutineBlock.targetSeconds)}</span></p>
+                : <p className="mt-0.5 text-xs text-muted-foreground">This is the final block in the sequence.</p>}
+            </div>
+            {nextRoutineBlock && <Button type="button" size="sm" onClick={advanceRoutine}
+              disabled={actions.advanceRoutine.isPending || dirty || saving || cleanNotes(afterNotes).length > 0}
+              data-testid="button-next-routine-block">
+              <ArrowRight /> {actions.advanceRoutine.isPending ? 'Advancing…' : 'Next block'}
+            </Button>}
+            {(dirty || saving || cleanNotes(afterNotes).length > 0) && <p className="w-full text-[11px] text-muted-foreground" role="status">
+              Save or discard during-note edits and remove unsaved after notes before moving on. Nothing will be sent or discarded for you.
+            </p>}
+          </div> : null}
           {active.targetSeconds && <SessionGoalProgress start={active.start} targetSeconds={active.targetSeconds} now={now} />}
           <div className="mt-4"><NotesView notes={allSaved} phases={['before', 'legacy']} compact testId="text-active-saved-notes" /></div>
           {quantityGoals.length > 0 && (
@@ -495,9 +526,9 @@ export default function TodayPage() {
 
   const reports = useMemo(() => new Map((data?.jobReports ?? []).map((r) => [r.jobId, r])), [data]);
   useEffect(() => {
-    const activeRoutineId = data?.activeSession?.routineId;
+    const activeRoutineId = data?.activeSession?.routineId ?? data?.activeBreak?.routineId;
     if (activeRoutineId) setSelectedRoutineId(activeRoutineId);
-  }, [data?.activeSession?.routineId]);
+  }, [data?.activeSession?.routineId, data?.activeBreak?.routineId]);
   useEffect(() => {
     if (data && selectedRoutineId && !data.routines.some((routine) => routine.id === selectedRoutineId)) {
       setSelectedRoutineId('');
@@ -524,6 +555,16 @@ export default function TodayPage() {
     if (data.activeBreak) { notify.fail('Stop your break before starting work.', 'Break is still running'); return; }
     if (duringDirty) { notify.fail('Use the timer controls to include your draft notes and label, or clear them before using a quick action.', 'Unsaved session details'); return; }
     const routine = data.routines.find((r) => r.id === selectedRoutineId);
+    if (routine?.blocks?.length) {
+      const index = data.routineProgress.find((progress) => progress.routineId === routine.id)?.nextBlockIndex ?? 0;
+      const block = routine.blocks[index];
+      if (!block || block.kind !== 'work' || block.jobId !== a.id) {
+        notify.fail(block?.kind === 'break' ? 'The next routine block is a break. Start it from the routine panel.' : 'Start the routine’s next block to keep its job and order intact.', 'Use the next routine block');
+        return;
+      }
+      notify.fail('Use the routine panel to start its next work block in order.', 'Routine block ready');
+      return;
+    }
     const targetSeconds = routine
       ? routine.workTargetSeconds
       : selectedTimeGoal?.jobId === a.id ? selectedTimeGoal.minutes * 60 : undefined;
@@ -536,6 +577,9 @@ export default function TodayPage() {
     else actions.startTimer.mutate({ data: { activityId: a.id, targetSeconds, ...(routine ? { routineId: routine.id } : {}) } }, handlers);
   };
   const quickBusy = actions.startTimer.isPending || actions.switchTimer.isPending;
+  const selectedRoutine = data.routines.find((routine) => routine.id === selectedRoutineId);
+  const legacyRoutineId = selectedRoutine && !selectedRoutine.blocks?.length ? selectedRoutine.id : '';
+  const legacyWorkTargetSeconds = selectedRoutine && !selectedRoutine.blocks?.length ? selectedRoutine.workTargetSeconds : undefined;
 
   return (
     <div>
@@ -546,13 +590,13 @@ export default function TodayPage() {
       <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
         <div className="space-y-5" data-selected-routine-id={selectedRoutineId} data-selected-routine-work-target={data.routines.find((r) => r.id === selectedRoutineId)?.workTargetSeconds ?? ''}>
           <TimerPanel data={data} onCreate={() => setCreateOpen(true)} onDirtyChange={setDuringDirty} breakActive={!!data.activeBreak}
-          routineId={selectedRoutineId}
-          routineWorkTargetSeconds={data.routines.find((r) => r.id === selectedRoutineId)?.workTargetSeconds}
+          routineId={legacyRoutineId}
+          routineWorkTargetSeconds={legacyWorkTargetSeconds}
           selectedTimeGoal={selectedTimeGoal} onTimeGoalChange={(jobId, minutes) => {
             setSelectedTimeGoal(minutes === null ? null : { jobId, minutes });
           }} />
         <RoutineSelector data={data} value={selectedRoutineId} onChange={(id) => { setSelectedRoutineId(id); setSelectedTimeGoal(null); }} />
-        <BreakTimer data={data} routineId={selectedRoutineId} />
+        <BreakTimer data={data} routineId={legacyRoutineId} />
         </div>
 
         <Panel title="Jobs" className="rise-1" aside={<span className="text-xs text-muted-foreground">today · this week</span>}>
@@ -578,7 +622,8 @@ export default function TodayPage() {
                     </Link>
                     {!isTrackable(data.jobs, a) ? <span className="w-14 shrink-0 pr-2 text-right text-[11px] text-muted-foreground" title="Grouping only: track its sub-jobs">group</span> :
                     a.clockInEnabled === false ? <span className="w-14 shrink-0 pr-2 text-right text-[11px] text-muted-foreground">clock off</span> :
-                    <button type="button" onClick={() => quick(a)} disabled={quickBusy || isActive || !!data.activeBreak} data-testid={`button-quick-${a.id}`}
+                    <button type="button" onClick={() => quick(a)} disabled={quickBusy || isActive || !!data.activeBreak || !!selectedRoutine?.blocks?.length}
+                      title={selectedRoutine?.blocks?.length ? 'Use the routine panel to start the next ordered block' : undefined} data-testid={`button-quick-${a.id}`}
                       className="mr-1 inline-flex h-8 min-w-[3.75rem] shrink-0 items-center justify-center gap-1 rounded-lg border border-primary/20 bg-primary/5 px-2 text-xs font-medium text-primary transition-colors hover:bg-primary/10 disabled:border-transparent disabled:bg-transparent disabled:text-muted-foreground">
                       {isActive ? 'running' : <>{active ? <ArrowRightLeft className="size-3" /> : <Play className="size-3 fill-current" />}{active ? 'switch' : 'start'}</>}
                     </button>}

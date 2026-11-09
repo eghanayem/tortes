@@ -138,6 +138,11 @@ export const getTrackerStateResponseSessionGoalPresetsMaxOne = 20;
 
 export const getTrackerStateResponseRoutinesItemOneNameMax = 100;
 
+export const getTrackerStateResponseRoutinesItemOneBlocksItemTargetSecondsMin = 60;
+export const getTrackerStateResponseRoutinesItemOneBlocksItemTargetSecondsMax = 604800;
+
+export const getTrackerStateResponseRoutinesItemOneBlocksMax = 32;
+
 export const getTrackerStateResponseRoutinesItemOneWorkTargetSecondsMin = 60;
 export const getTrackerStateResponseRoutinesItemOneWorkTargetSecondsMax = 604800;
 
@@ -151,11 +156,17 @@ export const getTrackerStateResponseRoutinesItemOneLongBreakEveryBlocksMax = 100
 
 export const getTrackerStateResponseRoutineProgressItemCompletedBlocksMin = 0;
 
+export const getTrackerStateResponseRoutineProgressItemNextBlockIndexMin = 0;
+
 export const getTrackerStateResponseBreakIntervalsItemTargetSecondsMin = 60;
 export const getTrackerStateResponseBreakIntervalsItemTargetSecondsMax = 604800;
 
+export const getTrackerStateResponseBreakIntervalsItemRoutineBlockIndexMin = 0;
+
 export const getTrackerStateResponseActiveBreakOneTargetSecondsMin = 60;
 export const getTrackerStateResponseActiveBreakOneTargetSecondsMax = 604800;
+
+export const getTrackerStateResponseActiveBreakOneRoutineBlockIndexMin = 0;
 
 export const getTrackerStateResponseWorkBreakInsightsWorkSampleCountMin = 0;
 
@@ -201,6 +212,8 @@ export const getTrackerStateResponseSessionsItemNotesRevisionMin = 0;
 export const getTrackerStateResponseSessionsItemTargetSecondsMin = 60;
 export const getTrackerStateResponseSessionsItemTargetSecondsMax = 604800;
 
+export const getTrackerStateResponseSessionsItemRoutineBlockIndexMin = 0;
+
 export const getTrackerStateResponseActiveSessionOneNoteEntriesItemIdMax = 100;
 
 export const getTrackerStateResponseActiveSessionOneNoteEntriesItemTextMax = 5000;
@@ -209,6 +222,8 @@ export const getTrackerStateResponseActiveSessionOneNotesRevisionMin = 0;
 
 export const getTrackerStateResponseActiveSessionOneTargetSecondsMin = 60;
 export const getTrackerStateResponseActiveSessionOneTargetSecondsMax = 604800;
+
+export const getTrackerStateResponseActiveSessionOneRoutineBlockIndexMin = 0;
 
 export const getTrackerStateResponseJobsItemOneNameMax = 100;
 
@@ -283,6 +298,13 @@ export const GetTrackerStateResponse = zod.object({
   "sessionGoalPresets": zod.record(zod.string(), zod.array(zod.number().int().min(1).max(getTrackerStateResponseSessionGoalPresetsItemMax)).max(getTrackerStateResponseSessionGoalPresetsMaxOne)).describe('Saved clock-in target durations in minutes, keyed by job ID.'),
   "routines": zod.array(zod.object({
   "name": zod.string().min(1).max(getTrackerStateResponseRoutinesItemOneNameMax),
+  "jobId": zod.string().nullish().describe('The job whose detail page owns this routine. Required for ordered block routines.'),
+  "blocks": zod.array(zod.object({
+  "kind": zod.enum(['work', 'break']),
+  "jobId": zod.string().nullable().describe('Required for work blocks and null for break blocks.'),
+  "targetSeconds": zod.number().int().min(getTrackerStateResponseRoutinesItemOneBlocksItemTargetSecondsMin).max(getTrackerStateResponseRoutinesItemOneBlocksItemTargetSecondsMax)
+})).max(getTrackerStateResponseRoutinesItemOneBlocksMax).optional(),
+  "countBreaksTowardBreakJob": zod.boolean().optional().describe('Record this routine\'s break blocks under the default Break job. Defaults to false.'),
   "workTargetSeconds": zod.number().int().min(getTrackerStateResponseRoutinesItemOneWorkTargetSecondsMin).max(getTrackerStateResponseRoutinesItemOneWorkTargetSecondsMax),
   "shortBreakSeconds": zod.number().int().min(getTrackerStateResponseRoutinesItemOneShortBreakSecondsMin).max(getTrackerStateResponseRoutinesItemOneShortBreakSecondsMax),
   "longBreakSeconds": zod.number().int().min(getTrackerStateResponseRoutinesItemOneLongBreakSecondsMin).max(getTrackerStateResponseRoutinesItemOneLongBreakSecondsMax),
@@ -293,7 +315,8 @@ export const GetTrackerStateResponse = zod.object({
 }))),
   "routineProgress": zod.array(zod.object({
   "routineId": zod.string(),
-  "completedBlocks": zod.number().int().min(getTrackerStateResponseRoutineProgressItemCompletedBlocksMin)
+  "completedBlocks": zod.number().int().min(getTrackerStateResponseRoutineProgressItemCompletedBlocksMin),
+  "nextBlockIndex": zod.number().int().min(getTrackerStateResponseRoutineProgressItemNextBlockIndexMin)
 })),
   "breakIntervals": zod.array(zod.object({
   "id": zod.string(),
@@ -302,6 +325,7 @@ export const GetTrackerStateResponse = zod.object({
   "targetSeconds": zod.number().int().min(getTrackerStateResponseBreakIntervalsItemTargetSecondsMin).max(getTrackerStateResponseBreakIntervalsItemTargetSecondsMax).nullable(),
   "routineId": zod.string().nullable(),
   "routineName": zod.string().nullable(),
+  "routineBlockIndex": zod.number().int().min(getTrackerStateResponseBreakIntervalsItemRoutineBlockIndexMin).optional(),
   "jobId": zod.string().nullable(),
   "sessionId": zod.string().nullable().describe('Completed')
 })),
@@ -312,6 +336,7 @@ export const GetTrackerStateResponse = zod.object({
   "targetSeconds": zod.number().int().min(getTrackerStateResponseActiveBreakOneTargetSecondsMin).max(getTrackerStateResponseActiveBreakOneTargetSecondsMax).nullable(),
   "routineId": zod.string().nullable(),
   "routineName": zod.string().nullable(),
+  "routineBlockIndex": zod.number().int().min(getTrackerStateResponseActiveBreakOneRoutineBlockIndexMin).optional(),
   "jobId": zod.string().nullable(),
   "sessionId": zod.string().nullable().describe('Completed')
 }),zod.null()]),
@@ -383,7 +408,8 @@ export const GetTrackerStateResponse = zod.object({
   "targetSeconds": zod.number().int().min(getTrackerStateResponseSessionsItemTargetSecondsMin).max(getTrackerStateResponseSessionsItemTargetSecondsMax).optional().describe('Optional timer target for a clock-in session.'),
   "sessionType": zod.enum(['work', 'break']).optional(),
   "routineId": zod.string().nullish(),
-  "routineName": zod.string().optional()
+  "routineName": zod.string().optional(),
+  "routineBlockIndex": zod.number().int().min(getTrackerStateResponseSessionsItemRoutineBlockIndexMin).optional()
 })),
   "activeSession": zod.union([zod.object({
   "id": zod.string(),
@@ -406,7 +432,8 @@ export const GetTrackerStateResponse = zod.object({
   "targetSeconds": zod.number().int().min(getTrackerStateResponseActiveSessionOneTargetSecondsMin).max(getTrackerStateResponseActiveSessionOneTargetSecondsMax).optional().describe('Optional timer target for a clock-in session.'),
   "sessionType": zod.enum(['work', 'break']).optional(),
   "routineId": zod.string().nullish(),
-  "routineName": zod.string().optional()
+  "routineName": zod.string().optional(),
+  "routineBlockIndex": zod.number().int().min(getTrackerStateResponseActiveSessionOneRoutineBlockIndexMin).optional()
 }),zod.null()]),
   "dayTotals": zod.array(zod.object({
   "date": zod.string(),
@@ -1016,6 +1043,11 @@ export const SwitchTimerResponse = zod.object({
 
 export const createRoutineBodyNameMax = 100;
 
+export const createRoutineBodyBlocksItemTargetSecondsMin = 60;
+export const createRoutineBodyBlocksItemTargetSecondsMax = 604800;
+
+export const createRoutineBodyBlocksMax = 32;
+
 export const createRoutineBodyWorkTargetSecondsMin = 60;
 export const createRoutineBodyWorkTargetSecondsMax = 604800;
 
@@ -1031,6 +1063,13 @@ export const createRoutineBodyLongBreakEveryBlocksMax = 1000;
 
 export const CreateRoutineBody = zod.object({
   "name": zod.string().min(1).max(createRoutineBodyNameMax),
+  "jobId": zod.string().nullish().describe('The job whose detail page owns this routine. Required for ordered block routines.'),
+  "blocks": zod.array(zod.object({
+  "kind": zod.enum(['work', 'break']),
+  "jobId": zod.string().nullable().describe('Required for work blocks and null for break blocks.'),
+  "targetSeconds": zod.number().int().min(createRoutineBodyBlocksItemTargetSecondsMin).max(createRoutineBodyBlocksItemTargetSecondsMax)
+})).max(createRoutineBodyBlocksMax).optional(),
+  "countBreaksTowardBreakJob": zod.boolean().optional().describe('Record this routine\'s break blocks under the default Break job. Defaults to false.'),
   "workTargetSeconds": zod.number().int().min(createRoutineBodyWorkTargetSecondsMin).max(createRoutineBodyWorkTargetSecondsMax),
   "shortBreakSeconds": zod.number().int().min(createRoutineBodyShortBreakSecondsMin).max(createRoutineBodyShortBreakSecondsMax),
   "longBreakSeconds": zod.number().int().min(createRoutineBodyLongBreakSecondsMin).max(createRoutineBodyLongBreakSecondsMax),
@@ -1048,6 +1087,11 @@ export const UpdateRoutineParams = zod.object({
 
 export const updateRoutineBodyNameMax = 100;
 
+export const updateRoutineBodyBlocksItemTargetSecondsMin = 60;
+export const updateRoutineBodyBlocksItemTargetSecondsMax = 604800;
+
+export const updateRoutineBodyBlocksMax = 32;
+
 export const updateRoutineBodyWorkTargetSecondsMin = 60;
 export const updateRoutineBodyWorkTargetSecondsMax = 604800;
 
@@ -1063,6 +1107,13 @@ export const updateRoutineBodyLongBreakEveryBlocksMax = 1000;
 
 export const UpdateRoutineBody = zod.object({
   "name": zod.string().min(1).max(updateRoutineBodyNameMax).optional(),
+  "jobId": zod.string().nullish(),
+  "blocks": zod.array(zod.object({
+  "kind": zod.enum(['work', 'break']),
+  "jobId": zod.string().nullable().describe('Required for work blocks and null for break blocks.'),
+  "targetSeconds": zod.number().int().min(updateRoutineBodyBlocksItemTargetSecondsMin).max(updateRoutineBodyBlocksItemTargetSecondsMax)
+})).max(updateRoutineBodyBlocksMax).optional(),
+  "countBreaksTowardBreakJob": zod.boolean().optional(),
   "workTargetSeconds": zod.number().int().min(updateRoutineBodyWorkTargetSecondsMin).max(updateRoutineBodyWorkTargetSecondsMax).optional(),
   "shortBreakSeconds": zod.number().int().min(updateRoutineBodyShortBreakSecondsMin).max(updateRoutineBodyShortBreakSecondsMax).optional(),
   "longBreakSeconds": zod.number().int().min(updateRoutineBodyLongBreakSecondsMin).max(updateRoutineBodyLongBreakSecondsMax).optional(),
@@ -1079,6 +1130,36 @@ export const DeleteRoutineParams = zod.object({
 })
 
 export const DeleteRoutineResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const AdvanceRoutineParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const advanceRoutineBodyAfterNotesMax = 5000;
+
+export const advanceRoutineBodyAfterNoteEntriesItemIdMax = 100;
+
+export const advanceRoutineBodyAfterNoteEntriesItemTextMax = 5000;
+
+export const advanceRoutineBodyAfterNoteEntriesMax = 100;
+
+
+
+export const AdvanceRoutineBody = zod.object({
+  "expectedActiveId": zod.string().optional().describe('Expected current work session; provide this or expectedActiveBreakId.'),
+  "expectedActiveBreakId": zod.string().optional().describe('Expected current break timer; provide this or expectedActiveId.'),
+  "afterNotes": zod.string().max(advanceRoutineBodyAfterNotesMax).optional(),
+  "afterNoteEntries": zod.array(zod.object({
+  "id": zod.string().min(1).max(advanceRoutineBodyAfterNoteEntriesItemIdMax),
+  "phase": zod.enum(['before', 'during', 'after', 'legacy']),
+  "text": zod.string().min(1).max(advanceRoutineBodyAfterNoteEntriesItemTextMax)
+})).max(advanceRoutineBodyAfterNoteEntriesMax).optional()
+})
+
+export const AdvanceRoutineResponse = zod.object({
   "ok": zod.boolean()
 })
 

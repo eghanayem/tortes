@@ -5,6 +5,7 @@
  * Steady personal time tracking API
  * OpenAPI spec version: 0.1.0
  */
+import type { RoutineBlock } from './routineBlock';
 
 export interface RoutineUpdate {
   /**
@@ -12,6 +13,11 @@ export interface RoutineUpdate {
      * @maxLength 100
      */
   name?: string;
+  /** @nullable */
+  jobId?: string | null;
+  /** @maxItems 32 */
+  blocks?: RoutineBlock[];
+  countBreaksTowardBreakJob?: boolean;
   /**
      * @minimum 60
      * @maximum 604800

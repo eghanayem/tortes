@@ -273,14 +273,28 @@ function beginSession(
   const activity = activityById(records, activityId);
   const routine = routineId ? records.routines?.find(item => item.id === routineId) : undefined;
   requireValue(!routineId || routine, "Work/break routine not found.", 404);
-  requireValue(!routine || targetSeconds === undefined || targetSeconds === routine.workTargetSeconds,
-    "The selected routine’s work target cannot be overridden at clock-in.");
-  const appliedTargetSeconds = routine?.workTargetSeconds ?? targetSeconds;
+  let routineBlockIndex: number | undefined;
+  let appliedTargetSeconds = targetSeconds;
+  if (routine?.blocks?.length) {
+    const progress = records.routineProgress?.find(item => item.routineId === routine.id);
+    routineBlockIndex = progress?.nextBlockIndex ?? 0;
+    const block = routine.blocks[routineBlockIndex];
+    requireValue(block?.kind === "work" && block.jobId === activityId,
+      "Choose the job for this routine’s next work block.", 409);
+    requireValue(targetSeconds === undefined || targetSeconds === block.targetSeconds,
+      "The selected routine’s work target cannot be overridden at clock-in.");
+    appliedTargetSeconds = block.targetSeconds;
+  } else if (routine) {
+    requireValue(targetSeconds === undefined || targetSeconds === routine.workTargetSeconds,
+      "The selected routine’s work target cannot be overridden at clock-in.");
+    appliedTargetSeconds = routine.workTargetSeconds;
+  }
   records.sessions.push({
     id: randomUUID(), activityId, start: now, end: null, task, notes: "",
     noteEntries: clockInNotes(entries, notes), notesRevision: 0,
     source: "timer", afterNotes: "", sessionType: "work",
     ...(routine ? { routineId: routine.id, routineName: routine.name } : {}),
+    ...(routineBlockIndex === undefined ? {} : { routineBlockIndex }),
     ...(appliedTargetSeconds === undefined ? {} : { targetSeconds: appliedTargetSeconds }),
     kind: activity.kind, groupId: activity.groupId ?? null,
     jobPath: sessionJobPath(records, activity.id),

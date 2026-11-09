@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Coffee, Square } from 'lucide-react';
+import { ArrowRight, Coffee, Square } from 'lucide-react';
 import type { TrackerState } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,8 +14,14 @@ export function BreakTimer({ data, routineId }: { data: TrackerState; routineId:
   const [targetMinutes, setTargetMinutes] = useState('');
   const [jobId, setJobId] = useState('');
   const active = data.activeBreak;
+  const activeRoutine = active?.routineId ? data.routines.find((routine) => routine.id === active.routineId) : undefined;
+  const nextBlockIndex = activeRoutine?.blocks?.length
+    ? (active?.routineBlockIndex != null ? active.routineBlockIndex + 1 : (data.routineProgress.find((p) => p.routineId === activeRoutine.id)?.nextBlockIndex ?? 0)) % activeRoutine.blocks.length
+    : -1;
+  const nextBlock = nextBlockIndex >= 0 ? activeRoutine?.blocks?.[nextBlockIndex] : undefined;
+  const nextBlockJob = nextBlock?.kind === 'work' ? data.jobs.find((job) => job.id === nextBlock.jobId) : undefined;
   const now = useNow(!!active);
-  const selectedRoutine = data.routines.find((r) => r.id === routineId);
+  const selectedRoutine = data.routines.find((r) => r.id === routineId && !r.blocks?.length);
   const completedBlocks = selectedRoutine ? data.routineProgress.find((p) => p.routineId === selectedRoutine.id)?.completedBlocks ?? 0 : 0;
   const longBreak = !!selectedRoutine && completedBlocks >= selectedRoutine.longBreakEveryBlocks;
   const routineBreakSeconds = selectedRoutine ? longBreak ? selectedRoutine.longBreakSeconds : selectedRoutine.shortBreakSeconds : undefined;
@@ -43,6 +49,13 @@ export function BreakTimer({ data, routineId }: { data: TrackerState; routineId:
       onError: (e) => notify.fail(e, 'Could not stop break'),
     });
   };
+  const advance = () => {
+    if (!active || !activeRoutine || !nextBlock) return;
+    actions.advanceRoutine.mutate({ id: activeRoutine.id, data: { expectedActiveBreakId: active.id } }, {
+      onSuccess: () => notify.ok('Moved to next block', nextBlock.kind === 'work' ? nextBlockJob?.name ?? 'Work block' : 'Break block'),
+      onError: (error) => notify.fail(error, 'Could not advance routine'),
+    });
+  };
   return <section className="rounded-2xl border border-chart-3/30 bg-chart-3/10 p-4 md:p-5" aria-label="Break timer" data-testid="panel-break-timer">
     <div className="flex items-start gap-3">
       <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-card text-chart-3"><Coffee className="size-4" /></div>
@@ -54,7 +67,13 @@ export function BreakTimer({ data, routineId }: { data: TrackerState; routineId:
     </div>
     {active ? <>
        <p className="mt-3 text-xs text-muted-foreground">Started {new Date(active.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}{active.routineName ? ` · ${active.routineName}` : active.targetSeconds ? ` · target ${fmtDur(active.targetSeconds)}` : ' · open-ended'}{active.jobId ? ` · ${data.jobs.find((j) => j.id === active.jobId)?.name ?? 'Attributed job'}` : ''}{active.targetSeconds && elapsed >= active.targetSeconds ? ' · target reached; timer still running' : ''}</p>
-      <Button className="mt-3" variant="outline" onClick={stop} disabled={actions.stopBreak.isPending} data-testid="button-stop-break"><Square /> {actions.stopBreak.isPending ? 'Saving…' : 'Stop break'}</Button>
+       <div className="mt-3 flex flex-wrap gap-2">
+         <Button variant="outline" onClick={stop} disabled={actions.stopBreak.isPending || actions.advanceRoutine.isPending} data-testid="button-stop-break"><Square /> {actions.stopBreak.isPending ? 'Saving…' : 'Stop break'}</Button>
+         {activeRoutine?.blocks?.length && nextBlock && <Button onClick={advance} disabled={actions.advanceRoutine.isPending || actions.stopBreak.isPending} data-testid="button-next-routine-block">
+           <ArrowRight /> {actions.advanceRoutine.isPending ? 'Advancing…' : `Next block · ${nextBlock.kind === 'work' ? nextBlockJob?.name ?? 'Work' : 'Break'}`}
+         </Button>}
+       </div>
+      {activeRoutine?.blocks?.length && nextBlock && active.routineBlockIndex === activeRoutine.blocks.length - 1 && <p className="mt-2 text-xs text-muted-foreground">This is the final listed block; Next block returns to the first.</p>}
     </> : <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
       <div className="space-y-3">
         {!selectedRoutine && <div><label htmlFor="free-break-target" className="mb-1 block text-[11px] text-muted-foreground">Free-break target · minutes (optional)</label><Input id="free-break-target" className="max-w-40" type="number" min={1} max={10080} step={1} value={targetMinutes} onChange={(e) => setTargetMinutes(e.target.value)} placeholder="Leave open-ended" data-testid="input-break-target" /></div>}

@@ -10,4 +10,6 @@ export interface RoutineProgress {
   routineId: string;
   /** @minimum 0 */
   completedBlocks: number;
+  /** @minimum 0 */
+  nextBlockIndex: number;
 }

@@ -38,4 +38,6 @@ export interface Session {
   /** @nullable */
   routineId?: string | null;
   routineName?: string;
+  /** @minimum 0 */
+  routineBlockIndex?: number;
 }

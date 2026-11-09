@@ -404,6 +404,8 @@ export interface Session {
   /** @nullable */
   routineId?: string | null;
   routineName?: string;
+  /** @minimum 0 */
+  routineBlockIndex?: number;
 }
 
 export interface TimerInput {
@@ -435,12 +437,43 @@ export interface TimerStopInput {
   afterNoteEntries?: SessionNote[];
 }
 
+export type RoutineBlockKind = typeof RoutineBlockKind[keyof typeof RoutineBlockKind];
+
+
+export const RoutineBlockKind = {
+  work: 'work',
+  break: 'break',
+} as const;
+
+export interface RoutineBlock {
+  kind: RoutineBlockKind;
+  /**
+     * Required for work blocks and null for break blocks.
+     * @nullable
+     */
+  jobId: string | null;
+  /**
+     * @minimum 60
+     * @maximum 604800
+     */
+  targetSeconds: number;
+}
+
 export interface RoutineInput {
   /**
      * @minLength 1
      * @maxLength 100
      */
   name: string;
+  /**
+     * The job whose detail page owns this routine. Required for ordered block routines.
+     * @nullable
+     */
+  jobId?: string | null;
+  /** @maxItems 32 */
+  blocks?: RoutineBlock[];
+  /** Record this routine's break blocks under the default Break job. Defaults to false. */
+  countBreaksTowardBreakJob?: boolean;
   /**
      * @minimum 60
      * @maximum 604800
@@ -469,6 +502,11 @@ export interface RoutineUpdate {
      * @maxLength 100
      */
   name?: string;
+  /** @nullable */
+  jobId?: string | null;
+  /** @maxItems 32 */
+  blocks?: RoutineBlock[];
+  countBreaksTowardBreakJob?: boolean;
   /**
      * @minimum 60
      * @maximum 604800
@@ -491,6 +529,17 @@ export interface RoutineUpdate {
   longBreakEveryBlocks?: number;
 }
 
+export interface RoutineAdvanceInput {
+  /** Expected current work session; provide this or expectedActiveBreakId. */
+  expectedActiveId?: string;
+  /** Expected current break timer; provide this or expectedActiveId. */
+  expectedActiveBreakId?: string;
+  /** @maxLength 5000 */
+  afterNotes?: string;
+  /** @maxItems 100 */
+  afterNoteEntries?: SessionNote[];
+}
+
 export type FocusRoutine = RoutineInput & {
   id: string;
   createdAt: string;
@@ -500,6 +549,8 @@ export interface RoutineProgress {
   routineId: string;
   /** @minimum 0 */
   completedBlocks: number;
+  /** @minimum 0 */
+  nextBlockIndex: number;
 }
 
 export interface BreakStartInput {
@@ -533,6 +584,8 @@ export interface BreakInterval {
   routineId: string | null;
   /** @nullable */
   routineName: string | null;
+  /** @minimum 0 */
+  routineBlockIndex?: number;
   /** @nullable */
   jobId: string | null;
   /**

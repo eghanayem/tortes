@@ -40,6 +40,7 @@ export type Records = {
   schedules?: NonNullable<Snapshot["schedules"]>;
   scheduleCursors?: Record<string, number>;
   defaultBreakJobSeeded?: boolean;
+  defaultBreakJobId?: string | null;
   routines?: Snapshot["routines"];
   routineProgress?: Snapshot["routineProgress"];
   breakIntervals?: BreakIntervalRecord[];
@@ -61,7 +62,7 @@ export function initialRecords(timezone: string): Records {
     habitHistory: {}, habitPeriods: {}, activePeriods: {},
     schemaVersion: 2, jobs: [], goals: [], checkins: [], goalEntries: [], goalVersions: {},
     goalPeriods: {}, jobModes: {},
-    routines: [], routineProgress: [], breakIntervals: [], defaultBreakJobSeeded: false,
+    routines: [], routineProgress: [], breakIntervals: [], defaultBreakJobSeeded: false, defaultBreakJobId: null,
   };
 }
 

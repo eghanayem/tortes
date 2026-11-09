@@ -79,8 +79,8 @@ function addSession(records: Records, activityId: string, start: string, end: st
   return session;
 }
 
-function goalReport(records: Records) {
-  const state = jobsReport(records, dayKey(Date.now(), records.timezone), Date.now());
+function goalReport(records: Records, at = Date.now()) {
+  const state = jobsReport(records, dayKey(at, records.timezone), at);
   return state.jobReports.flatMap(job => job.goals).find(report => report.goalId === "goal")!;
 }
 
@@ -175,12 +175,12 @@ test("timing an existing completion creates one session; removing timing retains
   assert.equal(records.goalEntries![0]!.ownsSession, true);
   assert.equal(records.sessions.length, 1);
   assert.equal(Date.parse(records.sessions[0]!.end!) - Date.parse(records.sessions[0]!.start), 20 * 60000);
-  assert.equal(goalReport(records).current.quantity, 3);
+  assert.equal(goalReport(records, Date.parse(end)).current.quantity, 3);
 
   invoke("patch", "/steady/goal-entries/:id", records, { start: null, end: null }, { id: entry.id });
   assert.equal(records.sessions.length, 0);
   assert.equal(records.goalEntries!.length, 1);
-  assert.equal(goalReport(records).current.quantity, 3);
+  assert.equal(goalReport(records, Date.parse(end)).current.quantity, 3);
 });
 
 test("deleting an owned timed entry removes its session, while unlinking a real session preserves its time", () => {
