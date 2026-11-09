@@ -16,6 +16,8 @@ type Entry = {
   plannedSessionId: string | null;
   sessionId: string | null;
   scheduleId: string | null;
+  occurrenceIndex: number | null;
+  publishToCalendar: boolean;
 };
 
 export function calendarView(records: Records, from: string, to: string, timezone: string, now = Date.now()): { entries: Entry[] } {
@@ -48,6 +50,8 @@ export function calendarView(records: Records, from: string, to: string, timezon
       plannedSessionId: session.plannedSessionId ?? null,
       sessionId: session.id,
       scheduleId: session.scheduleId ?? null,
+      occurrenceIndex: session.scheduleOccurrenceIndex ?? null,
+      publishToCalendar: session.publishToCalendar !== false,
     });
   }
 
@@ -72,11 +76,16 @@ export function calendarView(records: Records, from: string, to: string, timezon
       plannedSessionId: plan.id,
       sessionId: null,
       scheduleId: plan.scheduleId,
+      occurrenceIndex: plan.occurrenceIndex,
+      publishToCalendar: plan.publishToCalendar !== false,
     });
   }
 
   for (const schedule of records.schedules ?? []) {
     if (!schedule.enabled) continue;
+    schedule.publishToCalendar ??= true;
+    schedule.publishOverrides ??= {};
+    schedule.cancelledOccurrences ??= [];
     const cutoff = scheduleCutoff(schedule);
     const cursor = records.scheduleCursors?.[schedule.id] ?? 0;
     const duration = schedule.durationMinutes * 60000;
@@ -84,6 +93,7 @@ export function calendarView(records: Records, from: string, to: string, timezon
     for (let count = 0; count < 500 && index < 100000; count++, index++) {
       const start = occurrence(schedule.every, index, schedule.timezone);
       if (start >= rangeEnd || start > cutoff) break;
+      if (schedule.cancelledOccurrences.includes(index)) continue;
       if (start + duration <= rangeStart || persistedOccurrences.has(`${schedule.id}:${index}`)) continue;
       entries.push({
         id: `${schedule.id}:${index}`,
@@ -97,6 +107,8 @@ export function calendarView(records: Records, from: string, to: string, timezon
         plannedSessionId: null,
         sessionId: null,
         scheduleId: schedule.id,
+        occurrenceIndex: index,
+        publishToCalendar: schedule.publishOverrides[String(index)] ?? schedule.publishToCalendar,
       });
     }
   }

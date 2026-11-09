@@ -29,7 +29,7 @@ function report(r: Records) { return jobsReport(r, "2026-11-02", NOW); }
 function schedule(r: Records) {
   r.schedules = [{ id: "auto", jobId: "Class", name: "Auto class", start: "2026-11-07T18:00:00Z",
     every: { anchor: "2026-11-07T18:00:00Z", count: 23, unit: "hour" },
-     timezone: "UTC", durationMinutes: 27, notes: "Before", enabled: true, askForReview: false,
+     timezone: "UTC", durationMinutes: 27, notes: "Before", enabled: true, askForReview: false, publishToCalendar: true,
     nextStart: "2026-11-07T18:00:00Z", skipped: 0, lastIssue: null }];
   r.scheduleCursors = {};
 }

@@ -40,7 +40,7 @@ function report(r: Records, now = NOW, week = "2026-11-01") {
 function schedule(r: Records, start = "2026-11-07T10:00:00Z") {
   const s: NonNullable<Records["schedules"]>[number] = {
     id: "sch", name: "Block", jobId: "j", start, durationMinutes: 15,
-    every: { count: 1, unit: "hour", anchor: start }, timezone: r.timezone, notes: "", askForReview: false,
+    every: { count: 1, unit: "hour", anchor: start }, timezone: r.timezone, notes: "", askForReview: false, publishToCalendar: true,
     enabled: true, nextStart: start, skipped: 0, lastIssue: null,
   };
   r.schedules = [s]; r.scheduleCursors = { sch: 0 }; return s;

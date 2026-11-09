@@ -66,7 +66,7 @@ export default function SettingsPage() {
             <li>Optional focus advice offers a common 25-minute focus interval, a 5-minute break, and a longer break after several rounds. It is not a timer or a rule; adapt or dismiss it. Clock out for breaks you do not want counted as work.</li>
             <li>Archived jobs keep their history and take no new work. Permanent deletion in the archive removes the job’s own sessions, goals, check-ins and schedules; sub-jobs are kept and detached.</li>
             <li>Weekly averages only use completed weeks; the current week is shown on its own.</li>
-            <li>Calendar publishing connects directly to Google Calendar. Compatible calendar apps can also use an .ics snapshot or iCalendar subscription feed; Steady never imports outside edits. Only actual timed sessions are published—untimed habit completions stay off calendars.</li>
+            <li>Steady publishes timed sessions and opted-in planned events to connected calendars or iCalendar feeds. External edits never change Steady, and untimed habit completions stay off calendars.</li>
           </ul>
         </Panel>
       </div>

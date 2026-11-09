@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { addDays, format, isSameDay, parseISO, startOfMonth } from 'date-fns';
-import { ArrowLeft, ArrowRight, CalendarDays, Clock3, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, Clock3, Pencil, Plus, Trash2, CalendarPlus, CalendarX2 } from 'lucide-react';
 import {
   getGetCalendarViewQueryKey, getGetTrackerStateQueryKey, useCreatePlannedSession,
-  useDeletePlannedSession, useGetCalendarView, useUpdatePlannedSession,
+  useDeletePlannedSession, useGetCalendarView, useUpdatePlannedSession, useUpdateScheduleOccurrence,
   type CalendarEntry, type PlannedSession,
 } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
@@ -36,6 +36,7 @@ function EventDialog({ open, onOpenChange, date, jobs, event, onSaved }: {
   const [end, setEnd] = useState(event ? localInput(event.end) : `${date}T10:00`);
   const [notes, setNotes] = useState((event?.noteEntries ?? []).map((n) => n.text).join('\n'));
   const [askForReview, setAskForReview] = useState(event?.askForReview ?? true);
+  const [publishToCalendar, setPublishToCalendar] = useState(event?.publishToCalendar ?? true);
   const [error, setError] = useState<string | null>(null);
   const qc = useQueryClient();
   const notify = useNotify();
@@ -48,6 +49,7 @@ function EventDialog({ open, onOpenChange, date, jobs, event, onSaved }: {
     setEnd(event ? localInput(event.end) : `${date}T10:00`);
     setNotes((event?.noteEntries ?? []).map((n) => n.text).join('\n'));
     setAskForReview(event?.askForReview ?? true);
+    setPublishToCalendar(event?.publishToCalendar ?? true);
     setError(null);
   }, [open, event?.id, date]);
   const save = () => {
@@ -63,8 +65,8 @@ function EventDialog({ open, onOpenChange, date, jobs, event, onSaved }: {
       notify.ok(event ? 'Planned event updated' : 'Planned event added');
     };
     const onError = (e: unknown) => setError(e instanceof Error ? e.message : 'Could not save this event.');
-    if (event) update.mutate({ id: event.id, data: { jobId, name: label.trim(), start: startIso, end: endIso, askForReview, noteEntries } }, { onSuccess, onError });
-    else create.mutate({ data: { jobId, name: label.trim(), start: startIso, end: endIso, askForReview, noteEntries } }, { onSuccess, onError });
+    if (event) update.mutate({ id: event.id, data: { jobId, name: label.trim(), start: startIso, end: endIso, askForReview, publishToCalendar, noteEntries } }, { onSuccess, onError });
+    else create.mutate({ data: { jobId, name: label.trim(), start: startIso, end: endIso, askForReview, publishToCalendar, noteEntries } }, { onSuccess, onError });
   };
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
@@ -83,6 +85,10 @@ function EventDialog({ open, onOpenChange, date, jobs, event, onSaved }: {
         <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-input p-3 text-sm">
           <input type="checkbox" className="mt-1 accent-primary" checked={askForReview} onChange={(e) => setAskForReview(e.target.checked)} data-testid="checkbox-event-review" />
           <span>Ask me to review this event after it ends. Turn this off to save it automatically.</span>
+        </label>
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-input p-3 text-sm">
+          <input type="checkbox" className="mt-1 accent-primary" checked={publishToCalendar} onChange={(e) => setPublishToCalendar(e.target.checked)} data-testid="checkbox-event-publish-calendar" />
+          <span>Include this event in my connected calendar and subscribed .ics feed. On by default; this setting is only for this event.</span>
         </label>
         <FormError message={error} />
       </div>
@@ -104,6 +110,7 @@ export default function CalendarPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<PlannedSession | null>(null);
   const [deleting, setDeleting] = useState<PlannedSession | null>(null);
+  const [cancelling, setCancelling] = useState<CalendarEntry | null>(null);
   const weekStartsOn = tracker.data?.weekStartsOn ?? 0;
   const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const weekLabels = [...weekdays.slice(weekStartsOn), ...weekdays.slice(0, weekStartsOn)];
@@ -114,6 +121,8 @@ export default function CalendarPage() {
   }), [month, weekStartsOn]);
   const calendar = useGetCalendarView(params, { query: { queryKey: getGetCalendarViewQueryKey(params) } });
   const deleteMutation = useDeletePlannedSession();
+  const updateOccurrence = useUpdateScheduleOccurrence();
+  const updatePlan = useUpdatePlannedSession();
   const jobs = tracker.data?.jobs ?? [];
   const jobById = useMemo(() => new Map(jobs.map((j) => [j.id, j])), [jobs]);
   const entries = calendar.data?.entries ?? [];
@@ -154,6 +163,35 @@ export default function CalendarPage() {
     deleteMutation.mutate({ id: deleting.id }, {
       onSuccess: () => { refresh(); notify.ok('Planned event deleted'); setDeleting(null); },
       onError: (e) => notify.fail(e, 'Could not delete event'),
+    });
+  };
+  const togglePublication = (entry: CalendarEntry) => {
+    if (entry.plannedSessionId) {
+      updatePlan.mutate({ id: entry.plannedSessionId, data: { publishToCalendar: !entry.publishToCalendar } }, {
+        onSuccess: () => { refresh(); notify.ok(entry.publishToCalendar ? 'Event removed from calendars' : 'Event included in calendars'); },
+        onError: (e) => notify.fail(e, 'Could not update calendar publication'),
+      });
+      return;
+    }
+    if (entry.scheduleId && entry.occurrenceIndex != null) {
+      updateOccurrence.mutate({ id: entry.scheduleId, index: entry.occurrenceIndex, data: { publishToCalendar: !entry.publishToCalendar, cancelled: false } }, {
+        onSuccess: () => { refresh(); notify.ok(entry.publishToCalendar ? 'Occurrence removed from calendars' : 'Occurrence included in calendars'); },
+        onError: (e) => notify.fail(e, 'Could not update calendar publication'),
+      });
+    }
+  };
+  const cancelOccurrence = () => {
+    if (!cancelling?.scheduleId || cancelling.occurrenceIndex == null) return;
+    if (cancelling.plannedSessionId) {
+      deleteMutation.mutate({ id: cancelling.plannedSessionId }, {
+        onSuccess: () => { refresh(); notify.ok('Planned occurrence deleted', 'Other occurrences in this schedule are unchanged.'); setCancelling(null); },
+        onError: (e) => notify.fail(e, 'Could not delete planned occurrence'),
+      });
+      return;
+    }
+    updateOccurrence.mutate({ id: cancelling.scheduleId, index: cancelling.occurrenceIndex, data: { publishToCalendar: cancelling.publishToCalendar, cancelled: true } }, {
+      onSuccess: () => { refresh(); notify.ok('Occurrence cancelled', 'Other occurrences in this schedule are unchanged.'); setCancelling(null); },
+      onError: (e) => notify.fail(e, 'Could not cancel this occurrence'),
     });
   };
 
@@ -258,9 +296,13 @@ export default function CalendarPage() {
                 <p className="text-xs text-muted-foreground">{job?.name ?? 'Job'} · {format(new Date(entry.start), 'p')}–{format(new Date(entry.end), 'p')}</p>
                 <p className="mt-1 text-[10px] text-muted-foreground">{entry.status === 'needs_review' ? 'Waiting for review' : entry.status === 'planned' ? 'Not recorded' : entry.status.replace('_', ' ')}</p>
               </div>
-                {isEvent && plan && <div className="flex gap-1">
-                  <Button size="icon" variant="ghost" aria-label={`Edit ${plan.name}`} onClick={() => openEdit(entry)} data-testid={`button-edit-planned-${plan.id}`}><Pencil /></Button>
-                  <Button size="icon" variant="ghost" aria-label={`Delete ${plan.name}`} onClick={() => setDeleting(plan)} data-testid={`button-delete-planned-${plan.id}`}><Trash2 /></Button>
+                {entry.status === 'planned' && new Date(entry.start).getTime() > Date.now() && <div className="flex flex-wrap items-center gap-1">
+                  <Button size="sm" variant="outline" onClick={() => togglePublication(entry)} disabled={updateOccurrence.isPending || updatePlan.isPending} aria-label={`${entry.publishToCalendar ? 'Remove' : 'Include'} ${entry.name} ${entry.source === 'schedule' ? 'occurrence' : 'event'} from connected calendars`} data-testid={`button-publish-calendar-${entry.id}`}>
+                    {entry.publishToCalendar ? <><CalendarX2 /> Exclude</> : <><CalendarPlus /> Include</>}
+                  </Button>
+                  {isEvent && plan && <><Button size="icon" variant="ghost" aria-label={`Edit ${plan.name}`} onClick={() => openEdit(entry)} data-testid={`button-edit-planned-${plan.id}`}><Pencil /></Button>
+                  <Button size="icon" variant="ghost" aria-label={`Delete ${plan.name}`} onClick={() => setDeleting(plan)} data-testid={`button-delete-planned-${plan.id}`}><Trash2 /></Button></>}
+                  {entry.scheduleId && entry.occurrenceIndex != null && <Button size="icon" variant="ghost" aria-label={`Cancel only ${entry.name} occurrence`} onClick={() => setCancelling(entry)} data-testid={`button-cancel-occurrence-${entry.id}`}><CalendarX2 /></Button>}
                 </div>}
               </div>
             </li>;
@@ -273,6 +315,12 @@ export default function CalendarPage() {
       <AlertDialogContent>
         <AlertDialogHeader><AlertDialogTitle className="font-display text-2xl">Delete planned event?</AlertDialogTitle><AlertDialogDescription>“{deleting?.name}” will be removed. It is not a tracked session, and no session total will change.</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter><AlertDialogCancel data-testid="button-cancel-delete-event">Keep event</AlertDialogCancel><AlertDialogAction onClick={(e) => { e.preventDefault(); confirmDelete(); }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={deleteMutation.isPending} data-testid="button-confirm-delete-event">{deleteMutation.isPending ? 'Deleting…' : 'Delete event'}</AlertDialogAction></AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    <AlertDialog open={!!cancelling} onOpenChange={(open) => !open && setCancelling(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader><AlertDialogTitle className="font-display text-2xl">Remove this occurrence?</AlertDialogTitle><AlertDialogDescription>“{cancelling?.name}” will be removed from this date only. The recurring schedule and its other occurrences will remain unchanged.</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogFooter><AlertDialogCancel data-testid="button-keep-occurrence">Keep occurrence</AlertDialogCancel><AlertDialogAction onClick={(e) => { e.preventDefault(); cancelOccurrence(); }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={updateOccurrence.isPending || deleteMutation.isPending} data-testid="button-confirm-cancel-occurrence">{updateOccurrence.isPending || deleteMutation.isPending ? 'Removing…' : 'Remove occurrence'}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   </div>;

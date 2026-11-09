@@ -18,6 +18,7 @@ export interface PlannedSession {
   end: string;
   noteEntries: SessionNote[];
   askForReview: boolean;
+  publishToCalendar: boolean;
   status: PlannedSessionStatus;
   /** @nullable */
   scheduleId: string | null;

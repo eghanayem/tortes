@@ -41,6 +41,7 @@ export function installPlannedSessionRoutes(mutate: MutationRegistrar): void {
       ...range,
       noteEntries: structuredClone(noteEntries),
       askForReview: input.askForReview ?? true,
+      publishToCalendar: input.publishToCalendar ?? true,
       status: "planned",
       scheduleId: null,
       occurrenceIndex: null,
@@ -53,8 +54,15 @@ export function installPlannedSessionRoutes(mutate: MutationRegistrar): void {
   mutate("patch", "/steady/planned-sessions/:id", UpdatePlannedSessionBody, (records, input, req) => {
     const { id } = UpdatePlannedSessionParams.parse(req.params);
     const plan = findPlan(records, id);
-    requireValue(plan.kind === "event" && ["planned", "needs_review"].includes(plan.status),
-      "Only a pending one-off event can be edited here. Edit saved sessions from Sessions.", 409);
+    requireValue(["planned", "needs_review"].includes(plan.status),
+      "Only a pending planned event can be edited here. Edit saved sessions from Sessions.", 409);
+    if (plan.kind === "schedule") {
+      requireValue(input.publishToCalendar !== undefined &&
+        Object.keys(input).every(key => key === "publishToCalendar"),
+      "A scheduled occurrence only allows its calendar publication setting to be edited here.", 409);
+      plan.publishToCalendar = input.publishToCalendar;
+      return;
+    }
     const jobId = input.jobId ?? plan.jobId;
     if (jobId === plan.jobId) activityById(records, jobId, true);
     else canClockInJob(records, jobId);
@@ -67,6 +75,7 @@ export function installPlannedSessionRoutes(mutate: MutationRegistrar): void {
     plan.end = range.end;
     plan.noteEntries = structuredClone(noteEntries);
     if (input.askForReview !== undefined) plan.askForReview = input.askForReview;
+    if (input.publishToCalendar !== undefined) plan.publishToCalendar = input.publishToCalendar;
     if (plan.status === "needs_review" && Date.parse(plan.end) > Date.now()) plan.status = "planned";
     plan.lastIssue = null;
   });
@@ -74,7 +83,7 @@ export function installPlannedSessionRoutes(mutate: MutationRegistrar): void {
   mutate("delete", "/steady/planned-sessions/:id", { parse: (value: unknown) => value }, (records, _input, req) => {
     const { id } = DeletePlannedSessionParams.parse(req.params);
     const plan = findPlan(records, id);
-    requireValue(plan.kind === "event" && !plan.sessionId &&
+    requireValue(!plan.sessionId &&
       ["planned", "needs_review", "skipped", "skipped_conflict"].includes(plan.status),
     "Saved sessions are managed from Sessions.", 409);
     records.plannedSessions = records.plannedSessions!.filter(item => item.id !== id);

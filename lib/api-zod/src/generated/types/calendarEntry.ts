@@ -24,4 +24,10 @@ export interface CalendarEntry {
   sessionId: string | null;
   /** @nullable */
   scheduleId: string | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  occurrenceIndex: number | null;
+  publishToCalendar: boolean;
 }

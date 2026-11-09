@@ -6,11 +6,17 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ScheduleInput } from './scheduleInput';
+import type { SchedulePublishOverrides } from './schedulePublishOverrides';
 
 export type Schedule = ScheduleInput & ({
   id: string;
   enabled: boolean;
   askForReview: boolean;
+  publishToCalendar: boolean;
+  /** Per-occurrence calendar publication overrides keyed by recurrence index. */
+  publishOverrides?: SchedulePublishOverrides;
+  /** @items.minimum 0 */
+  cancelledOccurrences?: number[];
   exhausted?: boolean;
   nextStart: string;
   skipped: number;

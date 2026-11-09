@@ -100,6 +100,8 @@ export * from './savedResponse';
 export * from './saveResult';
 export * from './schedule';
 export * from './scheduleInput';
+export * from './scheduleOccurrenceUpdate';
+export * from './schedulePublishOverrides';
 export * from './scheduleUpdate';
 export * from './session';
 export * from './sessionInput';

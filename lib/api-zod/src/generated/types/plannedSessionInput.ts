@@ -18,6 +18,8 @@ export interface PlannedSessionInput {
   end: string;
   /** If false */
   askForReview?: boolean;
+  /** Publish this planned event before it happens. Defaults to true. */
+  publishToCalendar?: boolean;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
 }

@@ -1,0 +1,76 @@
+# Steady — Time, thoughtfully tracked
+
+Steady helps people plan and understand how they spend their time. Jobs can be organized into nested hierarchies, tracked as timed sessions or habit/count completions, and measured against flexible goals. Planned work stays separate from completed work until it is confirmed.
+
+## What the app does
+
+- Create jobs and nested sub-jobs, describe their purpose, and organize shared time across parents.
+- Track timed sessions, checkbox habits, and counted completions.
+- Set flexible goals and review progress over time.
+- Plan one-off events or repeating schedules. Past planned events can be reviewed, corrected, saved as actual sessions, deferred, or deleted.
+- View sessions and plans in the in-app calendar. Planned events can be published before they happen, with a separate calendar-publication setting for each event or scheduled occurrence.
+- Connect a user's own Google Calendar or use an iCalendar (`.ics`) snapshot or private subscription feed. Publishing is one-way: changes made in an external calendar do not change Steady.
+
+## Workspace
+
+- `artifacts/steady` — React and Vite web app.
+- `artifacts/api-server` — API server and application logic.
+- `lib/api-spec/openapi.yaml` — API contract.
+- `lib/api-client-react` and `lib/api-zod` — generated API client and validators.
+- `lib/db` — shared database package.
+
+The API contract is the source of truth for generated types and client hooks. Update the OpenAPI specification first, then regenerate the client and validators.
+
+## Development
+
+This is a pnpm workspace. Install dependencies with:
+
+```sh
+pnpm install
+```
+
+In Replit, use the configured workflows:
+
+- `artifacts/api-server: API Server`
+- `artifacts/steady: web`
+
+To run either service from a terminal, start its workspace command in its own terminal:
+
+```sh
+pnpm --filter @workspace/api-server run dev
+pnpm --filter @workspace/steady run dev
+```
+
+Useful checks and maintenance commands:
+
+```sh
+pnpm -w run typecheck
+pnpm run build
+pnpm --filter @workspace/api-spec run codegen
+```
+
+Run a focused API regression suite with:
+
+```sh
+pnpm --filter @workspace/scripts exec tsx --test ../artifacts/api-server/src/lib/calendar.test.ts
+```
+
+Push development database schema changes with:
+
+```sh
+pnpm --filter @workspace/db run push
+```
+
+## Authentication and calendar setup
+
+Configure credentials through Replit Secrets; never commit secret values.
+
+- Clerk authentication uses `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, and `VITE_CLERK_PUBLISHABLE_KEY`.
+- `SESSION_SECRET` encrypts stored calendar credentials. Keep it stable; changing it requires users to reconnect their calendars.
+- Direct Google Calendar publishing uses `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Configure the Google OAuth consent screen, enable the Google Calendar API, and register each environment's callback URL at `/api/steady/calendar/google/callback`.
+
+Signing in with Google and granting Google Calendar access are separate steps. Calendar publishing is one-way from Steady. Calendar event titles use `job: label`; descriptions keep before, during, after, and legacy notes in separate sections.
+
+## Keeping this guide current
+
+Update this README in the same change whenever product behavior, setup, workflows, integrations, or validation commands change.

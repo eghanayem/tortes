@@ -1,6 +1,8 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import type { Records, SessionRecord } from "./tracker-records";
+import type { PlannedSessionRecord, Records, SessionRecord } from "./tracker-records";
 import { migrateRecordNotes } from "./session-notes";
+import { occurrence, recurrenceIndex } from "./recurrence";
+import { scheduleCutoff } from "./schedule-ending";
 
 export type GoogleEvent = {
   summary: string; description: string; start: { dateTime: string }; end: { dateTime: string };
@@ -62,10 +64,90 @@ export function sessionDescription(session: SessionRecord, records?: Records): s
   if (achievements.length) sections.push(`Habit completions\n${achievements.join("\n")}`);
   return sections.join("\n\n");
 }
+function sessionFromPlan(records: Records, plan: PlannedSessionRecord): SessionRecord {
+  const job = records.jobs?.find(item => item.id === plan.jobId);
+  const activity = records.activities.find(item => item.id === plan.jobId);
+  return {
+    id: plan.id,
+    activityId: plan.jobId,
+    start: plan.start,
+    end: plan.end,
+    task: plan.name,
+    notes: "",
+    afterNotes: "",
+    noteEntries: structuredClone(plan.noteEntries ?? []),
+    notesRevision: 0,
+    kind: job?.kind ?? activity?.kind ?? "focused",
+    groupId: null,
+    source: plan.kind === "schedule" ? "scheduled" : "planned",
+    scheduleId: plan.scheduleId,
+    plannedSessionId: plan.id,
+    publishToCalendar: plan.publishToCalendar ?? true,
+    ...(plan.occurrenceIndex === null ? {} : { scheduleOccurrenceIndex: plan.occurrenceIndex }),
+    jobPath: [],
+    jobEdges: {},
+  };
+}
+function publishedPlans(records: Records, now: number): PlannedSessionRecord[] {
+  const pending = (records.plannedSessions ?? [])
+    .filter(plan => ["planned", "needs_review"].includes(plan.status) && plan.publishToCalendar !== false);
+  const persisted = new Set([
+    ...(records.plannedSessions ?? [])
+      .filter(plan => plan.kind === "schedule" && plan.scheduleId && plan.occurrenceIndex !== null)
+      .map(plan => `${plan.scheduleId}:${plan.occurrenceIndex}`),
+    ...records.sessions
+      .filter(session => session.scheduleId && session.scheduleOccurrenceIndex !== undefined)
+      .map(session => `${session.scheduleId}:${session.scheduleOccurrenceIndex}`),
+  ]);
+  const upcoming: PlannedSessionRecord[] = [];
+  const horizon = now + 366 * 24 * 60 * 60 * 1000;
+  for (const schedule of records.schedules ?? []) {
+    if (!schedule.enabled) continue;
+    schedule.publishToCalendar ??= true;
+    schedule.publishOverrides ??= {};
+    schedule.cancelledOccurrences ??= [];
+    const duration = schedule.durationMinutes * 60000;
+    const cutoff = scheduleCutoff(schedule);
+    let index = Math.max(records.scheduleCursors?.[schedule.id] ?? 0,
+      recurrenceIndex(schedule.every, now - duration, schedule.timezone));
+    for (let count = 0; count < 1000 && index < 100000; count++, index++) {
+      const start = occurrence(schedule.every, index, schedule.timezone);
+      if (start > cutoff || start > horizon) break;
+      if (start + duration <= now || schedule.cancelledOccurrences.includes(index) ||
+        persisted.has(`${schedule.id}:${index}`)) continue;
+      const publishToCalendar = schedule.publishOverrides[String(index)] ?? schedule.publishToCalendar;
+      if (!publishToCalendar) continue;
+      const id = createHash("sha256").update(`${schedule.id}:${index}`).digest("hex");
+      upcoming.push({
+        id,
+        kind: "schedule",
+        jobId: schedule.jobId,
+        name: schedule.name,
+        start: new Date(start).toISOString(),
+        end: new Date(start + duration).toISOString(),
+        noteEntries: structuredClone(schedule.noteEntries ?? []),
+        askForReview: schedule.askForReview,
+        publishToCalendar,
+        status: "planned",
+        scheduleId: schedule.id,
+        occurrenceIndex: index,
+        sessionId: null,
+        createdAt: new Date(now).toISOString(),
+        lastIssue: null,
+      });
+    }
+  }
+  return [...pending, ...upcoming];
+}
 export function eventBody(owner: string, records: Records, session: SessionRecord, now = Date.now()): GoogleEvent {
   const provisional = Math.max(Date.parse(session.start) + 30 * 60000,
     (Math.floor(now / (15 * 60000)) + 2) * 15 * 60000);
-  const description = sessionDescription(session, records) + (!session.end
+  const plan = records.plannedSessions?.find(item => item.id === session.id);
+  const waiting = (plan && ["planned", "needs_review"].includes(plan.status)) ||
+    !records.sessions.some(item => item.id === session.id);
+  const planPreamble = waiting
+    ? "Planned session — awaiting confirmation.\n\n" : "";
+  const description = planPreamble + sessionDescription(session, records) + (!session.end
     ? "\n\nIn progress — the end is a provisional calendar display only. Steady records actual elapsed time and replaces this end when you clock out." : "");
   return {
     summary: sessionTitle(records, session),
@@ -84,8 +166,14 @@ export const bodyHash = (body: GoogleEvent) => hash(JSON.stringify([
 export function desiredChanges(owner: string, state: CalendarState, records: Records, now = Date.now()): Record<string, Delivery> {
   const changes: Record<string, Delivery> = {};
   if (!state.destination || !state.ready) return changes;
-  const excluded = new Set(state.excluded), ids = new Set(records.sessions.map(s => s.id));
-  for (const session of records.sessions) {
+  const excluded = new Set(state.excluded);
+  const pendingPlans = publishedPlans(records, now).map(plan => sessionFromPlan(records, plan));
+  const sessions = [
+    ...records.sessions.filter(session => session.publishToCalendar !== false),
+    ...pendingPlans,
+  ];
+  const ids = new Set(sessions.map(session => session.id));
+  for (const session of sessions) {
     if (excluded.has(session.id) && session.start < (state.publishFrom ?? "") && !state.mappings[session.id]) continue;
     const body = eventBody(owner, records, session, now), digest = bodyHash(body);
     if (state.mappings[session.id]?.hash !== digest)
@@ -128,7 +216,11 @@ export function renderIcs(owner: string, records: Records, modified: Date): stri
   normalizeNotes(records);
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Steady//Personal sessions//EN",
     "CALSCALE:GREGORIAN", "X-WR-CALNAME:Steady sessions", "REFRESH-INTERVAL;VALUE=DURATION:PT1H"];
-  const sessions = records.sessions.filter(s => s.end).sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
+  const pendingPlans = publishedPlans(records, modified.getTime()).map(plan => sessionFromPlan(records, plan));
+  const sessions = [
+    ...records.sessions.filter(session => session.end && session.publishToCalendar !== false),
+    ...pendingPlans,
+  ].sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
   for (const session of sessions) {
     lines.push("BEGIN:VEVENT", `UID:${session.id}.${hash(owner).slice(0, 20)}@steady`,
       `DTSTAMP:${icsDate(modified.toISOString())}`, `LAST-MODIFIED:${icsDate(modified.toISOString())}`,

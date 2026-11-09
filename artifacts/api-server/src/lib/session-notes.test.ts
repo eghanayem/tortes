@@ -132,7 +132,7 @@ test("generated sessions copy template notes independently; template edits do no
   records.schedules = [{
     id: "schedule", jobId: "study", name: "Block", start: "2026-11-06T10:00:00Z",
     durationMinutes: 30, every: { count: 1, unit: "day", anchor: "2026-11-06T10:00:00Z" },
-     timezone: "UTC", notes: "", noteEntries: [structuredClone(before)], enabled: true, askForReview: false,
+     timezone: "UTC", notes: "", noteEntries: [structuredClone(before)], enabled: true, askForReview: false, publishToCalendar: true,
     nextStart: "2026-11-06T10:00:00Z", skipped: 0, lastIssue: null,
   }];
   materializeSchedules(records, Date.parse("2026-11-06T11:00:00Z"));

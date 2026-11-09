@@ -17,6 +17,7 @@ export interface PlannedSessionUpdate {
   start?: string;
   end?: string;
   askForReview?: boolean;
+  publishToCalendar?: boolean;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
 }

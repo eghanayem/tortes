@@ -6,7 +6,7 @@ const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
 const POINTS = [
   { icon: FolderTree, title: 'Jobs that nest the way your life does', body: 'A thesis inside a degree inside a year. A shift inside a job. Time rolls up through every parent, counted once.' },
   { icon: NotebookPen, title: 'Notes before, during and after', body: 'Write what you meant to do, what happened, and what you noticed. Kept apart, never guessed.' },
-  { icon: CalendarDays, title: 'Your calendar, if you want it', body: 'Publish sessions to a Google calendar you choose, or subscribe with a private feed. Nothing flows back in.' },
+  { icon: CalendarDays, title: 'Your calendar, if you want it', body: 'Publish timed sessions and opted-in plans to a connected calendar or subscribe through a private iCalendar feed. Nothing flows back in.' },
 ];
 
 export default function LandingPage() {

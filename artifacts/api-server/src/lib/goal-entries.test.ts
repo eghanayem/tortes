@@ -164,7 +164,7 @@ test("counting during a running child session links once, rolls to parents once 
 
 test("timing an existing completion creates one session; removing timing retains the achievement", () => {
   const { records } = fixture();
-  const now = Date.now();
+  const now = Date.parse(`${dayKey(Date.now() - 24 * 60 * 60_000, "UTC")}T12:00:00.000Z`);
   const occurredAt = new Date(now - 60 * 60000).toISOString();
   invoke("post", "/steady/goal-entries", records, { goalId: "goal", amount: 3, occurredAt });
   const entry = records.goalEntries![0]!;

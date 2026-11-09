@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { CreateScheduleBody, UpdateScheduleBody, UpdateScheduleParams, DeleteScheduleParams } from "@workspace/api-zod";
+import {
+  CreateScheduleBody, UpdateScheduleBody, UpdateScheduleParams, DeleteScheduleParams,
+  UpdateScheduleOccurrenceBody, UpdateScheduleOccurrenceParams,
+} from "@workspace/api-zod";
 import type { MutationRegistrar } from "./jobs";
 import { canClockInJob } from "../lib/jobs-model";
 import { requireValue, checkName } from "../lib/tracker-records";
@@ -20,6 +23,7 @@ export function installScheduleRoutes(mutate: MutationRegistrar): void {
     const id = randomUUID();
     const schedule = {
       ...input, name: checkName(input.name), id, enabled: true, askForReview: input.askForReview ?? true,
+      publishToCalendar: input.publishToCalendar ?? true, publishOverrides: {}, cancelledOccurrences: [],
       exhausted: false, nextStart: input.start, skipped: 0, lastIssue: null,
     };
     migrateNotes(schedule, id);
@@ -39,6 +43,7 @@ export function installScheduleRoutes(mutate: MutationRegistrar): void {
     schedule.exhausted = Date.parse(schedule.nextStart) > scheduleCutoff(schedule);
     if (input.name !== undefined) schedule.name = checkName(input.name);
     if (input.askForReview !== undefined) schedule.askForReview = input.askForReview;
+    if (input.publishToCalendar !== undefined) schedule.publishToCalendar = input.publishToCalendar;
     if (input.noteEntries !== undefined) setScheduleNotes(schedule, input.noteEntries);
     else if (input.notes !== undefined) {
       requireValue(input.notes === schedule.notes, "Refresh the page to edit phase-separated schedule notes.", 410);
@@ -54,6 +59,27 @@ export function installScheduleRoutes(mutate: MutationRegistrar): void {
         schedule.exhausted = Date.parse(schedule.nextStart) > scheduleCutoff(schedule);
       }
       schedule.enabled = input.enabled;
+    }
+  });
+  mutate("patch", "/steady/schedules/:id/occurrences/:index", UpdateScheduleOccurrenceBody, (records, input, req) => {
+    const { id, index } = UpdateScheduleOccurrenceParams.parse(req.params);
+    const schedule = records.schedules?.find(item => item.id === id);
+    requireValue(schedule, "Schedule not found.", 404);
+    const start = occurrence(schedule.every, index, schedule.timezone);
+    requireValue(start <= scheduleCutoff(schedule), "This occurrence is outside the schedule range.", 409);
+    requireValue(start >= Date.now(), "Past occurrences are managed from Sessions.", 409);
+    requireValue(!records.plannedSessions?.some(plan =>
+      plan.scheduleId === id && plan.occurrenceIndex === index),
+    "This occurrence is already in the review queue; update or delete that planned event instead.", 409);
+
+    schedule.publishOverrides ??= {};
+    schedule.cancelledOccurrences ??= [];
+    schedule.publishOverrides[String(index)] = input.publishToCalendar && !input.cancelled;
+    if (input.cancelled && !schedule.cancelledOccurrences.includes(index)) {
+      schedule.cancelledOccurrences.push(index);
+      schedule.cancelledOccurrences.sort((a, b) => a - b);
+    } else if (!input.cancelled) {
+      schedule.cancelledOccurrences = schedule.cancelledOccurrences.filter(item => item !== index);
     }
   });
   mutate("delete", "/steady/schedules/:id", { parse: () => ({}) }, (records, _input, req) => {

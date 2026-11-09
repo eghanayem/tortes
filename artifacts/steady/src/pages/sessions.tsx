@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { CalendarCheck2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import type { Job, Session, SessionNote } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,6 +15,7 @@ import { Dot, Empty, ErrorPage, FieldLabel, FormError, LoadingPage, PageHeader, 
 import {
   browserTimezone, combineLocal, errMsg, fmtDay, fmtDur, fmtTime, jobTree, localYmd, sessionSeconds, splitLocal, useNotify, usePageMeta, useSteadyActions, useTracker,
 } from '@/lib/steady';
+import { requestPlannedReview } from '@/components/steady/planned-review-queue';
 
 type Draft = { activityId: string; startDate: string; startTime: string; endDate: string; endTime: string; task: string; noteEntries: SessionNote[] };
 
@@ -153,6 +154,9 @@ export default function SessionsPage() {
 
   const total = groups.reduce((s, [, list]) => s + list.reduce((a, x) => a + sessionSeconds(x.start, x.end), 0), 0);
   const filtered = activityFilter !== 'all' || from || to || search;
+  const pendingPlans = (data.plannedSessions ?? [])
+    .filter((plan) => plan.status === 'needs_review')
+    .sort((a, b) => a.start.localeCompare(b.start));
 
   const confirmDelete = () => {
     if (!toDelete) return;
@@ -167,6 +171,39 @@ export default function SessionsPage() {
       <PageHeader eyebrow="Your records" title="Sessions">
         <Button onClick={() => { setEditing(null); setDialogOpen(true); }} data-testid="button-add-session"><Plus /> Add session</Button>
       </PageHeader>
+
+      <section className="mb-5" aria-labelledby="needs-review-heading">
+        <Panel className="border-chart-2/35 bg-chart-2/5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[.14em] text-muted-foreground">Planned time · not yet recorded</p>
+              <h2 id="needs-review-heading" className="mt-1 flex items-center gap-2 font-display text-2xl font-medium">
+                <CalendarCheck2 className="size-5 text-chart-2" />Needs review
+                <span className="rounded-full bg-chart-2/15 px-2 py-0.5 font-sans text-xs font-medium tabular">{pendingPlans.length}</span>
+              </h2>
+              <p className="mt-1 max-w-xl text-sm text-muted-foreground">These plans stay outside actual session totals until you confirm what happened.</p>
+            </div>
+          </div>
+          {pendingPlans.length ? (
+            <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border border-card-border bg-card">
+              {pendingPlans.map((plan) => {
+                const job = byId.get(plan.jobId);
+                return <li key={plan.id} className="flex flex-wrap items-center gap-3 px-4 py-3" data-testid={`row-pending-plan-${plan.id}`}>
+                  <span className="h-8 w-1 rounded-full" style={{ backgroundColor: job?.color ?? '#9b8c72' }} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{plan.name}</p>
+                    <p className="text-xs text-muted-foreground">{job?.name ?? 'Unknown job'} · {fmtDay(localYmd(plan.start), { weekday: 'short', month: 'short', day: 'numeric' })} · {fmtTime(plan.start)}–{fmtTime(plan.end)}</p>
+                    <span className="mt-1 inline-block rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent-foreground">{plan.kind === 'schedule' ? 'repeating occurrence' : 'planned event'}</span>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => requestPlannedReview(plan.id)} data-testid={`button-review-plan-${plan.id}`}>Review</Button>
+                </li>;
+              })}
+            </ul>
+          ) : (
+            <p className="mt-4 rounded-xl border border-dashed border-border bg-card/70 px-4 py-4 text-sm text-muted-foreground" data-testid="status-no-pending-reviews">Nothing waiting. Due plans will stay here until you review or delete them.</p>
+          )}
+        </Panel>
+      </section>
 
       <Panel className="mb-5">
         <div className="grid gap-3 md:grid-cols-[1fr_10rem_10rem_1.2fr]">
@@ -240,7 +277,7 @@ export default function SessionsPage() {
             <AlertDialogTitle className="font-display text-2xl font-medium">Delete this session?</AlertDialogTitle>
             <AlertDialogDescription>
               {toDelete && `${byId.get(toDelete.activityId)?.name ?? 'Session'}, ${fmtTime(toDelete.start)} – ${toDelete.end ? fmtTime(toDelete.end) : ''}. `}
-              It will be removed from totals, goals and planning. If it was published to Google Calendar, that event is removed at the next automatic or manual sync, and subscribed feeds drop it when the calendar app next refreshes. This can’t be undone.
+              It will be removed from totals, goals and planning. If it was published to a connected calendar, that event is removed at the next automatic or manual sync, and subscribed feeds drop it when the calendar app next refreshes. This can’t be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

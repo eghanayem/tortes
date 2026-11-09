@@ -32,6 +32,8 @@ export interface Session {
   plannedSessionId?: string | null;
   /** @minimum 0 */
   scheduleOccurrenceIndex?: number;
+  /** Per-session override for external calendar publication. Missing means enabled. */
+  publishToCalendar?: boolean;
   /**
      * Optional timer target for a clock-in session.
      * @minimum 60

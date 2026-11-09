@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { initialRecords, type SessionRecord } from "./tracker-records";
 import { assertClaim, digest, accountWorkspaceId } from "./account-identity";
 import {
@@ -60,6 +61,73 @@ test("history is opt-in, while new manual records with old dates remain publisha
   assert.deepEqual(Object.keys(desiredChanges("o", state, r, now)), ["new-manual"]);
   state.publishFrom = "2026-11-01T00:00:00Z";
   assert.equal(Object.keys(desiredChanges("o", state, r, now)).length, 2);
+});
+test("enabled planned events publish ahead of time and keep one identity when confirmed", () => {
+  const r = records(), state = ready();
+  r.sessions = [];
+  r.plannedSessions = [{
+    id: "plan-a", kind: "event", jobId: "job", name: "Upcoming exam prep",
+    start: "2026-11-08T10:00:00.000Z", end: "2026-11-08T11:00:00.000Z",
+    noteEntries: structuredClone(notes), askForReview: true, publishToCalendar: true,
+    status: "planned", scheduleId: null, occurrenceIndex: null, sessionId: null,
+    createdAt: "2026-11-01T00:00:00.000Z", lastIssue: null,
+  }];
+  const planned = desiredChanges("o", state, r, now);
+  assert.deepEqual(Object.keys(planned), ["plan-a"]);
+  assert.equal(planned["plan-a"]!.body?.summary, "Math: Upcoming exam prep");
+  assert.ok(planned["plan-a"]!.body?.description.includes("awaiting confirmation"));
+  assert.equal((renderIcs("o", r, new Date(now)).match(/BEGIN:VEVENT/g) ?? []).length, 1);
+
+  const eventId = "plan-a";
+  state.mappings[eventId] = {
+    eventId: "calendar-event", generation: 0, hash: planned[eventId]!.hash,
+  };
+  const actual = { ...session(), id: eventId, activityId: "job", task: "Upcoming exam prep", source: "planned" as const,
+    plannedSessionId: eventId, start: r.plannedSessions[0]!.start, end: r.plannedSessions[0]!.end };
+  r.sessions = [actual];
+  r.plannedSessions[0]!.status = "confirmed";
+  r.plannedSessions[0]!.sessionId = eventId;
+  const confirmed = desiredChanges("o", state, r, now);
+  assert.deepEqual(Object.keys(confirmed), [eventId]);
+  assert.ok(!confirmed[eventId]!.body?.description.includes("awaiting confirmation"));
+
+  r.sessions[0]!.publishToCalendar = false;
+  assert.equal(desiredChanges("o", state, r, now)[eventId]!.body, null);
+  assert.equal((renderIcs("o", r, new Date(now)).match(/BEGIN:VEVENT/g) ?? []).length, 0);
+});
+test("future schedule occurrences publish ahead of time and honor occurrence overrides", () => {
+  const r = records(), state = ready();
+  r.sessions = [];
+  r.schedules = [{
+    id: "weekly-class", jobId: "job", name: "Weekly class",
+    start: "2026-11-08T10:00:00.000Z", durationMinutes: 45,
+    every: { count: 1, unit: "week", anchor: "2026-11-08T10:00:00.000Z" },
+    timezone: "UTC", notes: "", enabled: true, askForReview: true,
+    publishToCalendar: true, publishOverrides: {}, cancelledOccurrences: [],
+    nextStart: "2026-11-08T10:00:00.000Z", skipped: 0, lastIssue: null,
+  }];
+  r.scheduleCursors = { "weekly-class": 0 };
+  const first = desiredChanges("o", state, r, now);
+  const occurrenceId = createHash("sha256").update("weekly-class:0").digest("hex");
+  assert.ok(first[occurrenceId]?.body);
+  assert.ok(first[occurrenceId]!.body!.description.includes("awaiting confirmation"));
+  assert.ok((renderIcs("o", r, new Date(now)).match(/BEGIN:VEVENT/g) ?? []).length > 1);
+  state.mappings[occurrenceId] = {
+    eventId: "calendar-occurrence", generation: 0, hash: first[occurrenceId]!.hash,
+  };
+
+  r.schedules![0]!.publishOverrides!["0"] = false;
+  assert.equal(desiredChanges("o", state, r, now)[occurrenceId]!.body, null);
+
+  r.schedules![0]!.publishOverrides!["0"] = true;
+  r.plannedSessions = [{
+    id: occurrenceId, kind: "schedule", jobId: "job", name: "Weekly class",
+    start: "2026-11-08T10:00:00.000Z", end: "2026-11-08T10:45:00.000Z",
+    noteEntries: [], askForReview: true, publishToCalendar: true, status: "planned",
+    scheduleId: "weekly-class", occurrenceIndex: 0, sessionId: null,
+    createdAt: "2026-11-01T00:00:00.000Z", lastIssue: null,
+  }];
+  assert.ok(!desiredChanges("o", state, r, now)[occurrenceId]);
 });
 test("one session produces one mapping even with shared parents, job renames and notes edits queue updates", () => {
   const r = records(), state = ready();

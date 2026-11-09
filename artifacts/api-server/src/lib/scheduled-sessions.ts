@@ -15,8 +15,12 @@ import { assertNoOverlap, TrackerError } from "./tracker-records";
 export function materializeSchedules(records: Records, now = Date.now()): void {
   migrateRecordNotes(records);
   records.plannedSessions ??= [];
+  for (const plan of records.plannedSessions) plan.publishToCalendar ??= true;
   for (const schedule of records.schedules ?? []) {
     schedule.askForReview ??= true;
+    schedule.publishToCalendar ??= true;
+    schedule.publishOverrides ??= {};
+    schedule.cancelledOccurrences ??= [];
     if (!schedule.enabled) continue;
     const cutoff = scheduleCutoff(schedule);
     schedule.exhausted = Date.parse(schedule.nextStart) > cutoff;
@@ -33,9 +37,14 @@ export function materializeSchedules(records: Records, now = Date.now()): void {
     while (iterations++ < 10000) {
       const start = occurrence(schedule.every, index, schedule.timezone);
       if (start > cutoff) break;
+      if (schedule.cancelledOccurrences.includes(index)) {
+        index++;
+        continue;
+      }
       const end = start + schedule.durationMinutes * 60000;
       if (end > now) break;
       const id = createHash("sha256").update(`${schedule.id}:${index}`).digest("hex");
+      const publishToCalendar = schedule.publishOverrides[String(index)] ?? schedule.publishToCalendar;
       const existingPlan = records.plannedSessions.find(plan =>
         plan.scheduleId === schedule.id && plan.occurrenceIndex === index);
       const existingSession = records.sessions.find(session => session.id === id);
@@ -44,7 +53,7 @@ export function materializeSchedules(records: Records, now = Date.now()): void {
           id, kind: "schedule", jobId: job.id, name: schedule.name,
           start: new Date(start).toISOString(), end: new Date(end).toISOString(),
           noteEntries: structuredClone(schedule.noteEntries ?? []),
-          askForReview: schedule.askForReview, status: "auto_saved",
+          askForReview: schedule.askForReview, publishToCalendar, status: "auto_saved",
           scheduleId: schedule.id, occurrenceIndex: index, sessionId: existingSession.id,
           createdAt: new Date(now).toISOString(), lastIssue: null,
         };
@@ -54,7 +63,7 @@ export function materializeSchedules(records: Records, now = Date.now()): void {
           id, kind: "schedule", jobId: job.id, name: schedule.name,
           start: new Date(start).toISOString(), end: new Date(end).toISOString(),
           noteEntries: structuredClone(schedule.noteEntries ?? []),
-          askForReview: schedule.askForReview, status: "planned",
+          askForReview: schedule.askForReview, publishToCalendar, status: "planned",
           scheduleId: schedule.id, occurrenceIndex: index, sessionId: null,
           createdAt: new Date(now).toISOString(), lastIssue: null,
         };

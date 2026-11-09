@@ -147,7 +147,7 @@ export function GoogleCalendarPanel() {
       {s.lastError && (!locked || !s.connected) && <p className="mt-3 text-xs text-destructive" role="alert">{s.lastError}</p>}
       <p className="mt-3 text-xs text-muted-foreground">If Google’s consent app is still in testing, only its listed test users can connect and Google may expire test grants after seven days. Public access can require Google verification.</p>
       {new URLSearchParams(window.location.search).get('calendar') === 'authorization-failed' && <p className="mt-3 text-xs text-destructive" role="alert">Google authorization did not finish. Check that the Calendar API is enabled, this redirect address is registered, and your Google account is allowed as a test user. Then connect again.</p>}
-      <p className="mt-5 text-xs leading-relaxed text-muted-foreground">Event titles use “job: label”, or the job name when the label is blank. Notes appear grouped by phase, with legacy notes kept as they are. Edits made in Google never change Steady, and the next publish may overwrite the fields Steady manages. Anyone with access to the destination calendar may be able to read your notes.</p>
+      <p className="mt-5 text-xs leading-relaxed text-muted-foreground">Event titles use “job: label”, or the job name when the label is blank. Notes appear grouped by phase, with legacy notes kept as they are. External calendar edits never change Steady, and the next publish may overwrite the fields Steady manages. Anyone with access to the destination calendar may be able to read your notes.</p>
 
       <AlertDialog open={confirmOff} onOpenChange={setConfirmOff}>
         <AlertDialogContent>
@@ -210,7 +210,7 @@ export function PortabilityPanel() {
         </div>
         <div className="border-t border-border pt-5">
           <p className="text-sm font-medium">Private subscription feed</p>
-          <p className="mt-1 text-xs text-muted-foreground">A read-only iCalendar feed for apps that support calendar subscriptions. Completed sessions only; corrections and deletions follow when the app refreshes, which can take hours. It works without Google and keeps working if you disconnect Google. Nothing is imported back.</p>
+          <p className="mt-1 text-xs text-muted-foreground">A read-only iCalendar feed for apps that support calendar subscriptions. Completed sessions and opted-in planned events are included; corrections, cancellations, and deletions follow when the app refreshes, which can take hours. It works independently of the direct calendar connection. Nothing is imported back.</p>
           {link ? (
             <div className="rise mt-3 space-y-2">
               <div className="flex gap-2">

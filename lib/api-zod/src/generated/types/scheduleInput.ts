@@ -25,6 +25,8 @@ export interface ScheduleInput {
   timezone: string;
   /** Prompt to review past occurrences instead of recording them automatically. Defaults to true. */
   askForReview?: boolean;
+  /** Publish each occurrence to connected and subscribed calendars. Defaults to true. */
+  publishToCalendar?: boolean;
   /**
      * Inclusive final local date; mutually exclusive with endsAt
      * @nullable

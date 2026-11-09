@@ -481,6 +481,19 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         "200": { $ref: "#/components/responses/Saved" }
+  /steady/schedules/{id}/occurrences/{index}:
+    patch:
+      operationId: updateScheduleOccurrence
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: index, in: path, required: true, schema: { type: integer, minimum: 0 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScheduleOccurrenceUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
   /steady/planned-sessions:
     post:
       operationId: createPlannedSession
@@ -712,6 +725,7 @@ components:
         every: { $ref: "#/components/schemas/Recurrence" }
         timezone: { type: string }
         askForReview: { type: boolean, description: Prompt to review past occurrences instead of recording them automatically. Defaults to true. }
+        publishToCalendar: { type: boolean, description: Publish each occurrence to connected and subscribed calendars. Defaults to true. }
         endsOn: { type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$', description: Inclusive final local date; mutually exclusive with endsAt }
         endsAt: { type: [string, "null"], description: Inclusive final occurrence-start instant; mutually exclusive with endsOn }
         notes: { type: string, maxLength: 5000 }
@@ -724,6 +738,7 @@ components:
       properties:
         enabled: { type: boolean }
         askForReview: { type: boolean }
+        publishToCalendar: { type: boolean }
         name: { type: string, minLength: 1, maxLength: 100 }
         endsOn: { type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$' }
         endsAt: { type: [string, "null"] }
@@ -736,11 +751,20 @@ components:
       allOf:
         - { $ref: "#/components/schemas/ScheduleInput" }
         - type: object
-          required: [id, enabled, askForReview, nextStart, skipped, lastIssue]
+          required: [id, enabled, askForReview, publishToCalendar, nextStart, skipped, lastIssue]
           properties:
             id: { type: string }
             enabled: { type: boolean }
             askForReview: { type: boolean }
+            publishToCalendar: { type: boolean }
+            publishOverrides:
+              type: object
+              additionalProperties: { type: boolean }
+              description: Per-occurrence calendar publication overrides keyed by recurrence index.
+            cancelledOccurrences:
+              type: array
+              uniqueItems: true
+              items: { type: integer, minimum: 0 }
             exhausted: { type: boolean }
             nextStart: { type: string }
             skipped: { type: integer }
@@ -754,6 +778,7 @@ components:
         start: { type: string }
         end: { type: string }
         askForReview: { type: boolean, description: If false, save the plan as a session when its end passes. Defaults to true. }
+        publishToCalendar: { type: boolean, description: Publish this planned event before it happens. Defaults to true. }
         noteEntries:
           type: array
           maxItems: 100
@@ -766,6 +791,7 @@ components:
         start: { type: string }
         end: { type: string }
         askForReview: { type: boolean }
+        publishToCalendar: { type: boolean }
         noteEntries:
           type: array
           maxItems: 100
@@ -790,7 +816,7 @@ components:
         expectedStatus: { type: string, enum: [needs_review] }
     PlannedSession:
       type: object
-      required: [id, kind, jobId, name, start, end, noteEntries, askForReview, status, scheduleId, occurrenceIndex, sessionId, createdAt, lastIssue]
+      required: [id, kind, jobId, name, start, end, noteEntries, askForReview, publishToCalendar, status, scheduleId, occurrenceIndex, sessionId, createdAt, lastIssue]
       properties:
         id: { type: string }
         kind: { type: string, enum: [event, schedule] }
@@ -802,15 +828,22 @@ components:
           type: array
           items: { $ref: "#/components/schemas/SessionNote" }
         askForReview: { type: boolean }
+        publishToCalendar: { type: boolean }
         status: { type: string, enum: [planned, needs_review, confirmed, auto_saved, skipped, skipped_conflict] }
         scheduleId: { type: [string, "null"] }
         occurrenceIndex: { type: [integer, "null"], minimum: 0 }
         sessionId: { type: [string, "null"] }
         createdAt: { type: string }
         lastIssue: { type: [string, "null"] }
+    ScheduleOccurrenceUpdate:
+      type: object
+      required: [publishToCalendar, cancelled]
+      properties:
+        publishToCalendar: { type: boolean }
+        cancelled: { type: boolean }
     CalendarEntry:
       type: object
-      required: [id, entryType, status, source, jobId, name, start, end, plannedSessionId, sessionId, scheduleId]
+      required: [id, entryType, status, source, jobId, name, start, end, plannedSessionId, sessionId, scheduleId, occurrenceIndex, publishToCalendar]
       properties:
         id: { type: string }
         entryType: { type: string, enum: [session, plan] }
@@ -823,6 +856,8 @@ components:
         plannedSessionId: { type: [string, "null"] }
         sessionId: { type: [string, "null"] }
         scheduleId: { type: [string, "null"] }
+        occurrenceIndex: { type: [integer, "null"], minimum: 0 }
+        publishToCalendar: { type: boolean }
     CalendarView:
       type: object
       required: [entries]
@@ -866,6 +901,7 @@ components:
         scheduleId: { type: [string, "null"] }
         plannedSessionId: { type: [string, "null"] }
         scheduleOccurrenceIndex: { type: integer, minimum: 0 }
+        publishToCalendar: { type: boolean, description: Per-session override for external calendar publication. Missing means enabled. }
         targetSeconds: { type: integer, minimum: 60, maximum: 604800, description: Optional timer target for a clock-in session. }
         sessionType: { type: string, enum: [work, break] }
         routineId: { type: [string, "null"] }

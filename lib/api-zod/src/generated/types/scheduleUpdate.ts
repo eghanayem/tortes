@@ -10,6 +10,7 @@ import type { SessionNote } from './sessionNote';
 export interface ScheduleUpdate {
   enabled?: boolean;
   askForReview?: boolean;
+  publishToCalendar?: boolean;
   /**
      * @minLength 1
      * @maxLength 100

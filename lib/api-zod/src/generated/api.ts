@@ -71,6 +71,10 @@ export const GetCalendarViewQueryParams = zod.object({
   "timezone": zod.coerce.string()
 })
 
+export const getCalendarViewResponseEntriesItemOccurrenceIndexMin = 0;
+
+
+
 export const GetCalendarViewResponse = zod.object({
   "entries": zod.array(zod.object({
   "id": zod.string(),
@@ -83,7 +87,9 @@ export const GetCalendarViewResponse = zod.object({
   "end": zod.string(),
   "plannedSessionId": zod.string().nullable(),
   "sessionId": zod.string().nullable(),
-  "scheduleId": zod.string().nullable()
+  "scheduleId": zod.string().nullable(),
+  "occurrenceIndex": zod.number().int().min(getCalendarViewResponseEntriesItemOccurrenceIndexMin).nullable(),
+  "publishToCalendar": zod.boolean()
 }))
 })
 
@@ -328,6 +334,8 @@ export const getTrackerStateResponseSchedulesItemOneNoteEntriesItemTextMax = 500
 
 export const getTrackerStateResponseSchedulesItemOneNoteEntriesMax = 100;
 
+export const getTrackerStateResponseSchedulesItemTwoCancelledOccurrencesItemMin = 0;
+
 
 
 export const GetTrackerStateResponse = zod.object({
@@ -363,6 +371,7 @@ export const GetTrackerStateResponse = zod.object({
   "text": zod.string().min(1).max(getTrackerStateResponsePlannedSessionsItemNoteEntriesItemTextMax)
 })),
   "askForReview": zod.boolean(),
+  "publishToCalendar": zod.boolean(),
   "status": zod.enum(['planned', 'needs_review', 'confirmed', 'auto_saved', 'skipped', 'skipped_conflict']),
   "scheduleId": zod.string().nullable(),
   "occurrenceIndex": zod.number().int().min(getTrackerStateResponsePlannedSessionsItemOccurrenceIndexMin).nullable(),
@@ -464,6 +473,7 @@ export const GetTrackerStateResponse = zod.object({
   "scheduleId": zod.string().nullish(),
   "plannedSessionId": zod.string().nullish(),
   "scheduleOccurrenceIndex": zod.number().int().min(getTrackerStateResponseSessionsItemScheduleOccurrenceIndexMin).optional(),
+  "publishToCalendar": zod.boolean().optional().describe('Per-session override for external calendar publication. Missing means enabled.'),
   "targetSeconds": zod.number().int().min(getTrackerStateResponseSessionsItemTargetSecondsMin).max(getTrackerStateResponseSessionsItemTargetSecondsMax).optional().describe('Optional timer target for a clock-in session.'),
   "sessionType": zod.enum(['work', 'break']).optional(),
   "routineId": zod.string().nullish(),
@@ -490,6 +500,7 @@ export const GetTrackerStateResponse = zod.object({
   "scheduleId": zod.string().nullish(),
   "plannedSessionId": zod.string().nullish(),
   "scheduleOccurrenceIndex": zod.number().int().min(getTrackerStateResponseActiveSessionOneScheduleOccurrenceIndexMin).optional(),
+  "publishToCalendar": zod.boolean().optional().describe('Per-session override for external calendar publication. Missing means enabled.'),
   "targetSeconds": zod.number().int().min(getTrackerStateResponseActiveSessionOneTargetSecondsMin).max(getTrackerStateResponseActiveSessionOneTargetSecondsMax).optional().describe('Optional timer target for a clock-in session.'),
   "sessionType": zod.enum(['work', 'break']).optional(),
   "routineId": zod.string().nullish(),
@@ -727,6 +738,7 @@ export const GetTrackerStateResponse = zod.object({
 }),
   "timezone": zod.string(),
   "askForReview": zod.boolean().describe('Prompt to review past occurrences instead of recording them automatically. Defaults to true.'),
+  "publishToCalendar": zod.boolean().describe('Publish each occurrence to connected and subscribed calendars. Defaults to true.'),
   "endsOn": zod.string().regex(getTrackerStateResponseSchedulesItemOneEndsOnRegExp).nullish().describe('Inclusive final local date; mutually exclusive with endsAt'),
   "endsAt": zod.string().nullish().describe('Inclusive final occurrence-start instant; mutually exclusive with endsOn'),
   "notes": zod.string().max(getTrackerStateResponseSchedulesItemOneNotesMax),
@@ -739,6 +751,9 @@ export const GetTrackerStateResponse = zod.object({
   "id": zod.string(),
   "enabled": zod.boolean(),
   "askForReview": zod.boolean(),
+  "publishToCalendar": zod.boolean(),
+  "publishOverrides": zod.record(zod.string(), zod.boolean()).optional().describe('Per-occurrence calendar publication overrides keyed by recurrence index.'),
+  "cancelledOccurrences": zod.array(zod.number().int().min(getTrackerStateResponseSchedulesItemTwoCancelledOccurrencesItemMin)).optional(),
   "exhausted": zod.boolean().optional(),
   "nextStart": zod.string(),
   "skipped": zod.number().int(),
@@ -1565,6 +1580,7 @@ export const CreateScheduleBody = zod.object({
 }),
   "timezone": zod.string(),
   "askForReview": zod.boolean().optional().describe('Prompt to review past occurrences instead of recording them automatically. Defaults to true.'),
+  "publishToCalendar": zod.boolean().optional().describe('Publish each occurrence to connected and subscribed calendars. Defaults to true.'),
   "endsOn": zod.string().regex(createScheduleBodyEndsOnRegExp).nullish().describe('Inclusive final local date; mutually exclusive with endsAt'),
   "endsAt": zod.string().nullish().describe('Inclusive final occurrence-start instant; mutually exclusive with endsOn'),
   "notes": zod.string().max(createScheduleBodyNotesMax),
@@ -1600,6 +1616,7 @@ export const updateScheduleBodyNoteEntriesMax = 100;
 export const UpdateScheduleBody = zod.object({
   "enabled": zod.boolean().optional(),
   "askForReview": zod.boolean().optional(),
+  "publishToCalendar": zod.boolean().optional(),
   "name": zod.string().min(1).max(updateScheduleBodyNameMax).optional(),
   "endsOn": zod.string().regex(updateScheduleBodyEndsOnRegExp).nullish(),
   "endsAt": zod.string().nullish(),
@@ -1625,6 +1642,25 @@ export const DeleteScheduleResponse = zod.object({
 })
 
 
+export const updateScheduleOccurrencePathIndexMin = 0;
+
+
+
+export const UpdateScheduleOccurrenceParams = zod.object({
+  "id": zod.coerce.string(),
+  "index": zod.coerce.number().int().min(updateScheduleOccurrencePathIndexMin)
+})
+
+export const UpdateScheduleOccurrenceBody = zod.object({
+  "publishToCalendar": zod.boolean(),
+  "cancelled": zod.boolean()
+})
+
+export const UpdateScheduleOccurrenceResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
 export const createPlannedSessionBodyNameMax = 100;
 
 export const createPlannedSessionBodyNoteEntriesItemIdMax = 100;
@@ -1641,6 +1677,7 @@ export const CreatePlannedSessionBody = zod.object({
   "start": zod.string(),
   "end": zod.string(),
   "askForReview": zod.boolean().optional().describe('If false'),
+  "publishToCalendar": zod.boolean().optional().describe('Publish this planned event before it happens. Defaults to true.'),
   "noteEntries": zod.array(zod.object({
   "id": zod.string().min(1).max(createPlannedSessionBodyNoteEntriesItemIdMax),
   "phase": zod.enum(['before', 'during', 'after', 'legacy']),
@@ -1673,6 +1710,7 @@ export const UpdatePlannedSessionBody = zod.object({
   "start": zod.string().optional(),
   "end": zod.string().optional(),
   "askForReview": zod.boolean().optional(),
+  "publishToCalendar": zod.boolean().optional(),
   "noteEntries": zod.array(zod.object({
   "id": zod.string().min(1).max(updatePlannedSessionBodyNoteEntriesItemIdMax),
   "phase": zod.enum(['before', 'during', 'after', 'legacy']),

@@ -100,13 +100,13 @@ export function Shell({ children }: { children: ReactNode }) {
           })}
         </nav>
         <div className="absolute bottom-6 left-3 right-3 hidden space-y-3 md:block">
-          <PlannedReviewQueue />
           <ActiveChip />
           <AccountChip />
         </div>
-        <div className="px-3 pb-3 md:hidden"><PlannedReviewQueue compact /><AccountChip compact /></div>
+        <div className="px-3 pb-3 md:hidden"><AccountChip compact /></div>
       </aside>
       <main className="mx-auto w-full max-w-6xl px-4 py-8 md:px-10 md:py-12">{children}</main>
+      <PlannedReviewQueue />
     </div>
   );
 }

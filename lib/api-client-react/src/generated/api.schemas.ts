@@ -290,6 +290,8 @@ export interface ScheduleInput {
   timezone: string;
   /** Prompt to review past occurrences instead of recording them automatically. Defaults to true. */
   askForReview?: boolean;
+  /** Publish each occurrence to connected and subscribed calendars. Defaults to true. */
+  publishToCalendar?: boolean;
   /**
      * Inclusive final local date; mutually exclusive with endsAt
      * @nullable
@@ -310,6 +312,7 @@ export interface ScheduleInput {
 export interface ScheduleUpdate {
   enabled?: boolean;
   askForReview?: boolean;
+  publishToCalendar?: boolean;
   /**
      * @minLength 1
      * @maxLength 100
@@ -328,10 +331,20 @@ export interface ScheduleUpdate {
   noteEntries?: SessionNote[];
 }
 
+/**
+ * Per-occurrence calendar publication overrides keyed by recurrence index.
+ */
+export type SchedulePublishOverrides = {[key: string]: boolean};
+
 export type Schedule = ScheduleInput & ({
   id: string;
   enabled: boolean;
   askForReview: boolean;
+  publishToCalendar: boolean;
+  /** Per-occurrence calendar publication overrides keyed by recurrence index. */
+  publishOverrides?: SchedulePublishOverrides;
+  /** @items.minimum 0 */
+  cancelledOccurrences?: number[];
   exhausted?: boolean;
   nextStart: string;
   skipped: number;
@@ -350,6 +363,8 @@ export interface PlannedSessionInput {
   end: string;
   /** If false */
   askForReview?: boolean;
+  /** Publish this planned event before it happens. Defaults to true. */
+  publishToCalendar?: boolean;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
 }
@@ -364,6 +379,7 @@ export interface PlannedSessionUpdate {
   start?: string;
   end?: string;
   askForReview?: boolean;
+  publishToCalendar?: boolean;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
 }
@@ -423,6 +439,7 @@ export interface PlannedSession {
   end: string;
   noteEntries: SessionNote[];
   askForReview: boolean;
+  publishToCalendar: boolean;
   status: PlannedSessionStatus;
   /** @nullable */
   scheduleId: string | null;
@@ -436,6 +453,11 @@ export interface PlannedSession {
   createdAt: string;
   /** @nullable */
   lastIssue: string | null;
+}
+
+export interface ScheduleOccurrenceUpdate {
+  publishToCalendar: boolean;
+  cancelled: boolean;
 }
 
 export type CalendarEntryEntryType = typeof CalendarEntryEntryType[keyof typeof CalendarEntryEntryType];
@@ -484,6 +506,12 @@ export interface CalendarEntry {
   sessionId: string | null;
   /** @nullable */
   scheduleId: string | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  occurrenceIndex: number | null;
+  publishToCalendar: boolean;
 }
 
 export interface CalendarView {
@@ -554,6 +582,8 @@ export interface Session {
   plannedSessionId?: string | null;
   /** @minimum 0 */
   scheduleOccurrenceIndex?: number;
+  /** Per-session override for external calendar publication. Missing means enabled. */
+  publishToCalendar?: boolean;
   /**
      * Optional timer target for a clock-in session.
      * @minimum 60

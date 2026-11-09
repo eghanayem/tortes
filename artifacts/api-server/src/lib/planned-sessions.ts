@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { PlannedSessionRecord, Records, SessionRecord } from "./tracker-records";
 import { assertNoOverlap, requireValue, TrackerError } from "./tracker-records";
 import { sessionJobEdges, sessionJobPath } from "./jobs-model";
@@ -30,7 +29,9 @@ function createSession(records: Records, plan: PlannedSessionRecord, jobId: stri
   requireValue(activity, "The job for this planned session no longer exists.", 404);
   validateNotes(noteEntries);
   const session: SessionRecord = {
-    id: randomUUID(),
+    // Reuse the plan's ID so a published future event is updated in place
+    // when it becomes an actual session instead of being duplicated.
+    id: plan.id,
     activityId: activity.id,
     start: new Date(begin).toISOString(),
     end: new Date(finish).toISOString(),
@@ -44,6 +45,7 @@ function createSession(records: Records, plan: PlannedSessionRecord, jobId: stri
     source: plan.kind === "schedule" ? "scheduled" : "planned",
     scheduleId: plan.scheduleId,
     plannedSessionId: plan.id,
+    publishToCalendar: plan.publishToCalendar,
     ...(plan.occurrenceIndex === null ? {} : { scheduleOccurrenceIndex: plan.occurrenceIndex }),
     jobPath: sessionJobPath(records, activity.id),
     jobEdges: sessionJobEdges(records, activity.id),
@@ -86,6 +88,7 @@ export function savePlannedSession(
 export function materializePlannedSessions(records: Records, now = Date.now()): void {
   records.plannedSessions ??= [];
   for (const plan of records.plannedSessions) {
+    plan.publishToCalendar ??= true;
     if (!["planned", "needs_review"].includes(plan.status) || Date.parse(plan.end) > now) continue;
     const schedule = plan.scheduleId
       ? records.schedules?.find(item => item.id === plan.scheduleId)
