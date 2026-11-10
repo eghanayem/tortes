@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { CalendarCheck2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import type { Job, Session, SessionNote } from '@workspace/api-client-react';
+import type { Job, Place, Session, SessionNote } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ConflictNotice, NoteListEditor, NotesView, cleanNotes, isConflict, validateNotes } from '@/components/steady/notes';
@@ -11,13 +11,14 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { JobSelect } from '@/components/steady/job-bits';
+import { PlaceEditor } from '@/components/steady/place-editor';
 import { Dot, Empty, ErrorPage, FieldLabel, FormError, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
 import {
   browserTimezone, combineLocal, errMsg, fmtDay, fmtDur, fmtTime, jobTree, localYmd, sessionSeconds, splitLocal, useNotify, usePageMeta, useSteadyActions, useTracker,
 } from '@/lib/steady';
 import { requestPlannedReview } from '@/components/steady/planned-review-queue';
 
-type Draft = { activityId: string; startDate: string; startTime: string; endDate: string; endTime: string; task: string; noteEntries: SessionNote[] };
+type Draft = { activityId: string; startDate: string; startTime: string; endDate: string; endTime: string; task: string; noteEntries: SessionNote[]; location: Place | null | undefined };
 
 const SOURCE_META: Record<string, { label: string; tone: string }> = {
   timer: { label: 'timer', tone: 'bg-primary/10 text-primary' },
@@ -34,11 +35,11 @@ function SessionDialog({
   const initial = (): Draft => {
     if (session) {
       const st = splitLocal(session.start); const en = splitLocal(session.end ?? new Date());
-      return { activityId: session.activityId, startDate: st.date, startTime: st.time, endDate: en.date, endTime: en.time, task: session.task, noteEntries: session.noteEntries ?? [] };
+       return { activityId: session.activityId, startDate: st.date, startTime: st.time, endDate: en.date, endTime: en.time, task: session.task, noteEntries: session.noteEntries ?? [], location: session.location ?? null };
     }
     const en = splitLocal(new Date());
     const st = splitLocal(new Date(Date.now() - 3600_000));
-    return { activityId: '', startDate: en.date, startTime: st.date === en.date ? st.time : '00:00', endDate: en.date, endTime: en.time, task: '', noteEntries: [] };
+    return { activityId: '', startDate: en.date, startTime: st.date === en.date ? st.time : '00:00', endDate: en.date, endTime: en.time, task: '', noteEntries: [], location: undefined };
   };
   const [d, setD] = useState<Draft>(initial);
   const [rev, setRev] = useState(0);
@@ -73,7 +74,15 @@ function SessionDialog({
     const nerr = validateNotes(noteEntries);
     if (nerr) return setError(nerr);
     setError(null);
-    const data = { activityId: d.activityId, start: startIso, end: endIso, task: d.task.trim(), notes: '', noteEntries };
+    const place = d.location;
+    if (place && (!place.name.trim() || !Number.isFinite(place.latitude) || place.latitude < -90 || place.latitude > 90 || !Number.isFinite(place.longitude) || place.longitude < -180 || place.longitude > 180))
+      return setError('Finish entering a valid place, or clear it before saving.');
+    const data = {
+      activityId: d.activityId, start: startIso, end: endIso, task: d.task.trim(), notes: '', noteEntries,
+      ...(place === undefined ? { useJobDefaultLocation: true } : {
+        location: place ? { ...place, name: place.name.trim(), ...(place.details?.trim() ? { details: place.details.trim() } : { details: undefined }) } : null,
+      }),
+    };
     const h = {
       onSuccess: () => { notify.ok(session ? 'Session updated' : 'Session added'); onOpenChange(false); },
       onError: (e: unknown) => { if (session && isConflict(e)) setConflict(true); else setError(errMsg(e)); },
@@ -103,6 +112,7 @@ function SessionDialog({
           </div>
           <p className="text-sm text-muted-foreground">Duration <span className="font-mono text-foreground" data-testid="text-session-duration">{dur > 0 ? fmtDur(dur) : '—'}</span></p>
           <div><FieldLabel htmlFor="s-task">Session label</FieldLabel><Input id="s-task" maxLength={500} value={d.task} onChange={(e) => setD({ ...d, task: e.target.value })} placeholder="Optional, e.g. Problem set 4" data-testid="input-session-task" /></div>
+          <PlaceEditor value={d.location} onChange={(location) => setD({ ...d, location })} allowInherit inheritedName="current job default" idBase="session-location" disabled={pending} />
           <div>
             <FieldLabel>Notes</FieldLabel>
             <NoteListEditor notes={d.noteEntries} onChange={(n) => setD({ ...d, noteEntries: n })} phases={['before', 'during', 'after', 'legacy']} addable={['before', 'during', 'after']} idBase="s-note" disabled={pending} />

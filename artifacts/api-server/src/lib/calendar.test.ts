@@ -64,6 +64,21 @@ test("Google descriptions omit empty phases and number multiple notes", () => {
   assert.equal(eventBody("owner", r, r.sessions[0], now).description, undefined);
   assert.doesNotMatch(renderIcs("owner", r, new Date(now)), /^DESCRIPTION:/m);
 });
+test("calendar location and details publish only when Tortes has them", () => {
+  const r = records();
+  r.sessions[0].noteEntries = [];
+  r.sessions[0].location = {
+    name: "Campus library", latitude: 41.8781, longitude: -87.6298, details: "Room 204",
+  };
+  let body = eventBody("owner", r, r.sessions[0], now);
+  assert.equal(body.location, "Campus library");
+  assert.equal(body.description, "Location details: Room 204");
+
+  r.sessions[0].location.details = "  ";
+  body = eventBody("owner", r, r.sessions[0], now);
+  assert.equal(body.location, "Campus library");
+  assert.equal(body.description, undefined);
+});
 test("account deletion always removes unfinished events and optionally removes completed history", () => {
   const r = records();
   r.sessions[0].id = "completed";

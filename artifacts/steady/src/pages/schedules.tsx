@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { AlertTriangle, CalendarClock, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react';
-import type { Job, RecurrenceUnit, Schedule, SessionNote } from '@workspace/api-client-react';
+import type { Job, Place, RecurrenceUnit, Schedule, SessionNote } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NoteListEditor, NotesView, cleanNotes, validateNotes } from '@/components/steady/notes';
@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Dot, ErrorPage, FieldLabel, FormError, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
 import { JobSelect } from '@/components/steady/job-bits';
+import { PlaceEditor } from '@/components/steady/place-editor';
 import {
   UNIT_LABEL, browserTimezone, combineLocal, errMsg, fmtDur, fmtEvery, fmtInZone,
   isTrackable, isoToZoned, splitLocal, zonedToIso,
@@ -21,7 +22,7 @@ import {
 import { cn } from '@/lib/utils';
 
 type EndMode = 'never' | 'date' | 'datetime';
-type Draft = { jobId: string; name: string; date: string; time: string; hours: string; minutes: string; count: string; unit: RecurrenceUnit; endMode: EndMode; endDate: string; endTime: string; askForReview: boolean; publishToCalendar: boolean; noteEntries: SessionNote[] };
+type Draft = { jobId: string; name: string; date: string; time: string; hours: string; minutes: string; count: string; unit: RecurrenceUnit; endMode: EndMode; endDate: string; endTime: string; askForReview: boolean; publishToCalendar: boolean; noteEntries: SessionNote[]; location: Place | null | undefined };
 
 function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean; onOpenChange: (o: boolean) => void; jobs: Job[]; schedule: Schedule | null }) {
   const actions = useSteadyActions();
@@ -39,10 +40,11 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
         askForReview: schedule.askForReview ?? true,
         publishToCalendar: schedule.publishToCalendar ?? true,
         noteEntries: schedule.noteEntries ?? [],
+        location: schedule.location,
       };
     }
     const s = splitLocal(new Date(Date.now() + 3600_000));
-    return { jobId: '', name: '', date: s.date, time: `${s.time.slice(0, 2)}:00`, hours: '1', minutes: '0', count: '1', unit: 'week', endMode: 'never', endDate: s.date, endTime: '17:00', askForReview: true, publishToCalendar: true, noteEntries: [] };
+    return { jobId: '', name: '', date: s.date, time: `${s.time.slice(0, 2)}:00`, hours: '1', minutes: '0', count: '1', unit: 'week', endMode: 'never', endDate: s.date, endTime: '17:00', askForReview: true, publishToCalendar: true, noteEntries: [], location: undefined };
   };
   const [d, setD] = useState<Draft>(init);
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +64,7 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
     const noteEntries = cleanNotes(d.noteEntries);
     const nerr = validateNotes(noteEntries);
     if (nerr) return setError(nerr);
+    if (d.location && (!d.location.name.trim() || !Number.isFinite(d.location.latitude) || d.location.latitude < -90 || d.location.latitude > 90 || !Number.isFinite(d.location.longitude) || d.location.longitude < -180 || d.location.longitude > 180)) return setError('Finish entering a valid place before saving.');
     let endsOn: string | null = null;
     let endsAt: string | null = null;
     if (d.endMode === 'date') {
@@ -76,7 +79,10 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
     }
     const h = { onSuccess: () => { notify.ok(editing ? 'Schedule updated' : 'Schedule created', editing ? undefined : 'Entries appear after each occurrence ends.'); onOpenChange(false); }, onError: (e: unknown) => setError(errMsg(e)) };
     if (schedule) {
-      actions.updateSchedule.mutate({ id: schedule.id, data: { name, notes: '', noteEntries, endsOn, endsAt, askForReview: d.askForReview, publishToCalendar: d.publishToCalendar } }, h);
+      const locationData = d.location ? { ...d.location, name: d.location.name.trim(), ...(d.location.details?.trim() ? { details: d.location.details.trim() } : { details: undefined }) } : d.location;
+      const data = { name, notes: '', noteEntries, endsOn, endsAt, askForReview: d.askForReview, publishToCalendar: d.publishToCalendar,
+        ...(d.location === undefined ? { useJobDefaultLocation: true } : { location: locationData }) };
+      actions.updateSchedule.mutate({ id: schedule.id, data }, h);
       return;
     }
     if (!d.jobId) return setError('Choose a job.');
@@ -87,7 +93,7 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
     if (dur > 525600) return setError('One occurrence can last at most a year.');
     if (!Number.isInteger(countN) || countN < 1 || countN > 10000) return setError('Repeat every 1 to 10,000 units, in whole numbers.');
     actions.createSchedule.mutate({
-      data: { jobId: d.jobId, name, start, durationMinutes: Math.round(dur), every: { count: countN, unit: d.unit, anchor: start }, timezone: browserTimezone, endsOn, endsAt, askForReview: d.askForReview, publishToCalendar: d.publishToCalendar, notes: '', noteEntries },
+      data: { jobId: d.jobId, name, start, durationMinutes: Math.round(dur), every: { count: countN, unit: d.unit, anchor: start }, timezone: browserTimezone, endsOn, endsAt, askForReview: d.askForReview, publishToCalendar: d.publishToCalendar, notes: '', noteEntries, ...(d.location !== undefined ? { location: d.location ? { ...d.location, name: d.location.name.trim(), ...(d.location.details?.trim() ? { details: d.location.details.trim() } : { details: undefined }) } : null } : {}) },
     }, h);
   };
 
@@ -134,6 +140,7 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
               </div>
             </>
           )}
+          <PlaceEditor value={d.location} onChange={(location) => setD({ ...d, location })} allowInherit inheritedName="job default" idBase="schedule-location" disabled={pending} />
           <div className="space-y-2 rounded-xl border border-input bg-muted/20 p-3">
             <div>
               <FieldLabel htmlFor="sch-end-mode">Stop repeating</FieldLabel>

@@ -71,6 +71,15 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CalendarView" }
+  /steady/map:
+    get:
+      operationId: getMapView
+      responses:
+        "200":
+          description: Located historical sessions, one-off plans, and a finite horizon of recurring events
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MapView" }
   /steady/calendar/google/authorize:
     post:
       operationId: authorizeGoogleCalendar
@@ -741,6 +750,14 @@ components:
         count: { type: integer, minimum: 1, maximum: 10000 }
         unit: { type: string, enum: [minute, hour, day, week, month] }
         anchor: { type: string }
+    Place:
+      type: object
+      required: [name, latitude, longitude]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        details: { type: string, maxLength: 1000 }
     ScheduleInput:
       type: object
       required: [jobId, name, start, durationMinutes, every, timezone, notes]
@@ -756,6 +773,11 @@ components:
         endsOn: { type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$', description: Inclusive final local date; mutually exclusive with endsAt }
         endsAt: { type: [string, "null"], description: Inclusive final occurrence-start instant; mutually exclusive with endsOn }
         notes: { type: string, maxLength: 5000 }
+        location:
+          oneOf:
+            - { $ref: "#/components/schemas/Place" }
+            - { type: "null" }
+          description: Optional override; omitted uses the job default, null means no location.
         noteEntries:
           type: array
           maxItems: 100
@@ -770,6 +792,14 @@ components:
         endsOn: { type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$' }
         endsAt: { type: [string, "null"] }
         notes: { type: string, maxLength: 5000 }
+        location:
+          oneOf:
+            - { $ref: "#/components/schemas/Place" }
+            - { type: "null" }
+          description: Optional override; omitted uses the job default, null means no location.
+        useJobDefaultLocation:
+          type: boolean
+          description: Clear a prior override and inherit the job's current default. Do not combine with location.
         noteEntries:
           type: array
           maxItems: 100
@@ -810,6 +840,10 @@ components:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/SessionNote" }
+        location:
+          oneOf:
+            - { $ref: "#/components/schemas/Place" }
+            - { type: "null" }
     PlannedSessionUpdate:
       type: object
       properties:
@@ -823,6 +857,13 @@ components:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/SessionNote" }
+        location:
+          oneOf:
+            - { $ref: "#/components/schemas/Place" }
+            - { type: "null" }
+        useJobDefaultLocation:
+          type: boolean
+          description: Clear a prior override and inherit the job's current default. Do not combine with location.
     PlannedSessionConfirmInput:
       type: object
       required: [jobId, name, start, end]
@@ -835,6 +876,10 @@ components:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/SessionNote" }
+        location:
+          oneOf:
+            - { $ref: "#/components/schemas/Place" }
+            - { type: "null" }
         dontAskAgain: { type: boolean, description: For a repeating schedule, save this occurrence and stop prompting for future ones. }
     PlannedSessionSkipInput:
       type: object
@@ -860,6 +905,10 @@ components:
         scheduleId: { type: [string, "null"] }
         occurrenceIndex: { type: [integer, "null"], minimum: 0 }
         sessionId: { type: [string, "null"] }
+        location:
+          oneOf:
+            - { $ref: "#/components/schemas/Place" }
+            - { type: "null" }
         createdAt: { type: string }
         lastIssue: { type: [string, "null"] }
     ScheduleOccurrenceUpdate:
@@ -892,6 +941,30 @@ components:
         entries:
           type: array
           items: { $ref: "#/components/schemas/CalendarEntry" }
+    MapItem:
+      type: object
+      required: [id, kind, jobId, name, start, end, location]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [session, planned, scheduled] }
+        jobId: { type: string }
+        name: { type: string }
+        start: { type: string }
+        end: { type: [string, "null"] }
+        location: { $ref: "#/components/schemas/Place" }
+        sessionId: { type: string }
+        planId: { type: string }
+        scheduleId: { type: string }
+        occurrenceIndex: { type: integer, minimum: 0 }
+    MapView:
+      type: object
+      required: [items, recurringHorizonEnd, recurringTruncated]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/MapItem" }
+        recurringHorizonEnd: { type: string }
+        recurringTruncated: { type: boolean, description: True if the recurring occurrence cap was reached before the horizon. }
     SessionInput:
       type: object
       required: [activityId, start, end, task, notes]
@@ -907,6 +980,13 @@ components:
           maxItems: 100
           items: { $ref: "#/components/schemas/SessionNote" }
         expectedNotesRevision: { type: integer, minimum: 0 }
+        location:
+          oneOf:
+            - { $ref: "#/components/schemas/Place" }
+            - { type: "null" }
+        useJobDefaultLocation:
+          type: boolean
+          description: Snapshot the job's current default location instead of using the supplied location.
     Session:
       type: object
       required: [id, activityId, start, end, task, notes, kind, groupId]
@@ -934,6 +1014,10 @@ components:
         routineId: { type: [string, "null"] }
         routineName: { type: string }
         routineBlockIndex: { type: integer, minimum: 0 }
+        location:
+          oneOf:
+            - { $ref: "#/components/schemas/Place" }
+            - { type: "null" }
     TimerInput:
       type: object
       required: [activityId]
@@ -948,6 +1032,10 @@ components:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/SessionNote" }
+        location:
+          oneOf:
+            - { $ref: "#/components/schemas/Place" }
+            - { type: "null" }
     TimerStopInput:
       type: object
       required: [expectedActiveId]
@@ -1232,6 +1320,10 @@ components:
           items: { type: string }
         trackDirect: { type: boolean }
         clockInEnabled: { type: boolean }
+        defaultLocation:
+          oneOf:
+            - { $ref: "#/components/schemas/Place" }
+            - { type: "null" }
         eligibility: { $ref: "#/components/schemas/DateEligibility" }
         goalMode: { type: string, enum: [any, all] }
     JobUpdate:
@@ -1248,6 +1340,10 @@ components:
           items: { type: string }
         trackDirect: { type: boolean }
         clockInEnabled: { type: boolean }
+        defaultLocation:
+          oneOf:
+            - { $ref: "#/components/schemas/Place" }
+            - { type: "null" }
         eligibility: { $ref: "#/components/schemas/DateEligibility" }
         goalMode: { type: string, enum: [any, all] }
         archived: { type: boolean }

@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight, CalendarDays, Clock3, Pencil, Plus, Trash2, Cale
 import {
   getGetCalendarViewQueryKey, getGetTrackerStateQueryKey, useCreatePlannedSession,
   useDeletePlannedSession, useGetCalendarView, useUpdatePlannedSession, useUpdateScheduleOccurrence,
-  type CalendarEntry, type PlannedSession,
+  type CalendarEntry, type Place, type PlannedSession,
 } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Dot, ErrorPage, FieldLabel, FormError, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
 import { JobSelect } from '@/components/steady/job-bits';
+import { PlaceEditor } from '@/components/steady/place-editor';
 import { browserTimezone, fmtDur, useNotify, usePageMeta, useTracker } from '@/lib/steady';
 import { cn } from '@/lib/utils';
 
@@ -37,6 +38,7 @@ function EventDialog({ open, onOpenChange, date, jobs, event, onSaved }: {
   const [notes, setNotes] = useState((event?.noteEntries ?? []).map((n) => n.text).join('\n'));
   const [askForReview, setAskForReview] = useState(event?.askForReview ?? true);
   const [publishToCalendar, setPublishToCalendar] = useState(event?.publishToCalendar ?? true);
+  const [location, setLocation] = useState<Place | null | undefined>(event?.location);
   const [error, setError] = useState<string | null>(null);
   const qc = useQueryClient();
   const notify = useNotify();
@@ -50,6 +52,7 @@ function EventDialog({ open, onOpenChange, date, jobs, event, onSaved }: {
     setNotes((event?.noteEntries ?? []).map((n) => n.text).join('\n'));
     setAskForReview(event?.askForReview ?? true);
     setPublishToCalendar(event?.publishToCalendar ?? true);
+    setLocation(event?.location);
     setError(null);
   }, [open, event?.id, date]);
   const save = () => {
@@ -57,6 +60,7 @@ function EventDialog({ open, onOpenChange, date, jobs, event, onSaved }: {
     const endIso = asIso(end);
     if (!jobId || !label.trim()) return setError('Choose a job and give the event a label.');
     if (!startIso || !endIso || new Date(endIso).getTime() <= new Date(startIso).getTime()) return setError('End must be later than start.');
+    if (location && (!location.name.trim() || !Number.isFinite(location.latitude) || location.latitude < -90 || location.latitude > 90 || !Number.isFinite(location.longitude) || location.longitude < -180 || location.longitude > 180)) return setError('Finish entering a valid place before saving.');
     const noteEntries = notes.trim() ? [{ id: 'event-note', phase: 'before' as const, text: notes.trim() }] : [];
     const onSuccess = () => {
       void qc.invalidateQueries({ queryKey: getGetTrackerStateQueryKey() });
@@ -65,8 +69,9 @@ function EventDialog({ open, onOpenChange, date, jobs, event, onSaved }: {
       notify.ok(event ? 'Planned event updated' : 'Planned event added');
     };
     const onError = (e: unknown) => setError(e instanceof Error ? e.message : 'Could not save this event.');
-    if (event) update.mutate({ id: event.id, data: { jobId, name: label.trim(), start: startIso, end: endIso, askForReview, publishToCalendar, noteEntries } }, { onSuccess, onError });
-    else create.mutate({ data: { jobId, name: label.trim(), start: startIso, end: endIso, askForReview, publishToCalendar, noteEntries } }, { onSuccess, onError });
+    const place = location && { ...location, name: location.name.trim(), ...(location.details?.trim() ? { details: location.details.trim() } : { details: undefined }) };
+    if (event) update.mutate({ id: event.id, data: { jobId, name: label.trim(), start: startIso, end: endIso, askForReview, publishToCalendar, noteEntries, ...(location === undefined ? { useJobDefaultLocation: true } : { location: place ?? null }) } }, { onSuccess, onError });
+    else create.mutate({ data: { jobId, name: label.trim(), start: startIso, end: endIso, askForReview, publishToCalendar, noteEntries, ...(location !== undefined ? { location: place ?? null } : {}) } }, { onSuccess, onError });
   };
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
@@ -77,6 +82,7 @@ function EventDialog({ open, onOpenChange, date, jobs, event, onSaved }: {
       <div className="space-y-4">
         <div><FieldLabel>Job</FieldLabel><JobSelect jobs={jobs} value={jobId} onChange={setJobId} testId="select-event-job" /></div>
         <div><FieldLabel htmlFor="event-label">Label</FieldLabel><Input id="event-label" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={100} placeholder="What was planned?" data-testid="input-event-label" /></div>
+        <PlaceEditor value={location} onChange={setLocation} allowInherit inheritedName="job default" idBase="planned-event" disabled={pending} />
         <div className="grid gap-3 sm:grid-cols-2">
           <div><FieldLabel htmlFor="event-start">Start</FieldLabel><Input id="event-start" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} data-testid="input-event-start" /></div>
           <div><FieldLabel htmlFor="event-end">End</FieldLabel><Input id="event-end" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} data-testid="input-event-end" /></div>

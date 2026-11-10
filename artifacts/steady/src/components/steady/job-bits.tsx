@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Search, Trash2, X } from 'lucide-react';
-import type { DateEligibility, Goal, GoalInput, GoalTarget, GoalUpdate, Job, JobReportStatus, RecurrenceUnit } from '@workspace/api-client-react';
+import type { DateEligibility, Goal, GoalInput, GoalTarget, GoalUpdate, Job, JobReportStatus, Place, RecurrenceUnit } from '@workspace/api-client-react';
 import { EligibilityEditor } from '@/components/steady/eligibility-editor';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,6 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ColorPicker, Dot, FieldLabel, FormError } from '@/components/steady/bits';
+import { PlaceEditor } from '@/components/steady/place-editor';
 import {
   ALL_DAYS, SWATCHES, UNIT_LABEL, describeEligibility, isAllDays, combineLocal, describeFrequency, descendantIds, errMsg, fmtEvery, goalCadence, hasActiveChildren,
   isTrackable, jobTree, parentsOf, splitLocal, useNotify, useSteadyActions,
@@ -87,7 +88,7 @@ export function Memberships({ job, jobs, className }: { job: Job; jobs: Job[]; c
 
 /* ---------- job dialog ---------- */
 
-type JobDraft = { name: string; description: string; color: string; kind: Job['kind']; parentIds: string[]; trackDirect: boolean; clockInEnabled: boolean; eligibility: DateEligibility };
+type JobDraft = { name: string; description: string; color: string; kind: Job['kind']; parentIds: string[]; trackDirect: boolean; clockInEnabled: boolean; eligibility: DateEligibility; defaultLocation: Place | null };
 const ruleKey = (r: DateEligibility | null | undefined) => (r ? JSON.stringify([[...r.weekdays].sort(), [...r.excludedMonthDays].sort((a, b) => a - b), [...r.excludedYearDates].sort()]) : 'inherit');
 const sameRule = (a: DateEligibility | null | undefined, b: DateEligibility | null | undefined) => ruleKey(a) === ruleKey(b);
 
@@ -100,8 +101,8 @@ export function JobDialog({
   const notify = useNotify();
   const init = (): JobDraft =>
     job
-      ? { name: job.name, description: job.description ?? '', color: job.color, kind: job.kind, parentIds: parentsOf(job), trackDirect: job.trackDirect !== false, clockInEnabled: job.clockInEnabled !== false, eligibility: job.eligibility ?? ALL_DAYS }
-      : { name: '', description: '', color: SWATCHES[jobs.length % SWATCHES.length], kind: 'focused', parentIds: defaultParentId ? [defaultParentId] : [], trackDirect: true, clockInEnabled: true, eligibility: ALL_DAYS };
+       ? { name: job.name, description: job.description ?? '', color: job.color, kind: job.kind, parentIds: parentsOf(job), trackDirect: job.trackDirect !== false, clockInEnabled: job.clockInEnabled !== false, eligibility: job.eligibility ?? ALL_DAYS, defaultLocation: job.defaultLocation ?? null }
+       : { name: '', description: '', color: SWATCHES[jobs.length % SWATCHES.length], kind: 'focused', parentIds: defaultParentId ? [defaultParentId] : [], trackDirect: true, clockInEnabled: true, eligibility: ALL_DAYS, defaultLocation: null };
   const [d, setD] = useState<JobDraft>(init);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -131,11 +132,14 @@ export function JobDialog({
     const name = d.name.trim();
     if (!name) return setError('Give the job a name.');
     if (name.length > 100) return setError('Keep the name under 100 characters.');
+    if (d.defaultLocation && (!d.defaultLocation.name.trim() || !Number.isFinite(d.defaultLocation.latitude) || d.defaultLocation.latitude < -90 || d.defaultLocation.latitude > 90 || !Number.isFinite(d.defaultLocation.longitude) || d.defaultLocation.longitude < -180 || d.defaultLocation.longitude > 180))
+      return setError('Finish entering a valid default place, or clear it before saving.');
     const data = {
       name, description: d.description.trim(), eligibility: d.eligibility, color: d.color, kind: d.kind,
       parentId: d.parentIds[0] ?? null, parentIds: d.parentIds,
       trackDirect: showTrackDirect ? d.trackDirect : job ? job.trackDirect !== false : true,
       clockInEnabled: d.clockInEnabled,
+      defaultLocation: d.defaultLocation,
       goalMode: job?.goalMode ?? 'all',
     };
     const handlers = {
@@ -163,6 +167,7 @@ export function JobDialog({
             <Textarea id="job-description" maxLength={2000} rows={3} value={d.description} onChange={(e) => setD({ ...d, description: e.target.value })} placeholder="A little context for future you…" data-testid="input-job-description" />
             <p className="mt-1 text-[11px] text-muted-foreground">Shown beside this job in your list and on its page.</p>
           </div>
+          <PlaceEditor value={d.defaultLocation} onChange={(v) => setD({ ...d, defaultLocation: v ?? null })} idBase="job-default" />
 
           <div>
             <FieldLabel>Inside</FieldLabel>

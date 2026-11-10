@@ -3,6 +3,7 @@ import type { PlannedSessionRecord, Records, SessionRecord } from "./tracker-rec
 import { migrateRecordNotes } from "./session-notes";
 import { occurrence, recurrenceIndex } from "./recurrence";
 import { scheduleCutoff } from "./schedule-ending";
+import { plannedLocation } from "./location-model";
 
 export type GoogleEvent = {
   summary: string; description?: string; location?: string; start: { dateTime: string }; end: { dateTime: string };
@@ -80,6 +81,8 @@ export function sessionDescription(session: SessionRecord, records?: Records): s
         : `${goal.name}: completed`;
     }).filter((item): item is string => !!item);
   if (achievements.length) sections.push(`Habit completions\n${achievements.join("\n")}`);
+  const locationDetails = session.location?.details?.trim();
+  if (locationDetails) sections.push(`Location details: ${locationDetails}`);
   return sections.join("\n\n");
 }
 function sessionFromPlan(records: Records, plan: PlannedSessionRecord): SessionRecord {
@@ -101,6 +104,7 @@ function sessionFromPlan(records: Records, plan: PlannedSessionRecord): SessionR
     scheduleId: plan.scheduleId,
     plannedSessionId: plan.id,
     publishToCalendar: plan.publishToCalendar ?? true,
+    location: plannedLocation(records, plan),
     ...(plan.occurrenceIndex === null ? {} : { scheduleOccurrenceIndex: plan.occurrenceIndex }),
     jobPath: [],
     jobEdges: {},
@@ -165,6 +169,7 @@ export function eventBody(owner: string, records: Records, session: SessionRecor
     summary: sessionTitle(records, session),
     // Google descriptions can render HTML. Notes remain literal text.
     ...(description ? { description: description.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") } : {}),
+    ...(session.location?.name ? { location: session.location.name } : {}),
     start: { dateTime: session.start }, end: { dateTime: session.end ?? new Date(provisional).toISOString() },
     visibility: "private", transparency: "transparent", reminders: { useDefault: false },
     anyoneCanAddSelf: false, guestsCanInviteOthers: true, guestsCanModify: false, guestsCanSeeOtherGuests: true,

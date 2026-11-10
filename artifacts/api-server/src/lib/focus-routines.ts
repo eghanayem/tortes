@@ -3,6 +3,7 @@ import type {
   BreakStartInput, RoutineAdvanceInput, RoutineInput, RoutineUpdate,
 } from "@workspace/api-zod";
 import { canClockInJob, sessionJobEdges, sessionJobPath } from "./jobs-model";
+import { effectiveLocation } from "./location-model";
 import { activityById, assertNoOverlap, checkName, requireValue, validateSessionTimes, type Records, type SessionRecord, type Snapshot } from "./tracker-records";
 import { appendAfterNotes, type Note } from "./session-notes";
 
@@ -194,6 +195,7 @@ export function stopBreak(records: Records, expectedActiveBreakId: string, now =
       afterNotes: "",
       noteEntries: [],
       notesRevision: 0,
+      location: effectiveLocation(records, job.id, undefined),
       source: "timer",
       sessionType: "break",
       routineId: interval.routineId,
@@ -232,6 +234,7 @@ function beginRoutineWork(records: Records, routine: Routine, block: RoutineBloc
     routineName: routine.name,
     routineBlockIndex: blockIndex,
     targetSeconds: block.targetSeconds,
+    location: effectiveLocation(records, job.id, undefined),
     kind: job.kind,
     groupId: job.groupId ?? null,
     jobPath: path,

@@ -5,6 +5,7 @@
  * Tortes personal time tracking API
  * OpenAPI spec version: 0.1.0
  */
+import type { Place } from './place';
 import type { PlannedSessionKind } from './plannedSessionKind';
 import type { PlannedSessionStatus } from './plannedSessionStatus';
 import type { SessionNote } from './sessionNote';
@@ -29,6 +30,7 @@ export interface PlannedSession {
   occurrenceIndex: number | null;
   /** @nullable */
   sessionId: string | null;
+  location?: Place | null;
   createdAt: string;
   /** @nullable */
   lastIssue: string | null;

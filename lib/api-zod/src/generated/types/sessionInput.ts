@@ -5,6 +5,7 @@
  * Tortes personal time tracking API
  * OpenAPI spec version: 0.1.0
  */
+import type { Place } from './place';
 import type { SessionNote } from './sessionNote';
 
 export interface SessionInput {
@@ -21,4 +22,7 @@ export interface SessionInput {
   noteEntries?: SessionNote[];
   /** @minimum 0 */
   expectedNotesRevision?: number;
+  location?: Place | null;
+  /** Snapshot the job's current default location instead of using the supplied location. */
+  useJobDefaultLocation?: boolean;
 }

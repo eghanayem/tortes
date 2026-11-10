@@ -9,6 +9,7 @@ import { requireValue, checkName } from "../lib/tracker-records";
 import { occurrence, recurrenceIndex, validateRecurrence } from "../lib/recurrence";
 import { migrateNotes, setScheduleNotes } from "../lib/session-notes";
 import { scheduleCutoff, validateScheduleEnding } from "../lib/schedule-ending";
+import { normalizePlace } from "../lib/location-model";
 
 export function installScheduleRoutes(mutate: MutationRegistrar): void {
   mutate("post", "/steady/schedules", CreateScheduleBody, (records, input) => {
@@ -22,7 +23,7 @@ export function installScheduleRoutes(mutate: MutationRegistrar): void {
       "Scheduled duration cannot be longer than its repeat interval.");
     const id = randomUUID();
     const schedule = {
-      ...input, name: checkName(input.name), id, enabled: true, askForReview: input.askForReview ?? true,
+      ...input, location: normalizePlace(input.location), name: checkName(input.name), id, enabled: true, askForReview: input.askForReview ?? true,
       publishToCalendar: input.publishToCalendar ?? true, publishOverrides: {}, cancelledOccurrences: [],
       exhausted: false, nextStart: input.start, skipped: 0, lastIssue: null,
     };
@@ -35,6 +36,8 @@ export function installScheduleRoutes(mutate: MutationRegistrar): void {
     const id = UpdateScheduleParams.parse(req.params).id;
     const schedule = records.schedules?.find(s => s.id === id);
     requireValue(schedule, "Schedule not found.", 404);
+    requireValue(!(input.useJobDefaultLocation && input.location !== undefined),
+      "Choose the job default or a specific location, not both.");
     const ending = { ...schedule,
       endsOn: input.endsOn !== undefined ? input.endsOn : schedule.endsOn,
       endsAt: input.endsAt !== undefined ? input.endsAt : schedule.endsAt };
@@ -44,6 +47,8 @@ export function installScheduleRoutes(mutate: MutationRegistrar): void {
     if (input.name !== undefined) schedule.name = checkName(input.name);
     if (input.askForReview !== undefined) schedule.askForReview = input.askForReview;
     if (input.publishToCalendar !== undefined) schedule.publishToCalendar = input.publishToCalendar;
+    if (input.useJobDefaultLocation) delete schedule.location;
+    else if (input.location !== undefined) schedule.location = normalizePlace(input.location) ?? null;
     if (input.noteEntries !== undefined) setScheduleNotes(schedule, input.noteEntries);
     else if (input.notes !== undefined) {
       requireValue(input.notes === schedule.notes, "Refresh the page to edit phase-separated schedule notes.", 410);
@@ -84,7 +89,13 @@ export function installScheduleRoutes(mutate: MutationRegistrar): void {
   });
   mutate("delete", "/steady/schedules/:id", { parse: () => ({}) }, (records, _input, req) => {
     const id = DeleteScheduleParams.parse(req.params).id;
-    requireValue(records.schedules?.some(s => s.id === id), "Schedule not found.", 404);
+    const schedule = records.schedules?.find(s => s.id === id);
+    requireValue(schedule, "Schedule not found.", 404);
+    // Keep a deleted schedule's place on its pending occurrences; completed
+    // sessions already own their independent location snapshots.
+    if (schedule.location !== undefined) for (const plan of records.plannedSessions ?? []) {
+      if (plan.scheduleId === id && plan.location === undefined) plan.location = structuredClone(schedule.location);
+    }
     records.schedules = records.schedules!.filter(s => s.id !== id);
     delete records.scheduleCursors?.[id];
     // Generated session provenance remains; removing a schedule is not erasure.

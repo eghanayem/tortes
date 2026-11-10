@@ -105,6 +105,44 @@ export const GetCalendarViewResponse = zod.object({
 })
 
 
+export const getMapViewResponseItemsItemLocationNameMax = 200;
+
+export const getMapViewResponseItemsItemLocationLatitudeMin = -90;
+export const getMapViewResponseItemsItemLocationLatitudeMax = 90;
+
+export const getMapViewResponseItemsItemLocationLongitudeMin = -180;
+export const getMapViewResponseItemsItemLocationLongitudeMax = 180;
+
+export const getMapViewResponseItemsItemLocationDetailsMax = 1000;
+
+export const getMapViewResponseItemsItemOccurrenceIndexMin = 0;
+
+
+
+export const GetMapViewResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "kind": zod.enum(['session', 'planned', 'scheduled']),
+  "jobId": zod.string(),
+  "name": zod.string(),
+  "start": zod.string(),
+  "end": zod.string().nullable(),
+  "location": zod.object({
+  "name": zod.string().min(1).max(getMapViewResponseItemsItemLocationNameMax),
+  "latitude": zod.number().min(getMapViewResponseItemsItemLocationLatitudeMin).max(getMapViewResponseItemsItemLocationLatitudeMax),
+  "longitude": zod.number().min(getMapViewResponseItemsItemLocationLongitudeMin).max(getMapViewResponseItemsItemLocationLongitudeMax),
+  "details": zod.string().max(getMapViewResponseItemsItemLocationDetailsMax).optional()
+}),
+  "sessionId": zod.string().optional(),
+  "planId": zod.string().optional(),
+  "scheduleId": zod.string().optional(),
+  "occurrenceIndex": zod.int().min(getMapViewResponseItemsItemOccurrenceIndexMin).optional()
+})),
+  "recurringHorizonEnd": zod.string(),
+  "recurringTruncated": zod.boolean().describe('True if the recurring occurrence cap was reached before the horizon.')
+})
+
+
 export const AuthorizeGoogleCalendarResponse = zod.object({
   "url": zod.string()
 })
@@ -204,6 +242,16 @@ export const getTrackerStateResponsePlannedSessionsItemNoteEntriesItemTextMax = 
 
 export const getTrackerStateResponsePlannedSessionsItemOccurrenceIndexMin = 0;
 
+export const getTrackerStateResponsePlannedSessionsItemLocationOneNameMax = 200;
+
+export const getTrackerStateResponsePlannedSessionsItemLocationOneLatitudeMin = -90;
+export const getTrackerStateResponsePlannedSessionsItemLocationOneLatitudeMax = 90;
+
+export const getTrackerStateResponsePlannedSessionsItemLocationOneLongitudeMin = -180;
+export const getTrackerStateResponsePlannedSessionsItemLocationOneLongitudeMax = 180;
+
+export const getTrackerStateResponsePlannedSessionsItemLocationOneDetailsMax = 1000;
+
 export const getTrackerStateResponseRoutineProgressItemCompletedBlocksMin = 0;
 
 export const getTrackerStateResponseRoutineProgressItemNextBlockIndexMin = 0;
@@ -266,6 +314,16 @@ export const getTrackerStateResponseSessionsItemTargetSecondsMax = 604800;
 
 export const getTrackerStateResponseSessionsItemRoutineBlockIndexMin = 0;
 
+export const getTrackerStateResponseSessionsItemLocationOneNameMax = 200;
+
+export const getTrackerStateResponseSessionsItemLocationOneLatitudeMin = -90;
+export const getTrackerStateResponseSessionsItemLocationOneLatitudeMax = 90;
+
+export const getTrackerStateResponseSessionsItemLocationOneLongitudeMin = -180;
+export const getTrackerStateResponseSessionsItemLocationOneLongitudeMax = 180;
+
+export const getTrackerStateResponseSessionsItemLocationOneDetailsMax = 1000;
+
 export const getTrackerStateResponseActiveSessionOneNoteEntriesItemIdMax = 100;
 
 export const getTrackerStateResponseActiveSessionOneNoteEntriesItemTextMax = 5000;
@@ -279,9 +337,29 @@ export const getTrackerStateResponseActiveSessionOneTargetSecondsMax = 604800;
 
 export const getTrackerStateResponseActiveSessionOneRoutineBlockIndexMin = 0;
 
+export const getTrackerStateResponseActiveSessionOneLocationOneNameMax = 200;
+
+export const getTrackerStateResponseActiveSessionOneLocationOneLatitudeMin = -90;
+export const getTrackerStateResponseActiveSessionOneLocationOneLatitudeMax = 90;
+
+export const getTrackerStateResponseActiveSessionOneLocationOneLongitudeMin = -180;
+export const getTrackerStateResponseActiveSessionOneLocationOneLongitudeMax = 180;
+
+export const getTrackerStateResponseActiveSessionOneLocationOneDetailsMax = 1000;
+
 export const getTrackerStateResponseJobsItemOneNameMax = 100;
 
 export const getTrackerStateResponseJobsItemOneDescriptionMax = 2000;
+
+export const getTrackerStateResponseJobsItemOneDefaultLocationOneNameMax = 200;
+
+export const getTrackerStateResponseJobsItemOneDefaultLocationOneLatitudeMin = -90;
+export const getTrackerStateResponseJobsItemOneDefaultLocationOneLatitudeMax = 90;
+
+export const getTrackerStateResponseJobsItemOneDefaultLocationOneLongitudeMin = -180;
+export const getTrackerStateResponseJobsItemOneDefaultLocationOneLongitudeMax = 180;
+
+export const getTrackerStateResponseJobsItemOneDefaultLocationOneDetailsMax = 1000;
 
 export const getTrackerStateResponseJobsItemOneEligibilityWeekdaysItemMin = 0;
 export const getTrackerStateResponseJobsItemOneEligibilityWeekdaysItemMax = 6;
@@ -339,6 +417,16 @@ export const getTrackerStateResponseSchedulesItemOneEveryCountMax = 10000;
 export const getTrackerStateResponseSchedulesItemOneEndsOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const getTrackerStateResponseSchedulesItemOneNotesMax = 5000;
 
+export const getTrackerStateResponseSchedulesItemOneLocationOneNameMax = 200;
+
+export const getTrackerStateResponseSchedulesItemOneLocationOneLatitudeMin = -90;
+export const getTrackerStateResponseSchedulesItemOneLocationOneLatitudeMax = 90;
+
+export const getTrackerStateResponseSchedulesItemOneLocationOneLongitudeMin = -180;
+export const getTrackerStateResponseSchedulesItemOneLocationOneLongitudeMax = 180;
+
+export const getTrackerStateResponseSchedulesItemOneLocationOneDetailsMax = 1000;
+
 export const getTrackerStateResponseSchedulesItemOneNoteEntriesItemIdMax = 100;
 
 export const getTrackerStateResponseSchedulesItemOneNoteEntriesItemTextMax = 5000;
@@ -387,6 +475,12 @@ export const GetTrackerStateResponse = zod.object({
   "scheduleId": zod.string().nullable(),
   "occurrenceIndex": zod.int().min(getTrackerStateResponsePlannedSessionsItemOccurrenceIndexMin).nullable(),
   "sessionId": zod.string().nullable(),
+  "location": zod.union([zod.object({
+  "name": zod.string().min(1).max(getTrackerStateResponsePlannedSessionsItemLocationOneNameMax),
+  "latitude": zod.number().min(getTrackerStateResponsePlannedSessionsItemLocationOneLatitudeMin).max(getTrackerStateResponsePlannedSessionsItemLocationOneLatitudeMax),
+  "longitude": zod.number().min(getTrackerStateResponsePlannedSessionsItemLocationOneLongitudeMin).max(getTrackerStateResponsePlannedSessionsItemLocationOneLongitudeMax),
+  "details": zod.string().max(getTrackerStateResponsePlannedSessionsItemLocationOneDetailsMax).optional()
+}),zod.null()]).optional(),
   "createdAt": zod.string(),
   "lastIssue": zod.string().nullable()
 })),
@@ -489,7 +583,13 @@ export const GetTrackerStateResponse = zod.object({
   "sessionType": zod.enum(['work', 'break']).optional(),
   "routineId": zod.string().nullish(),
   "routineName": zod.string().optional(),
-  "routineBlockIndex": zod.int().min(getTrackerStateResponseSessionsItemRoutineBlockIndexMin).optional()
+  "routineBlockIndex": zod.int().min(getTrackerStateResponseSessionsItemRoutineBlockIndexMin).optional(),
+  "location": zod.union([zod.object({
+  "name": zod.string().min(1).max(getTrackerStateResponseSessionsItemLocationOneNameMax),
+  "latitude": zod.number().min(getTrackerStateResponseSessionsItemLocationOneLatitudeMin).max(getTrackerStateResponseSessionsItemLocationOneLatitudeMax),
+  "longitude": zod.number().min(getTrackerStateResponseSessionsItemLocationOneLongitudeMin).max(getTrackerStateResponseSessionsItemLocationOneLongitudeMax),
+  "details": zod.string().max(getTrackerStateResponseSessionsItemLocationOneDetailsMax).optional()
+}),zod.null()]).optional()
 })),
   "activeSession": zod.union([zod.object({
   "id": zod.string(),
@@ -516,7 +616,13 @@ export const GetTrackerStateResponse = zod.object({
   "sessionType": zod.enum(['work', 'break']).optional(),
   "routineId": zod.string().nullish(),
   "routineName": zod.string().optional(),
-  "routineBlockIndex": zod.int().min(getTrackerStateResponseActiveSessionOneRoutineBlockIndexMin).optional()
+  "routineBlockIndex": zod.int().min(getTrackerStateResponseActiveSessionOneRoutineBlockIndexMin).optional(),
+  "location": zod.union([zod.object({
+  "name": zod.string().min(1).max(getTrackerStateResponseActiveSessionOneLocationOneNameMax),
+  "latitude": zod.number().min(getTrackerStateResponseActiveSessionOneLocationOneLatitudeMin).max(getTrackerStateResponseActiveSessionOneLocationOneLatitudeMax),
+  "longitude": zod.number().min(getTrackerStateResponseActiveSessionOneLocationOneLongitudeMin).max(getTrackerStateResponseActiveSessionOneLocationOneLongitudeMax),
+  "details": zod.string().max(getTrackerStateResponseActiveSessionOneLocationOneDetailsMax).optional()
+}),zod.null()]).optional()
 }),zod.null()]),
   "dayTotals": zod.array(zod.object({
   "date": zod.string(),
@@ -567,6 +673,12 @@ export const GetTrackerStateResponse = zod.object({
   "parentIds": zod.array(zod.string()).optional(),
   "trackDirect": zod.boolean().optional(),
   "clockInEnabled": zod.boolean().optional(),
+  "defaultLocation": zod.union([zod.object({
+  "name": zod.string().min(1).max(getTrackerStateResponseJobsItemOneDefaultLocationOneNameMax),
+  "latitude": zod.number().min(getTrackerStateResponseJobsItemOneDefaultLocationOneLatitudeMin).max(getTrackerStateResponseJobsItemOneDefaultLocationOneLatitudeMax),
+  "longitude": zod.number().min(getTrackerStateResponseJobsItemOneDefaultLocationOneLongitudeMin).max(getTrackerStateResponseJobsItemOneDefaultLocationOneLongitudeMax),
+  "details": zod.string().max(getTrackerStateResponseJobsItemOneDefaultLocationOneDetailsMax).optional()
+}),zod.null()]).optional(),
   "eligibility": zod.object({
   "weekdays": zod.array(zod.int().min(getTrackerStateResponseJobsItemOneEligibilityWeekdaysItemMin).max(getTrackerStateResponseJobsItemOneEligibilityWeekdaysItemMax)).max(getTrackerStateResponseJobsItemOneEligibilityWeekdaysMax),
   "excludedMonthDays": zod.array(zod.int().min(1).max(getTrackerStateResponseJobsItemOneEligibilityExcludedMonthDaysItemMax)).max(getTrackerStateResponseJobsItemOneEligibilityExcludedMonthDaysMax),
@@ -753,6 +865,12 @@ export const GetTrackerStateResponse = zod.object({
   "endsOn": zod.string().regex(getTrackerStateResponseSchedulesItemOneEndsOnRegExp).nullish().describe('Inclusive final local date; mutually exclusive with endsAt'),
   "endsAt": zod.string().nullish().describe('Inclusive final occurrence-start instant; mutually exclusive with endsOn'),
   "notes": zod.string().max(getTrackerStateResponseSchedulesItemOneNotesMax),
+  "location": zod.union([zod.object({
+  "name": zod.string().min(1).max(getTrackerStateResponseSchedulesItemOneLocationOneNameMax),
+  "latitude": zod.number().min(getTrackerStateResponseSchedulesItemOneLocationOneLatitudeMin).max(getTrackerStateResponseSchedulesItemOneLocationOneLatitudeMax),
+  "longitude": zod.number().min(getTrackerStateResponseSchedulesItemOneLocationOneLongitudeMin).max(getTrackerStateResponseSchedulesItemOneLocationOneLongitudeMax),
+  "details": zod.string().max(getTrackerStateResponseSchedulesItemOneLocationOneDetailsMax).optional()
+}),zod.null()]).optional().describe('Optional override; omitted uses the job default, null means no location.'),
   "noteEntries": zod.array(zod.object({
   "id": zod.string().min(1).max(getTrackerStateResponseSchedulesItemOneNoteEntriesItemIdMax),
   "phase": zod.enum(['before', 'during', 'after', 'legacy']),
@@ -934,6 +1052,16 @@ export const createSessionBodyNoteEntriesMax = 100;
 
 export const createSessionBodyExpectedNotesRevisionMin = 0;
 
+export const createSessionBodyLocationOneNameMax = 200;
+
+export const createSessionBodyLocationOneLatitudeMin = -90;
+export const createSessionBodyLocationOneLatitudeMax = 90;
+
+export const createSessionBodyLocationOneLongitudeMin = -180;
+export const createSessionBodyLocationOneLongitudeMax = 180;
+
+export const createSessionBodyLocationOneDetailsMax = 1000;
+
 
 
 export const CreateSessionBody = zod.object({
@@ -948,7 +1076,14 @@ export const CreateSessionBody = zod.object({
   "phase": zod.enum(['before', 'during', 'after', 'legacy']),
   "text": zod.string().min(1).max(createSessionBodyNoteEntriesItemTextMax)
 })).max(createSessionBodyNoteEntriesMax).optional(),
-  "expectedNotesRevision": zod.int().min(createSessionBodyExpectedNotesRevisionMin).optional()
+  "expectedNotesRevision": zod.int().min(createSessionBodyExpectedNotesRevisionMin).optional(),
+  "location": zod.union([zod.object({
+  "name": zod.string().min(1).max(createSessionBodyLocationOneNameMax),
+  "latitude": zod.number().min(createSessionBodyLocationOneLatitudeMin).max(createSessionBodyLocationOneLatitudeMax),
+  "longitude": zod.number().min(createSessionBodyLocationOneLongitudeMin).max(createSessionBodyLocationOneLongitudeMax),
+  "details": zod.string().max(createSessionBodyLocationOneDetailsMax).optional()
+}),zod.null()]).optional(),
+  "useJobDefaultLocation": zod.boolean().optional().describe('Snapshot the job\'s current default location instead of using the supplied location.')
 })
 
 export const CreateSessionResponse = zod.object({
@@ -974,6 +1109,16 @@ export const updateSessionBodyNoteEntriesMax = 100;
 
 export const updateSessionBodyExpectedNotesRevisionMin = 0;
 
+export const updateSessionBodyLocationOneNameMax = 200;
+
+export const updateSessionBodyLocationOneLatitudeMin = -90;
+export const updateSessionBodyLocationOneLatitudeMax = 90;
+
+export const updateSessionBodyLocationOneLongitudeMin = -180;
+export const updateSessionBodyLocationOneLongitudeMax = 180;
+
+export const updateSessionBodyLocationOneDetailsMax = 1000;
+
 
 
 export const UpdateSessionBody = zod.object({
@@ -988,7 +1133,14 @@ export const UpdateSessionBody = zod.object({
   "phase": zod.enum(['before', 'during', 'after', 'legacy']),
   "text": zod.string().min(1).max(updateSessionBodyNoteEntriesItemTextMax)
 })).max(updateSessionBodyNoteEntriesMax).optional(),
-  "expectedNotesRevision": zod.int().min(updateSessionBodyExpectedNotesRevisionMin).optional()
+  "expectedNotesRevision": zod.int().min(updateSessionBodyExpectedNotesRevisionMin).optional(),
+  "location": zod.union([zod.object({
+  "name": zod.string().min(1).max(updateSessionBodyLocationOneNameMax),
+  "latitude": zod.number().min(updateSessionBodyLocationOneLatitudeMin).max(updateSessionBodyLocationOneLatitudeMax),
+  "longitude": zod.number().min(updateSessionBodyLocationOneLongitudeMin).max(updateSessionBodyLocationOneLongitudeMax),
+  "details": zod.string().max(updateSessionBodyLocationOneDetailsMax).optional()
+}),zod.null()]).optional(),
+  "useJobDefaultLocation": zod.boolean().optional().describe('Snapshot the job\'s current default location instead of using the supplied location.')
 })
 
 export const UpdateSessionResponse = zod.object({
@@ -1018,6 +1170,16 @@ export const startTimerBodyNoteEntriesItemTextMax = 5000;
 
 export const startTimerBodyNoteEntriesMax = 100;
 
+export const startTimerBodyLocationOneNameMax = 200;
+
+export const startTimerBodyLocationOneLatitudeMin = -90;
+export const startTimerBodyLocationOneLatitudeMax = 90;
+
+export const startTimerBodyLocationOneLongitudeMin = -180;
+export const startTimerBodyLocationOneLongitudeMax = 180;
+
+export const startTimerBodyLocationOneDetailsMax = 1000;
+
 
 
 export const StartTimerBody = zod.object({
@@ -1031,7 +1193,13 @@ export const StartTimerBody = zod.object({
   "id": zod.string().min(1).max(startTimerBodyNoteEntriesItemIdMax),
   "phase": zod.enum(['before', 'during', 'after', 'legacy']),
   "text": zod.string().min(1).max(startTimerBodyNoteEntriesItemTextMax)
-})).max(startTimerBodyNoteEntriesMax).optional()
+})).max(startTimerBodyNoteEntriesMax).optional(),
+  "location": zod.union([zod.object({
+  "name": zod.string().min(1).max(startTimerBodyLocationOneNameMax),
+  "latitude": zod.number().min(startTimerBodyLocationOneLatitudeMin).max(startTimerBodyLocationOneLatitudeMax),
+  "longitude": zod.number().min(startTimerBodyLocationOneLongitudeMin).max(startTimerBodyLocationOneLongitudeMax),
+  "details": zod.string().max(startTimerBodyLocationOneDetailsMax).optional()
+}),zod.null()]).optional()
 })
 
 export const StartTimerResponse = zod.object({
@@ -1109,6 +1277,16 @@ export const switchTimerBodyNoteEntriesItemTextMax = 5000;
 
 export const switchTimerBodyNoteEntriesMax = 100;
 
+export const switchTimerBodyLocationOneNameMax = 200;
+
+export const switchTimerBodyLocationOneLatitudeMin = -90;
+export const switchTimerBodyLocationOneLatitudeMax = 90;
+
+export const switchTimerBodyLocationOneLongitudeMin = -180;
+export const switchTimerBodyLocationOneLongitudeMax = 180;
+
+export const switchTimerBodyLocationOneDetailsMax = 1000;
+
 
 
 export const SwitchTimerBody = zod.object({
@@ -1122,7 +1300,13 @@ export const SwitchTimerBody = zod.object({
   "id": zod.string().min(1).max(switchTimerBodyNoteEntriesItemIdMax),
   "phase": zod.enum(['before', 'during', 'after', 'legacy']),
   "text": zod.string().min(1).max(switchTimerBodyNoteEntriesItemTextMax)
-})).max(switchTimerBodyNoteEntriesMax).optional()
+})).max(switchTimerBodyNoteEntriesMax).optional(),
+  "location": zod.union([zod.object({
+  "name": zod.string().min(1).max(switchTimerBodyLocationOneNameMax),
+  "latitude": zod.number().min(switchTimerBodyLocationOneLatitudeMin).max(switchTimerBodyLocationOneLatitudeMax),
+  "longitude": zod.number().min(switchTimerBodyLocationOneLongitudeMin).max(switchTimerBodyLocationOneLongitudeMax),
+  "details": zod.string().max(switchTimerBodyLocationOneDetailsMax).optional()
+}),zod.null()]).optional()
 })
 
 export const SwitchTimerResponse = zod.object({
@@ -1282,6 +1466,16 @@ export const createJobBodyNameMax = 100;
 
 export const createJobBodyDescriptionMax = 2000;
 
+export const createJobBodyDefaultLocationOneNameMax = 200;
+
+export const createJobBodyDefaultLocationOneLatitudeMin = -90;
+export const createJobBodyDefaultLocationOneLatitudeMax = 90;
+
+export const createJobBodyDefaultLocationOneLongitudeMin = -180;
+export const createJobBodyDefaultLocationOneLongitudeMax = 180;
+
+export const createJobBodyDefaultLocationOneDetailsMax = 1000;
+
 export const createJobBodyEligibilityWeekdaysItemMin = 0;
 export const createJobBodyEligibilityWeekdaysItemMax = 6;
 
@@ -1305,6 +1499,12 @@ export const CreateJobBody = zod.object({
   "parentIds": zod.array(zod.string()).optional(),
   "trackDirect": zod.boolean().optional(),
   "clockInEnabled": zod.boolean().optional(),
+  "defaultLocation": zod.union([zod.object({
+  "name": zod.string().min(1).max(createJobBodyDefaultLocationOneNameMax),
+  "latitude": zod.number().min(createJobBodyDefaultLocationOneLatitudeMin).max(createJobBodyDefaultLocationOneLatitudeMax),
+  "longitude": zod.number().min(createJobBodyDefaultLocationOneLongitudeMin).max(createJobBodyDefaultLocationOneLongitudeMax),
+  "details": zod.string().max(createJobBodyDefaultLocationOneDetailsMax).optional()
+}),zod.null()]).optional(),
   "eligibility": zod.object({
   "weekdays": zod.array(zod.int().min(createJobBodyEligibilityWeekdaysItemMin).max(createJobBodyEligibilityWeekdaysItemMax)).max(createJobBodyEligibilityWeekdaysMax),
   "excludedMonthDays": zod.array(zod.int().min(1).max(createJobBodyEligibilityExcludedMonthDaysItemMax)).max(createJobBodyEligibilityExcludedMonthDaysMax),
@@ -1335,6 +1535,16 @@ export const updateJobBodyNameMax = 100;
 
 export const updateJobBodyDescriptionMax = 2000;
 
+export const updateJobBodyDefaultLocationOneNameMax = 200;
+
+export const updateJobBodyDefaultLocationOneLatitudeMin = -90;
+export const updateJobBodyDefaultLocationOneLatitudeMax = 90;
+
+export const updateJobBodyDefaultLocationOneLongitudeMin = -180;
+export const updateJobBodyDefaultLocationOneLongitudeMax = 180;
+
+export const updateJobBodyDefaultLocationOneDetailsMax = 1000;
+
 export const updateJobBodyEligibilityWeekdaysItemMin = 0;
 export const updateJobBodyEligibilityWeekdaysItemMax = 6;
 
@@ -1358,6 +1568,12 @@ export const UpdateJobBody = zod.object({
   "parentIds": zod.array(zod.string()).optional(),
   "trackDirect": zod.boolean().optional(),
   "clockInEnabled": zod.boolean().optional(),
+  "defaultLocation": zod.union([zod.object({
+  "name": zod.string().min(1).max(updateJobBodyDefaultLocationOneNameMax),
+  "latitude": zod.number().min(updateJobBodyDefaultLocationOneLatitudeMin).max(updateJobBodyDefaultLocationOneLatitudeMax),
+  "longitude": zod.number().min(updateJobBodyDefaultLocationOneLongitudeMin).max(updateJobBodyDefaultLocationOneLongitudeMax),
+  "details": zod.string().max(updateJobBodyDefaultLocationOneDetailsMax).optional()
+}),zod.null()]).optional(),
   "eligibility": zod.object({
   "weekdays": zod.array(zod.int().min(updateJobBodyEligibilityWeekdaysItemMin).max(updateJobBodyEligibilityWeekdaysItemMax)).max(updateJobBodyEligibilityWeekdaysMax),
   "excludedMonthDays": zod.array(zod.int().min(1).max(updateJobBodyEligibilityExcludedMonthDaysItemMax)).max(updateJobBodyEligibilityExcludedMonthDaysMax),
@@ -1571,6 +1787,16 @@ export const createScheduleBodyEveryCountMax = 10000;
 export const createScheduleBodyEndsOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const createScheduleBodyNotesMax = 5000;
 
+export const createScheduleBodyLocationOneNameMax = 200;
+
+export const createScheduleBodyLocationOneLatitudeMin = -90;
+export const createScheduleBodyLocationOneLatitudeMax = 90;
+
+export const createScheduleBodyLocationOneLongitudeMin = -180;
+export const createScheduleBodyLocationOneLongitudeMax = 180;
+
+export const createScheduleBodyLocationOneDetailsMax = 1000;
+
 export const createScheduleBodyNoteEntriesItemIdMax = 100;
 
 export const createScheduleBodyNoteEntriesItemTextMax = 5000;
@@ -1595,6 +1821,12 @@ export const CreateScheduleBody = zod.object({
   "endsOn": zod.string().regex(createScheduleBodyEndsOnRegExp).nullish().describe('Inclusive final local date; mutually exclusive with endsAt'),
   "endsAt": zod.string().nullish().describe('Inclusive final occurrence-start instant; mutually exclusive with endsOn'),
   "notes": zod.string().max(createScheduleBodyNotesMax),
+  "location": zod.union([zod.object({
+  "name": zod.string().min(1).max(createScheduleBodyLocationOneNameMax),
+  "latitude": zod.number().min(createScheduleBodyLocationOneLatitudeMin).max(createScheduleBodyLocationOneLatitudeMax),
+  "longitude": zod.number().min(createScheduleBodyLocationOneLongitudeMin).max(createScheduleBodyLocationOneLongitudeMax),
+  "details": zod.string().max(createScheduleBodyLocationOneDetailsMax).optional()
+}),zod.null()]).optional().describe('Optional override; omitted uses the job default, null means no location.'),
   "noteEntries": zod.array(zod.object({
   "id": zod.string().min(1).max(createScheduleBodyNoteEntriesItemIdMax),
   "phase": zod.enum(['before', 'during', 'after', 'legacy']),
@@ -1616,6 +1848,16 @@ export const updateScheduleBodyNameMax = 100;
 export const updateScheduleBodyEndsOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const updateScheduleBodyNotesMax = 5000;
 
+export const updateScheduleBodyLocationOneNameMax = 200;
+
+export const updateScheduleBodyLocationOneLatitudeMin = -90;
+export const updateScheduleBodyLocationOneLatitudeMax = 90;
+
+export const updateScheduleBodyLocationOneLongitudeMin = -180;
+export const updateScheduleBodyLocationOneLongitudeMax = 180;
+
+export const updateScheduleBodyLocationOneDetailsMax = 1000;
+
 export const updateScheduleBodyNoteEntriesItemIdMax = 100;
 
 export const updateScheduleBodyNoteEntriesItemTextMax = 5000;
@@ -1632,6 +1874,13 @@ export const UpdateScheduleBody = zod.object({
   "endsOn": zod.string().regex(updateScheduleBodyEndsOnRegExp).nullish(),
   "endsAt": zod.string().nullish(),
   "notes": zod.string().max(updateScheduleBodyNotesMax).optional(),
+  "location": zod.union([zod.object({
+  "name": zod.string().min(1).max(updateScheduleBodyLocationOneNameMax),
+  "latitude": zod.number().min(updateScheduleBodyLocationOneLatitudeMin).max(updateScheduleBodyLocationOneLatitudeMax),
+  "longitude": zod.number().min(updateScheduleBodyLocationOneLongitudeMin).max(updateScheduleBodyLocationOneLongitudeMax),
+  "details": zod.string().max(updateScheduleBodyLocationOneDetailsMax).optional()
+}),zod.null()]).optional().describe('Optional override; omitted uses the job default, null means no location.'),
+  "useJobDefaultLocation": zod.boolean().optional().describe('Clear a prior override and inherit the job\'s current default. Do not combine with location.'),
   "noteEntries": zod.array(zod.object({
   "id": zod.string().min(1).max(updateScheduleBodyNoteEntriesItemIdMax),
   "phase": zod.enum(['before', 'during', 'after', 'legacy']),
@@ -1680,6 +1929,16 @@ export const createPlannedSessionBodyNoteEntriesItemTextMax = 5000;
 
 export const createPlannedSessionBodyNoteEntriesMax = 100;
 
+export const createPlannedSessionBodyLocationOneNameMax = 200;
+
+export const createPlannedSessionBodyLocationOneLatitudeMin = -90;
+export const createPlannedSessionBodyLocationOneLatitudeMax = 90;
+
+export const createPlannedSessionBodyLocationOneLongitudeMin = -180;
+export const createPlannedSessionBodyLocationOneLongitudeMax = 180;
+
+export const createPlannedSessionBodyLocationOneDetailsMax = 1000;
+
 
 
 export const CreatePlannedSessionBody = zod.object({
@@ -1693,7 +1952,13 @@ export const CreatePlannedSessionBody = zod.object({
   "id": zod.string().min(1).max(createPlannedSessionBodyNoteEntriesItemIdMax),
   "phase": zod.enum(['before', 'during', 'after', 'legacy']),
   "text": zod.string().min(1).max(createPlannedSessionBodyNoteEntriesItemTextMax)
-})).max(createPlannedSessionBodyNoteEntriesMax).optional()
+})).max(createPlannedSessionBodyNoteEntriesMax).optional(),
+  "location": zod.union([zod.object({
+  "name": zod.string().min(1).max(createPlannedSessionBodyLocationOneNameMax),
+  "latitude": zod.number().min(createPlannedSessionBodyLocationOneLatitudeMin).max(createPlannedSessionBodyLocationOneLatitudeMax),
+  "longitude": zod.number().min(createPlannedSessionBodyLocationOneLongitudeMin).max(createPlannedSessionBodyLocationOneLongitudeMax),
+  "details": zod.string().max(createPlannedSessionBodyLocationOneDetailsMax).optional()
+}),zod.null()]).optional()
 })
 
 export const CreatePlannedSessionResponse = zod.object({
@@ -1713,6 +1978,16 @@ export const updatePlannedSessionBodyNoteEntriesItemTextMax = 5000;
 
 export const updatePlannedSessionBodyNoteEntriesMax = 100;
 
+export const updatePlannedSessionBodyLocationOneNameMax = 200;
+
+export const updatePlannedSessionBodyLocationOneLatitudeMin = -90;
+export const updatePlannedSessionBodyLocationOneLatitudeMax = 90;
+
+export const updatePlannedSessionBodyLocationOneLongitudeMin = -180;
+export const updatePlannedSessionBodyLocationOneLongitudeMax = 180;
+
+export const updatePlannedSessionBodyLocationOneDetailsMax = 1000;
+
 
 
 export const UpdatePlannedSessionBody = zod.object({
@@ -1726,7 +2001,14 @@ export const UpdatePlannedSessionBody = zod.object({
   "id": zod.string().min(1).max(updatePlannedSessionBodyNoteEntriesItemIdMax),
   "phase": zod.enum(['before', 'during', 'after', 'legacy']),
   "text": zod.string().min(1).max(updatePlannedSessionBodyNoteEntriesItemTextMax)
-})).max(updatePlannedSessionBodyNoteEntriesMax).optional()
+})).max(updatePlannedSessionBodyNoteEntriesMax).optional(),
+  "location": zod.union([zod.object({
+  "name": zod.string().min(1).max(updatePlannedSessionBodyLocationOneNameMax),
+  "latitude": zod.number().min(updatePlannedSessionBodyLocationOneLatitudeMin).max(updatePlannedSessionBodyLocationOneLatitudeMax),
+  "longitude": zod.number().min(updatePlannedSessionBodyLocationOneLongitudeMin).max(updatePlannedSessionBodyLocationOneLongitudeMax),
+  "details": zod.string().max(updatePlannedSessionBodyLocationOneDetailsMax).optional()
+}),zod.null()]).optional(),
+  "useJobDefaultLocation": zod.boolean().optional().describe('Clear a prior override and inherit the job\'s current default. Do not combine with location.')
 })
 
 export const UpdatePlannedSessionResponse = zod.object({
@@ -1755,6 +2037,16 @@ export const confirmPlannedSessionBodyNoteEntriesItemTextMax = 5000;
 
 export const confirmPlannedSessionBodyNoteEntriesMax = 100;
 
+export const confirmPlannedSessionBodyLocationOneNameMax = 200;
+
+export const confirmPlannedSessionBodyLocationOneLatitudeMin = -90;
+export const confirmPlannedSessionBodyLocationOneLatitudeMax = 90;
+
+export const confirmPlannedSessionBodyLocationOneLongitudeMin = -180;
+export const confirmPlannedSessionBodyLocationOneLongitudeMax = 180;
+
+export const confirmPlannedSessionBodyLocationOneDetailsMax = 1000;
+
 
 
 export const ConfirmPlannedSessionBody = zod.object({
@@ -1767,6 +2059,12 @@ export const ConfirmPlannedSessionBody = zod.object({
   "phase": zod.enum(['before', 'during', 'after', 'legacy']),
   "text": zod.string().min(1).max(confirmPlannedSessionBodyNoteEntriesItemTextMax)
 })).max(confirmPlannedSessionBodyNoteEntriesMax).optional(),
+  "location": zod.union([zod.object({
+  "name": zod.string().min(1).max(confirmPlannedSessionBodyLocationOneNameMax),
+  "latitude": zod.number().min(confirmPlannedSessionBodyLocationOneLatitudeMin).max(confirmPlannedSessionBodyLocationOneLatitudeMax),
+  "longitude": zod.number().min(confirmPlannedSessionBodyLocationOneLongitudeMin).max(confirmPlannedSessionBodyLocationOneLongitudeMax),
+  "details": zod.string().max(confirmPlannedSessionBodyLocationOneDetailsMax).optional()
+}),zod.null()]).optional(),
   "dontAskAgain": zod.boolean().optional().describe('For a repeating schedule')
 })
 

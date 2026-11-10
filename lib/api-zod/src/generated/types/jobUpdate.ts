@@ -8,6 +8,7 @@
 import type { DateEligibility } from './dateEligibility';
 import type { JobUpdateGoalMode } from './jobUpdateGoalMode';
 import type { JobUpdateKind } from './jobUpdateKind';
+import type { Place } from './place';
 
 export interface JobUpdate {
   /**
@@ -24,6 +25,7 @@ export interface JobUpdate {
   parentIds?: string[];
   trackDirect?: boolean;
   clockInEnabled?: boolean;
+  defaultLocation?: Place | null;
   eligibility?: DateEligibility;
   goalMode?: JobUpdateGoalMode;
   archived?: boolean;

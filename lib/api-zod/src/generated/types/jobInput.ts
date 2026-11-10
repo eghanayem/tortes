@@ -8,6 +8,7 @@
 import type { DateEligibility } from './dateEligibility';
 import type { JobInputGoalMode } from './jobInputGoalMode';
 import type { JobInputKind } from './jobInputKind';
+import type { Place } from './place';
 
 export interface JobInput {
   /**
@@ -24,6 +25,7 @@ export interface JobInput {
   parentIds?: string[];
   trackDirect?: boolean;
   clockInEnabled?: boolean;
+  defaultLocation?: Place | null;
   eligibility?: DateEligibility;
   goalMode: JobInputGoalMode;
 }

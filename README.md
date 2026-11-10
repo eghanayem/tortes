@@ -7,9 +7,11 @@ Tortes helps people plan and understand how they spend their time. Jobs can be o
 - Create jobs and nested sub-jobs, describe their purpose, and organize shared time across parents.
 - Track timed sessions, checkbox habits, and counted completions.
 - Set flexible goals and review progress over time.
+- Set an optional job location, override it for planned or scheduled work, and add location details only with a named place.
 - Plan one-off events or repeating schedules. Past planned events can be reviewed, corrected, saved as actual sessions, deferred, or deleted.
-- View sessions and plans in the in-app calendar. Planned events can be published before they happen, with a separate calendar-publication setting for each event or scheduled occurrence.
-- Connect a user's own Google Calendar or use an iCalendar (`.ics`) snapshot or private subscription feed. External calendar edits never change Tortes records; Tortes restores edits to its managed event fields and preserves calendar-only locations. Empty note phases are omitted and multiple notes in a phase are numbered.
+- View sessions and plans in the in-app calendar and map. The map groups items at matching coordinates and shows completed sessions, pending plans, and finite upcoming occurrences for repeating schedules.
+- Connect a user's own Google Calendar or use an iCalendar (`.ics`) snapshot or private subscription feed. External calendar edits never change Tortes records; Tortes restores edits to its managed event fields and preserves calendar-only locations only when Tortes has no location. Empty note phases are omitted and multiple notes in a phase are numbered.
+- Planned events can be published before they happen, with a separate calendar-publication setting for each event or scheduled occurrence.
 - Permanently delete an account and its Tortes data. Future and planned Google Calendar events are removed; users choose whether completed events are removed or kept.
 - Account deletion revokes private iCalendar feeds, but calendar apps may retain cached copies. Unclaimed browser-only history remains separate from the account.
 

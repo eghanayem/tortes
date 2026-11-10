@@ -13,6 +13,7 @@ import {
 import { dayKey, validDay } from "../lib/tracker-time";
 import { validateRecurrence } from "../lib/recurrence";
 import { validateEligibility, goalEligibleOn } from "../lib/date-eligibility";
+import { normalizePlace, effectiveLocation } from "../lib/location-model";
 
 export type MutationRegistrar = <T>(
   method: "post" | "patch" | "put" | "delete", path: string, schema: { parse: (input: unknown) => T },
@@ -28,6 +29,7 @@ export function installJobRoutes(mutate: MutationRegistrar): void {
     records.jobs!.push({
       ...input, id, name: checkName(input.name), color: checkColor(input.color),
       description: input.description?.trim() ?? "",
+      defaultLocation: normalizePlace(input.defaultLocation),
       parentIds: parents, parentId: parents[0] ?? null, trackDirect: input.trackDirect ?? true,
       clockInEnabled: input.clockInEnabled ?? true, goalMode: "all",
       createdAt: now, archivedAt: null,
@@ -60,6 +62,7 @@ export function installJobRoutes(mutate: MutationRegistrar): void {
     }
     if (input.name !== undefined) job.name = checkName(input.name);
     if (input.description !== undefined) job.description = input.description.trim();
+    if (input.defaultLocation !== undefined) job.defaultLocation = normalizePlace(input.defaultLocation) ?? null;
     if (input.eligibility !== undefined) {
       validateEligibility(input.eligibility);
       job.eligibility = input.eligibility;
@@ -353,6 +356,7 @@ function makeEntrySession(records: Records, jobId: string, label: string, start:
   return {
     id: randomUUID(), activityId: jobId, start, end, task: label, notes: "", afterNotes: "",
     noteEntries: [], notesRevision: 0, kind: job.kind, groupId: null, source: "manual" as const,
+    location: effectiveLocation(records, jobId, undefined),
     jobPath: sessionJobPath(records, jobId), jobEdges: sessionJobEdges(records, jobId),
   };
 }

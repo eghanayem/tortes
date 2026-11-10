@@ -12,6 +12,7 @@ import {
 } from "../lib/tracker-records";
 import { assertNoPlannedOverlap, recordPlannedSession, savePlannedSession, validatePlanRange } from "../lib/planned-sessions";
 import { validateNotes } from "../lib/session-notes";
+import { effectiveLocation, normalizePlace } from "../lib/location-model";
 
 function findPlan(records: Records, id: string): PlannedSessionRecord {
   const plan = records.plannedSessions?.find(item => item.id === id);
@@ -40,6 +41,7 @@ export function installPlannedSessionRoutes(mutate: MutationRegistrar): void {
       name: checkName(input.name),
       ...range,
       noteEntries: structuredClone(noteEntries),
+      location: normalizePlace(input.location),
       askForReview: input.askForReview ?? true,
       publishToCalendar: input.publishToCalendar ?? true,
       status: "planned",
@@ -57,10 +59,13 @@ export function installPlannedSessionRoutes(mutate: MutationRegistrar): void {
     requireValue(["planned", "needs_review"].includes(plan.status),
       "Only a pending planned event can be edited here. Edit saved sessions from Sessions.", 409);
     if (plan.kind === "schedule") {
-      requireValue(input.publishToCalendar !== undefined &&
-        Object.keys(input).every(key => key === "publishToCalendar"),
-      "A scheduled occurrence only allows its calendar publication setting to be edited here.", 409);
-      plan.publishToCalendar = input.publishToCalendar;
+      requireValue(!(input.useJobDefaultLocation && input.location !== undefined),
+        "Choose the job default or a specific location, not both.");
+      requireValue(Object.keys(input).every(key => key === "publishToCalendar" || key === "location" || key === "useJobDefaultLocation"),
+      "A scheduled occurrence only allows its location and calendar publication settings to be edited here.", 409);
+      if (input.publishToCalendar !== undefined) plan.publishToCalendar = input.publishToCalendar;
+      if (input.useJobDefaultLocation) delete plan.location;
+      else if (input.location !== undefined) plan.location = normalizePlace(input.location) ?? null;
       return;
     }
     const jobId = input.jobId ?? plan.jobId;
@@ -69,6 +74,8 @@ export function installPlannedSessionRoutes(mutate: MutationRegistrar): void {
     const range = validateNewRange(records, input.start ?? plan.start, input.end ?? plan.end, plan.id);
     const noteEntries = input.noteEntries ?? plan.noteEntries;
     validateNotes(noteEntries);
+    requireValue(!(input.useJobDefaultLocation && input.location !== undefined),
+      "Choose the job default or a specific location, not both.");
     plan.jobId = jobId;
     if (input.name !== undefined) plan.name = checkName(input.name);
     plan.start = range.start;
@@ -76,6 +83,8 @@ export function installPlannedSessionRoutes(mutate: MutationRegistrar): void {
     plan.noteEntries = structuredClone(noteEntries);
     if (input.askForReview !== undefined) plan.askForReview = input.askForReview;
     if (input.publishToCalendar !== undefined) plan.publishToCalendar = input.publishToCalendar;
+    if (input.useJobDefaultLocation) delete plan.location;
+    else if (input.location !== undefined) plan.location = normalizePlace(input.location) ?? null;
     if (plan.status === "needs_review" && Date.parse(plan.end) > Date.now()) plan.status = "planned";
     plan.lastIssue = null;
   });
@@ -105,6 +114,7 @@ export function installPlannedSessionRoutes(mutate: MutationRegistrar): void {
       start: input.start,
       end: input.end,
       noteEntries: input.noteEntries ?? plan.noteEntries,
+      location: input.location,
     });
   });
 

@@ -2,6 +2,7 @@ import type { PlannedSessionRecord, Records, SessionRecord } from "./tracker-rec
 import { assertNoOverlap, requireValue, TrackerError } from "./tracker-records";
 import { sessionJobEdges, sessionJobPath } from "./jobs-model";
 import { notesProjection, validateNotes } from "./session-notes";
+import { effectiveLocation, plannedLocation } from "./location-model";
 
 export function validatePlanRange(start: string, end: string, now = Date.now(), allowFuture = true): void {
   const begin = Date.parse(start), finish = Date.parse(end);
@@ -20,7 +21,8 @@ export function assertNoPlannedOverlap(records: Records, start: number, end: num
 }
 
 function createSession(records: Records, plan: PlannedSessionRecord, jobId: string, name: string,
-  start: string, end: string, noteEntries: PlannedSessionRecord["noteEntries"], now: number): SessionRecord {
+  start: string, end: string, noteEntries: PlannedSessionRecord["noteEntries"],
+  location: SessionRecord["location"], now: number): SessionRecord {
   validatePlanRange(start, end, now, false);
   const begin = Date.parse(start), finish = Date.parse(end);
   assertNoOverlap(records, begin, finish);
@@ -46,6 +48,7 @@ function createSession(records: Records, plan: PlannedSessionRecord, jobId: stri
     scheduleId: plan.scheduleId,
     plannedSessionId: plan.id,
     publishToCalendar: plan.publishToCalendar,
+    location,
     ...(plan.occurrenceIndex === null ? {} : { scheduleOccurrenceIndex: plan.occurrenceIndex }),
     jobPath: sessionJobPath(records, activity.id),
     jobEdges: sessionJobEdges(records, activity.id),
@@ -65,6 +68,7 @@ export function savePlannedSession(
     start: string;
     end: string;
     noteEntries: PlannedSessionRecord["noteEntries"];
+    location?: PlannedSessionRecord["location"];
   },
   now = Date.now(),
 ): SessionRecord {
@@ -73,12 +77,16 @@ export function savePlannedSession(
   const start = correction?.start ?? plan.start;
   const end = correction?.end ?? plan.end;
   const noteEntries = correction?.noteEntries ?? plan.noteEntries;
-  const session = createSession(records, plan, jobId, name, start, end, noteEntries, now);
+  const location = correction?.location !== undefined
+    ? effectiveLocation(records, jobId, correction.location)
+    : plannedLocation(records, plan);
+  const session = createSession(records, plan, jobId, name, start, end, noteEntries, location, now);
   plan.jobId = jobId;
   plan.name = name;
   plan.start = session.start;
   plan.end = session.end!;
   plan.noteEntries = structuredClone(noteEntries);
+  plan.location = structuredClone(session.location ?? null);
   plan.status = status;
   plan.sessionId = session.id;
   plan.lastIssue = null;

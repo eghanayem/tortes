@@ -5,6 +5,7 @@
  * Tortes personal time tracking API
  * OpenAPI spec version: 0.1.0
  */
+import type { Place } from './place';
 import type { Recurrence } from './recurrence';
 import type { SessionNote } from './sessionNote';
 
@@ -40,6 +41,8 @@ export interface ScheduleInput {
   endsAt?: string | null;
   /** @maxLength 5000 */
   notes: string;
+  /** Optional override; omitted uses the job default, null means no location. */
+  location?: Place | null;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
 }

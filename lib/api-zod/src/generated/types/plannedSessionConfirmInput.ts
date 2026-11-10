@@ -5,6 +5,7 @@
  * Tortes personal time tracking API
  * OpenAPI spec version: 0.1.0
  */
+import type { Place } from './place';
 import type { SessionNote } from './sessionNote';
 
 export interface PlannedSessionConfirmInput {
@@ -18,6 +19,7 @@ export interface PlannedSessionConfirmInput {
   end: string;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
+  location?: Place | null;
   /** For a repeating schedule */
   dontAskAgain?: boolean;
 }

@@ -1,0 +1,148 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'wouter';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { ArrowUpRight, LocateFixed, MapPin, RefreshCw } from 'lucide-react';
+import { getGetMapViewQueryKey, useGetMapView, type MapItem } from '@workspace/api-client-react';
+import { Button } from '@/components/ui/button';
+import { ErrorPage, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
+import { usePageMeta } from '@/lib/steady';
+
+type PlaceGroup = { key: string; latitude: number; longitude: number; items: MapItem[]; name: string };
+
+const kindLabel: Record<MapItem['kind'], string> = { session: 'Session', planned: 'Planned', scheduled: 'Scheduled' };
+const kindTone: Record<MapItem['kind'], string> = {
+  session: 'bg-primary/10 text-primary',
+  planned: 'bg-chart-2/15 text-accent-foreground',
+  scheduled: 'bg-chart-4/15 text-foreground',
+};
+
+function formatMoment(value: string) {
+  return new Date(value).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function MapCanvas({ groups, selectedKey, onSelect }: { groups: PlaceGroup[]; selectedKey: string | null; onSelect: (key: string) => void }) {
+  const element = useRef<HTMLDivElement>(null);
+  const map = useRef<L.Map | null>(null);
+  const markers = useRef<L.LayerGroup | null>(null);
+  const previousGroups = useRef<PlaceGroup[] | null>(null);
+
+  useEffect(() => {
+    if (!element.current || map.current) return;
+    const instance = L.map(element.current, { zoomControl: false, scrollWheelZoom: true }).setView([20, 0], 2);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>',
+    }).addTo(instance);
+    L.control.zoom({ position: 'bottomright' }).addTo(instance);
+    markers.current = L.layerGroup().addTo(instance);
+    map.current = instance;
+    return () => { instance.remove(); map.current = null; markers.current = null; };
+  }, []);
+
+  useEffect(() => {
+    const instance = map.current;
+    const layer = markers.current;
+    if (!instance || !layer) return;
+    layer.clearLayers();
+    groups.forEach((group) => {
+      const active = group.key === selectedKey;
+      const markerIcon = L.divIcon({
+        className: 'tortes-marker-host',
+        html: `<span class="tortes-marker${active ? ' tortes-marker-active' : ''}"><span>${group.items.length > 1 ? group.items.length : ''}</span></span>`,
+        iconSize: [38, 46],
+        iconAnchor: [19, 42],
+      });
+      L.marker([group.latitude, group.longitude], { icon: markerIcon, title: `${group.name}${group.items.length > 1 ? ` · ${group.items.length} items` : ''}` })
+        .on('click', () => onSelect(group.key))
+        .addTo(layer);
+    });
+    if (previousGroups.current !== groups) {
+      if (groups.length === 1) instance.setView([groups[0].latitude, groups[0].longitude], Math.max(instance.getZoom(), 12), { animate: true });
+      else if (groups.length > 1) instance.fitBounds(L.latLngBounds(groups.map((group) => [group.latitude, group.longitude] as L.LatLngTuple)), { padding: [48, 48], maxZoom: 13, animate: true });
+      previousGroups.current = groups;
+    }
+  }, [groups, onSelect, selectedKey]);
+
+  return <div ref={element} className="h-[48vh] min-h-[360px] w-full overflow-hidden rounded-2xl md:h-[min(70vh,760px)]" aria-label="Map of saved places" data-testid="map-canvas" />;
+}
+
+export default function MapPage() {
+  usePageMeta('Map', 'See sessions and plans connected to places you have saved.');
+  const query = useGetMapView({ query: { queryKey: getGetMapViewQueryKey() } });
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const groups = useMemo<PlaceGroup[]>(() => {
+    const byCoordinate = new Map<string, PlaceGroup>();
+    for (const item of query.data?.items ?? []) {
+      const key = `${item.location.latitude},${item.location.longitude}`;
+      const existing = byCoordinate.get(key);
+      if (existing) existing.items.push(item);
+      else byCoordinate.set(key, { key, latitude: item.location.latitude, longitude: item.location.longitude, items: [item], name: item.location.name });
+    }
+    return [...byCoordinate.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [query.data?.items]);
+  const stableSelect = useCallback((key: string) => setSelectedKey(key), []);
+  const selected = groups.find((group) => group.key === selectedKey) ?? null;
+
+  if (query.isLoading) return <LoadingPage />;
+  if (!query.data) return <ErrorPage error={query.error} onRetry={() => query.refetch()} />;
+
+  return <div>
+    <PageHeader eyebrow="Places in your time" title="Map">
+      <Button variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching} data-testid="button-refresh-map"><RefreshCw /> {query.isFetching ? 'Updating…' : 'Refresh'}</Button>
+    </PageHeader>
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">A quiet view of the places connected to your recorded sessions and plans. Tortes uses only the locations you chose to save.</p>
+      <p className="text-xs text-muted-foreground" data-testid="text-map-horizon">Repeating occurrences shown through <span className="font-medium text-foreground">{new Date(query.data.recurringHorizonEnd).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })}</span></p>
+    </div>
+    {groups.length === 0 ? (
+      <Panel className="overflow-hidden">
+        <div className="grid min-h-[300px] place-items-center rounded-xl border border-dashed border-border bg-[radial-gradient(ellipse_at_center,hsl(var(--primary)/.07),transparent_70%)] px-6 text-center" data-testid="status-map-empty">
+          <div className="max-w-sm">
+            <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary"><MapPin className="size-5" /></span>
+            <h2 className="mt-4 font-display text-2xl">Your map begins with a place</h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Add a place to a job, a session, or something on your calendar. Located items will find their way here; nothing is inferred from your device.</p>
+            <Button asChild className="mt-5"><Link href="/jobs" data-testid="link-map-add-place">Visit jobs <ArrowUpRight /></Link></Button>
+          </div>
+        </div>
+      </Panel>
+    ) : (
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,.8fr)]">
+        <Panel className="overflow-hidden p-2 sm:p-3">
+          <MapCanvas groups={groups} selectedKey={selectedKey} onSelect={stableSelect} />
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-3 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5"><LocateFixed className="size-3.5 text-primary" />{groups.length} places · {query.data.items.length} located items</span>
+            <span>Map tiles &copy; OpenStreetMap contributors</span>
+          </div>
+        </Panel>
+        <Panel className="min-h-72">
+          <h2 className="font-display text-2xl font-medium">{selected ? selected.name : 'Choose a place'}</h2>
+          <p className="mt-1 text-xs text-muted-foreground">{selected ? `${selected.latitude.toFixed(5)}, ${selected.longitude.toFixed(5)}` : 'Select a marker to see what happened there.'}</p>
+          {selected ? (
+            <>
+              <div className="mb-3 flex items-center gap-2 rounded-xl bg-muted/60 px-3 py-2 text-xs text-muted-foreground" data-testid="status-selected-location">
+                <MapPin className="size-4 shrink-0 text-primary" /><span className="min-w-0 truncate">{selected.name}</span><span className="ml-auto shrink-0 font-mono tabular">{selected.items.length}</span>
+              </div>
+              <ul className="divide-y divide-border">
+                {selected.items.slice().sort((a, b) => b.start.localeCompare(a.start)).map((item) => (
+                  <li key={`${item.kind}-${item.id}`} className="py-3" data-testid={`row-map-item-${item.id}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 text-sm font-medium">{item.name}</p>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${kindTone[item.kind]}`}>{kindLabel[item.kind]}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">{formatMoment(item.start)}{item.end ? ` – ${new Date(item.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}</p>
+                    {item.location.details && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{item.location.details}</p>}
+                    {item.kind === 'session' && item.sessionId && <Link href="/sessions" className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline" data-testid={`link-map-session-${item.sessionId}`}>Open sessions <ArrowUpRight className="size-3" /></Link>}
+                    {item.kind !== 'session' && <p className="mt-2 text-[11px] text-muted-foreground">{item.kind === 'scheduled' ? 'Repeating occurrence' : 'Planned event'}{item.occurrenceIndex != null ? ` · occurrence ${item.occurrenceIndex + 1}` : ''}</p>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <div className="grid min-h-48 place-items-center rounded-xl border border-dashed border-border px-5 text-center text-sm text-muted-foreground" data-testid="status-map-unselected">Tap a marker to open its saved items.</div>
+          )}
+        </Panel>
+      </div>
+    )}
+  </div>;
+}

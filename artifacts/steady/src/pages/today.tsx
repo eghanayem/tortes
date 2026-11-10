@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ArrowRightLeft, Check, CornerDownRight, Play, Plus, Square, X } from 'lucide-react';
 import { Link } from 'wouter';
 import { useUser } from '@clerk/react';
-import type { Goal, Job, SessionNote, TrackerState } from '@workspace/api-client-react';
+import type { Goal, Job, Place, SessionNote, TrackerState } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ConflictNotice, NoteListEditor, NotesView, cleanNotes, isConflict, notesKey, validateNotes } from '@/components/steady/notes';
 import { JobDialog, JobSelect, Memberships, StatusPill } from '@/components/steady/job-bits';
 import { HistoryOffer } from '@/components/steady/history-offer';
+import { PlaceEditor } from '@/components/steady/place-editor';
 import { RoutineSelector } from '@/components/steady/routines';
 import { BreakTimer } from '@/components/steady/break-timer';
 import { Dot, ErrorPage, FormError, LoadingPage, PageHeader, Panel, useNow } from '@/components/steady/bits';
@@ -134,6 +135,7 @@ function TimerPanel({
   const [switching, setSwitching] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [recentSessionId, setRecentSessionId] = useState('');
+  const [location, setLocation] = useState<Place | null | undefined>(undefined);
 
   // During-notes draft for the running session; never overwritten by polling while dirty.
   const allSaved = active?.noteEntries ?? [];
@@ -193,11 +195,12 @@ function TimerPanel({
   };
 
   const reset = () => {
-    setTask(''); setBeforeNotes([]); setSwitching(false); setFormError(null); setRecentSessionId('');
+    setTask(''); setBeforeNotes([]); setSwitching(false); setFormError(null); setRecentSessionId(''); setLocation(undefined);
     if (activityId) onTimeGoalChange(activityId, null);
   };
   const reuseRecent = (session: RecentSession) => {
     setActivityId(session.activityId);
+    setLocation(session.location ?? null);
     if (selectedTimeGoal?.jobId !== session.activityId) onTimeGoalChange(session.activityId, null);
     setTask(session.task ?? '');
     setBeforeNotes((session.noteEntries ?? []).filter((note) => note.phase === 'before')
@@ -230,6 +233,7 @@ function TimerPanel({
 
   const start = () => {
     if (!activityId) return;
+    if (location && (!location.name.trim() || !Number.isFinite(location.latitude) || location.latitude < -90 || location.latitude > 90 || !Number.isFinite(location.longitude) || location.longitude < -180 || location.longitude > 180)) return setFormError('Finish entering a valid place, or choose no location.');
     const clean = cleanNotes(beforeNotes);
     const err = validateNotes(clean);
     if (err) return setFormError(err);
@@ -238,7 +242,7 @@ function TimerPanel({
       : selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes * 60 : undefined;
     if (targetSeconds) primeSessionGoalAudio();
     actions.startTimer.mutate(
-      { data: { activityId, task: task.trim() || undefined, notes: '', noteEntries: clean, targetSeconds,
+      { data: { activityId, task: task.trim() || undefined, notes: '', noteEntries: clean, targetSeconds, ...(location !== undefined ? { location } : {}),
         ...(routineId ? { routineId } : {}) } },
       { onSuccess: () => { reset(); notify.ok('Clocked in'); }, onError: (e) => setFormError(errMsg(e)) },
     );
@@ -256,6 +260,7 @@ function TimerPanel({
   };
   const doSwitch = () => {
     if (!active || !activityId || blockIfDirty()) return;
+    if (location && (!location.name.trim() || !Number.isFinite(location.latitude) || location.latitude < -90 || location.latitude > 90 || !Number.isFinite(location.longitude) || location.longitude < -180 || location.longitude > 180)) return setFormError('Finish entering a valid place, or choose no location.');
     if (cleanNotes(afterNotes).length) return setFormError('Your after notes belong to the current session. Clock out to save them, or remove them before switching.');
     const clean = cleanNotes(beforeNotes);
     const err = validateNotes(clean);
@@ -265,7 +270,7 @@ function TimerPanel({
       : selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes * 60 : undefined;
     if (targetSeconds) primeSessionGoalAudio();
     actions.switchTimer.mutate(
-      { data: { activityId, task: task.trim() || undefined, notes: '', noteEntries: clean, expectedActiveId: active.id, targetSeconds,
+      { data: { activityId, task: task.trim() || undefined, notes: '', noteEntries: clean, expectedActiveId: active.id, targetSeconds, ...(location !== undefined ? { location } : {}),
         ...(routineId ? { routineId } : {}) } },
       { onSuccess: () => { reset(); notify.ok('Switched', 'Previous session saved with its notes; new one started at the same moment.'); }, onError: (e) => setFormError(errMsg(e)) },
     );
@@ -384,6 +389,7 @@ function TimerPanel({
                 <div className="sm:col-span-2"><RecentSessionSelect data={data} excludeActivityId={active.activityId} value={recentSessionId} onChange={setRecentSessionId} onSelect={reuseRecent} /></div>
                 <JobSelect jobs={data.jobs} exclude={active.activityId} value={activityId} onChange={(id) => {
                   setActivityId(id); setRecentSessionId('');
+                   setLocation(undefined);
                   if (selectedTimeGoal?.jobId !== id) onTimeGoalChange(id, null);
                 }} clockInOnly testId="select-switch-job" />
                 <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Session label (optional)" maxLength={500} data-testid="input-switch-task" />
@@ -395,6 +401,7 @@ function TimerPanel({
               ) : <SessionGoalPicker job={data.jobs.find((job) => job.id === activityId)} presets={data.sessionGoalPresets?.[activityId] ?? []}
                 weekStartsOn={data.weekStartsOn ?? 0} selectedMinutes={selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes : null}
                 onChange={(minutes) => onTimeGoalChange(activityId, minutes)} disabled={busy} testIdPrefix="switch" />}
+              <PlaceEditor value={location} onChange={setLocation} allowInherit inheritedName="job default" idBase="clock-in-location" disabled={busy} />
               <NoteListEditor notes={beforeNotes} onChange={setBeforeNotes} phases={['before']} addable={['before']} idBase="switch-before" disabled={busy} />
               <FormError message={formError} />
               <div className="flex gap-2">
@@ -423,6 +430,7 @@ function TimerPanel({
                 <div className="sm:col-span-2"><RecentSessionSelect data={data} value={recentSessionId} onChange={setRecentSessionId} onSelect={reuseRecent} /></div>
                 <JobSelect jobs={data.jobs} value={activityId} onChange={(id) => {
                   setActivityId(id); setRecentSessionId('');
+                  setLocation(undefined);
                   if (selectedTimeGoal?.jobId !== id) onTimeGoalChange(id, null);
                 }} clockInOnly testId="select-start-job" />
                 <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Session label (optional)" maxLength={500} data-testid="input-start-task" />
@@ -434,6 +442,7 @@ function TimerPanel({
               ) : <SessionGoalPicker job={data.jobs.find((job) => job.id === activityId)} presets={data.sessionGoalPresets?.[activityId] ?? []}
                 weekStartsOn={data.weekStartsOn ?? 0} selectedMinutes={selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes : null}
                 onChange={(minutes) => onTimeGoalChange(activityId, minutes)} disabled={busy} testIdPrefix="start" />}
+              <PlaceEditor value={location} onChange={setLocation} allowInherit inheritedName="job default" idBase="clock-in-location" disabled={busy} />
               <NoteListEditor notes={beforeNotes} onChange={setBeforeNotes} phases={['before']} addable={['before']} idBase="start-before" disabled={busy} />
               <p className="text-xs text-muted-foreground">During notes can be added once the timer is running; after notes when you clock out.</p>
               <FormError message={formError} />

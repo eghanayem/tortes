@@ -10,7 +10,7 @@ import {
   CreateHabitBody, UpdateHabitBody, UpdateHabitParams,
   CreateSessionBody, UpdateSessionBody, UpdateSessionParams, DeleteSessionParams,
   StartTimerBody, StopTimerBody, SwitchTimerBody, CreateActivityResponse, UpdatePreferencesBody,
-  UpdateSessionNotesBody, UpdateSessionNotesParams,
+  UpdateSessionNotesBody, UpdateSessionNotesParams, GetMapViewResponse,
 } from "@workspace/api-zod";
 import {
   type Records, initialRecords, activityById, validateGroup, activeSession,
@@ -31,6 +31,8 @@ import { initializeSessionGoalPresets, setSessionGoalPresets } from "../lib/sess
 import { initializeFocusTracking, recordCompletedWorkBlock } from "../lib/focus-routines";
 import { appendAfterNotes, clockInNotes, migrateNotes, migrateRecordNotes, notesProjection, replaceSessionNotes, validateNotes, type Note } from "../lib/session-notes";
 import { accountWorkspaceId, ownerOf } from "../lib/account-identity";
+import { effectiveLocation, normalizePlace } from "../lib/location-model";
+import { mapView } from "../lib/map-view";
 
 const router: IRouter = Router();
 async function withRecords<T>(req: Request, res: Response, fn: (records: Records) => T, timezone = "UTC"): Promise<T> {
@@ -94,6 +96,11 @@ router.get("/steady/calendar/view", async (req, res): Promise<void> => {
     records, query.from, query.to, query.timezone,
   ), query.timezone);
   res.json(GetCalendarViewResponse.parse(view));
+});
+
+router.get("/steady/map", async (req, res): Promise<void> => {
+  const view = await withRecords(req, res, records => mapView(records));
+  res.json(GetMapViewResponse.parse(view));
 });
 
 // All writes run under the same row lock, and update the materialized daily
@@ -195,13 +202,16 @@ mutate("patch", "/steady/habits/:id", UpdateHabitBody, (records, input, req) => 
 mutate("post", "/steady/sessions", CreateSessionBody, (records, input) => {
   const activity = canTrackJob(records, input.activityId);
   validateSessionTimes(records, input.start, input.end);
-  const { expectedNotesRevision: _revision, ...fields } = input;
+  requireValue(!(input.useJobDefaultLocation && input.location !== undefined),
+    "Choose the job default or a specific location, not both.");
+  const { expectedNotesRevision: _revision, location: _location, useJobDefaultLocation: _useDefault, ...fields } = input;
   if (input.noteEntries) validateNotes(input.noteEntries);
   const session = {
     ...fields, id: randomUUID(), start: new Date(input.start).toISOString(), end: new Date(input.end).toISOString(),
     kind: activity.kind, groupId: null,
     source: "manual", afterNotes: input.afterNotes ?? "",
     notesRevision: 0,
+    location: effectiveLocation(records, activity.id, input.useJobDefaultLocation ? undefined : input.location),
     jobPath: sessionJobPath(records, activity.id),
     jobEdges: sessionJobEdges(records, activity.id),
   } as Records["sessions"][number];
@@ -234,7 +244,9 @@ mutate("patch", "/steady/sessions/:id", UpdateSessionBody, (records, input, req)
   }
   // Keep the historical focused/obligation and group classification unless
   // the correction explicitly assigns the work to a different activity.
-  const { noteEntries, expectedNotesRevision, notes, afterNotes, ...fields } = input;
+  const { noteEntries, expectedNotesRevision, notes, afterNotes, location, useJobDefaultLocation, ...fields } = input;
+  requireValue(!(useJobDefaultLocation && location !== undefined),
+    "Choose the job default or a specific location, not both.");
   if (noteEntries !== undefined) {
     replaceSessionNotes(session, noteEntries, expectedNotesRevision);
   } else {
@@ -248,6 +260,8 @@ mutate("patch", "/steady/sessions/:id", UpdateSessionBody, (records, input, req)
     jobPath: nextPath,
     jobEdges: sameActivity ? session.jobEdges : sessionJobEdges(records, activity.id),
   });
+  if (useJobDefaultLocation) session.location = effectiveLocation(records, activity.id, undefined);
+  else if (location !== undefined) session.location = normalizePlace(location) ?? null;
   if (linkedBreak) {
     linkedBreak.start = session.start;
     linkedBreak.end = session.end;
@@ -284,6 +298,7 @@ router.delete("/steady/sessions/:id", async (req, res): Promise<void> => {
 function beginSession(
   records: Records, activityId: string, now: string, task = "", notes = "",
   entries?: Note[], targetSeconds?: number, routineId?: string,
+  location?: NonNullable<Records["jobs"]>[number]["defaultLocation"] | null,
 ): void {
   canClockInJob(records, activityId);
   const activity = activityById(records, activityId);
@@ -308,6 +323,7 @@ function beginSession(
   records.sessions.push({
     id: randomUUID(), activityId, start: now, end: null, task, notes: "",
     noteEntries: clockInNotes(entries, notes), notesRevision: 0,
+    location: effectiveLocation(records, activity.id, location),
     source: "timer", afterNotes: "", sessionType: "work",
     ...(routine ? { routineId: routine.id, routineName: routine.name } : {}),
     ...(routineBlockIndex === undefined ? {} : { routineBlockIndex }),
@@ -322,7 +338,7 @@ mutate("post", "/steady/timer/start", StartTimerBody, (records, input) => {
   requireValue(!activeSession(records), "A session is already running. Switch activities or clock out first.", 409);
   const now = new Date().toISOString();
   assertNoOverlap(records, Date.parse(now), Infinity);
-  beginSession(records, input.activityId, now, input.task, input.notes, input.noteEntries, input.targetSeconds, input.routineId);
+  beginSession(records, input.activityId, now, input.task, input.notes, input.noteEntries, input.targetSeconds, input.routineId, input.location);
 });
 
 mutate("post", "/steady/timer/stop", StopTimerBody, (records, input) => {
@@ -346,7 +362,7 @@ mutate("post", "/steady/timer/switch", SwitchTimerBody, (records, input) => {
   const now = new Date().toISOString();
   recordCompletedWorkBlock(records, session, now);
   session.end = now;
-  beginSession(records, input.activityId, now, input.task, input.notes, input.noteEntries, input.targetSeconds, input.routineId);
+  beginSession(records, input.activityId, now, input.task, input.notes, input.noteEntries, input.targetSeconds, input.routineId, input.location);
 });
 
 router.use((error: unknown, req: Request, res: Response, _next: NextFunction) => {

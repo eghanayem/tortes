@@ -289,6 +289,26 @@ export interface Recurrence {
   anchor: string;
 }
 
+export interface Place {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  latitude: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  longitude: number;
+  /** @maxLength 1000 */
+  details?: string;
+}
+
 export interface ScheduleInput {
   jobId: string;
   /**
@@ -321,6 +341,8 @@ export interface ScheduleInput {
   endsAt?: string | null;
   /** @maxLength 5000 */
   notes: string;
+  /** Optional override; omitted uses the job default, null means no location. */
+  location?: Place | null;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
 }
@@ -343,6 +365,10 @@ export interface ScheduleUpdate {
   endsAt?: string | null;
   /** @maxLength 5000 */
   notes?: string;
+  /** Optional override; omitted uses the job default, null means no location. */
+  location?: Place | null;
+  /** Clear a prior override and inherit the job's current default. Do not combine with location. */
+  useJobDefaultLocation?: boolean;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
 }
@@ -383,6 +409,7 @@ export interface PlannedSessionInput {
   publishToCalendar?: boolean;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
+  location?: Place | null;
 }
 
 export interface PlannedSessionUpdate {
@@ -398,6 +425,9 @@ export interface PlannedSessionUpdate {
   publishToCalendar?: boolean;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
+  location?: Place | null;
+  /** Clear a prior override and inherit the job's current default. Do not combine with location. */
+  useJobDefaultLocation?: boolean;
 }
 
 export interface PlannedSessionConfirmInput {
@@ -411,6 +441,7 @@ export interface PlannedSessionConfirmInput {
   end: string;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
+  location?: Place | null;
   /** For a repeating schedule */
   dontAskAgain?: boolean;
 }
@@ -466,6 +497,7 @@ export interface PlannedSession {
   occurrenceIndex: number | null;
   /** @nullable */
   sessionId: string | null;
+  location?: Place | null;
   createdAt: string;
   /** @nullable */
   lastIssue: string | null;
@@ -534,6 +566,38 @@ export interface CalendarView {
   entries: CalendarEntry[];
 }
 
+export type MapItemKind = typeof MapItemKind[keyof typeof MapItemKind];
+
+
+export const MapItemKind = {
+  session: 'session',
+  planned: 'planned',
+  scheduled: 'scheduled',
+} as const;
+
+export interface MapItem {
+  id: string;
+  kind: MapItemKind;
+  jobId: string;
+  name: string;
+  start: string;
+  /** @nullable */
+  end: string | null;
+  location: Place;
+  sessionId?: string;
+  planId?: string;
+  scheduleId?: string;
+  /** @minimum 0 */
+  occurrenceIndex?: number;
+}
+
+export interface MapView {
+  items: MapItem[];
+  recurringHorizonEnd: string;
+  /** True if the recurring occurrence cap was reached before the horizon. */
+  recurringTruncated: boolean;
+}
+
 export interface SessionInput {
   activityId: string;
   start: string;
@@ -548,6 +612,9 @@ export interface SessionInput {
   noteEntries?: SessionNote[];
   /** @minimum 0 */
   expectedNotesRevision?: number;
+  location?: Place | null;
+  /** Snapshot the job's current default location instead of using the supplied location. */
+  useJobDefaultLocation?: boolean;
 }
 
 export type SessionKind = typeof SessionKind[keyof typeof SessionKind];
@@ -612,6 +679,7 @@ export interface Session {
   routineName?: string;
   /** @minimum 0 */
   routineBlockIndex?: number;
+  location?: Place | null;
 }
 
 export interface TimerInput {
@@ -631,6 +699,7 @@ export interface TimerInput {
   routineId?: string;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
+  location?: Place | null;
 }
 
 export interface TimerStopInput {
@@ -933,6 +1002,7 @@ export interface JobInput {
   parentIds?: string[];
   trackDirect?: boolean;
   clockInEnabled?: boolean;
+  defaultLocation?: Place | null;
   eligibility?: DateEligibility;
   goalMode: JobInputGoalMode;
 }
@@ -1299,6 +1369,7 @@ export interface JobUpdate {
   parentIds?: string[];
   trackDirect?: boolean;
   clockInEnabled?: boolean;
+  defaultLocation?: Place | null;
   eligibility?: DateEligibility;
   goalMode?: JobUpdateGoalMode;
   archived?: boolean;

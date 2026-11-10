@@ -5,6 +5,7 @@
  * Tortes personal time tracking API
  * OpenAPI spec version: 0.1.0
  */
+import type { Place } from './place';
 import type { SessionNote } from './sessionNote';
 
 export interface ScheduleUpdate {
@@ -25,6 +26,10 @@ export interface ScheduleUpdate {
   endsAt?: string | null;
   /** @maxLength 5000 */
   notes?: string;
+  /** Optional override; omitted uses the job default, null means no location. */
+  location?: Place | null;
+  /** Clear a prior override and inherit the job's current default. Do not combine with location. */
+  useJobDefaultLocation?: boolean;
   /** @maxItems 100 */
   noteEntries?: SessionNote[];
 }
