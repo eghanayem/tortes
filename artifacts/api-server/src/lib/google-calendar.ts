@@ -13,6 +13,30 @@ const calendarsSchema = z.object({
   })).optional(),
   nextPageToken: z.string().optional(),
 });
+const remoteEventSchema = z.object({
+  id: z.string(), etag: z.string().optional(), status: z.string().optional(), summary: z.string().optional(), description: z.string().optional(),
+  location: z.string().optional(),
+  start: z.object({ dateTime: z.string().optional(), date: z.string().optional() }).optional(),
+  end: z.object({ dateTime: z.string().optional(), date: z.string().optional() }).optional(),
+  visibility: z.string().optional(), transparency: z.string().optional(),
+  reminders: z.object({ useDefault: z.boolean().optional(), overrides: z.array(z.unknown()).optional() }).optional(),
+  extendedProperties: z.object({
+    private: z.record(z.string(), z.string()).optional(),
+    shared: z.record(z.string(), z.string()).optional(),
+  }).optional(),
+  colorId: z.string().optional(), recurrence: z.array(z.string()).optional(),
+  attendees: z.array(z.unknown()).optional(), attachments: z.array(z.unknown()).optional(),
+  conferenceData: z.unknown().optional(), source: z.unknown().optional(),
+  anyoneCanAddSelf: z.boolean().optional(), guestsCanInviteOthers: z.boolean().optional(),
+  guestsCanModify: z.boolean().optional(), guestsCanSeeOtherGuests: z.boolean().optional(),
+  eventType: z.string().optional(),
+  workingLocationProperties: z.unknown().optional(), focusTimeProperties: z.unknown().optional(),
+  outOfOfficeProperties: z.unknown().optional(), birthdayProperties: z.unknown().optional(),
+}).passthrough();
+export const changedGoogleEventsSchema = z.object({
+  items: z.array(remoteEventSchema).optional(),
+  nextPageToken: z.string().optional(),
+}).passthrough();
 
 export const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/calendar.events",
@@ -111,19 +135,39 @@ export async function revokeGoogle(owner: string, state: CalendarState): Promise
   if (!response.ok && response.status !== 400) throw new GoogleFailure(response.status);
 }
 export type EventTransport = (path: string, method: string, body?: unknown) => Promise<Response>;
-export async function publishEvent(call: EventTransport, calendar: string, id: string, body: GoogleEvent, known: boolean): Promise<"saved" | "gone"> {
+export type PublishEventResult = { status: "saved"; etag?: string } | { status: "gone" };
+async function responseEtag(response: Response): Promise<string | undefined> {
+  const header = response.headers.get("etag");
+  if (header) return header;
+  try {
+    const event = await response.clone().json() as { etag?: unknown };
+    return typeof event.etag === "string" ? event.etag : undefined;
+  } catch { return undefined; }
+}
+async function replaceEvent(call: EventTransport, path: string, body: GoogleEvent): Promise<PublishEventResult> {
+  const current = await call(path, "GET");
+  if (current.status === 404 || current.status === 410) return { status: "gone" };
+  if (!current.ok) throw new GoogleFailure(current.status, current.status === 401);
+  let location: string | undefined;
+  try {
+    const remote = await current.json() as { location?: unknown };
+    if (body.location === undefined && typeof remote.location === "string") location = remote.location;
+  } catch { throw new GoogleFailure(502); }
+
+  const updateBody = body.location === undefined && location !== undefined
+    ? { ...body, location }
+    : body;
+  const update = await call(`${path}?sendUpdates=none&conferenceDataVersion=1`, "PUT", updateBody);
+  if (update.status === 404 || update.status === 410) return { status: "gone" };
+  if (!update.ok) throw new GoogleFailure(update.status, update.status === 401);
+  return { status: "saved", etag: await responseEtag(update) };
+}
+export async function publishEvent(call: EventTransport, calendar: string, id: string, body: GoogleEvent, known: boolean): Promise<PublishEventResult> {
   const base = `/calendars/${encodeURIComponent(calendar)}/events`;
-  if (known) {
-    const patch = await call(`${base}/${id}`, "PATCH", body);
-    if (patch.status === 404 || patch.status === 410) return "gone";
-    if (!patch.ok) throw new GoogleFailure(patch.status);
-    return "saved";
-  }
+  if (known) return replaceEvent(call, `${base}/${id}`, body);
   const insert = await call(base, "POST", { id, ...body });
   if (insert.status === 409) {
-    const patch = await call(`${base}/${id}`, "PATCH", body);
-    if (patch.status === 410) return "gone";
-    if (!patch.ok) throw new GoogleFailure(patch.status);
-  } else if (!insert.ok) throw new GoogleFailure(insert.status);
-  return "saved";
+    return replaceEvent(call, `${base}/${id}`, body);
+  } else if (!insert.ok) throw new GoogleFailure(insert.status, insert.status === 401);
+  return { status: "saved", etag: await responseEtag(insert) };
 }

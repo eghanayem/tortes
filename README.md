@@ -9,7 +9,7 @@ Tortes helps people plan and understand how they spend their time. Jobs can be o
 - Set flexible goals and review progress over time.
 - Plan one-off events or repeating schedules. Past planned events can be reviewed, corrected, saved as actual sessions, deferred, or deleted.
 - View sessions and plans in the in-app calendar. Planned events can be published before they happen, with a separate calendar-publication setting for each event or scheduled occurrence.
-- Connect a user's own Google Calendar or use an iCalendar (`.ics`) snapshot or private subscription feed. Publishing is one-way: changes made in an external calendar do not change Tortes.
+- Connect a user's own Google Calendar or use an iCalendar (`.ics`) snapshot or private subscription feed. External calendar edits never change Tortes records; Tortes restores edits to its managed event fields and preserves calendar-only locations. Empty note phases are omitted and multiple notes in a phase are numbered.
 - Permanently delete an account and its Tortes data. Future and planned Google Calendar events are removed; users choose whether completed events are removed or kept.
 - Account deletion revokes private iCalendar feeds, but calendar apps may retain cached copies. Unclaimed browser-only history remains separate from the account.
 

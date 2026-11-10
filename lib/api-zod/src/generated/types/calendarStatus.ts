@@ -22,6 +22,11 @@ export interface CalendarStatus {
   errors: number;
   /** @nullable */
   lastSyncedAt: string | null;
+  /**
+     * Last time Tortes restored an external edit to a mapped event
+     * @nullable
+     */
+  lastRepairAt: string | null;
   /** @nullable */
   lastError: string | null;
   feedEnabled: boolean;

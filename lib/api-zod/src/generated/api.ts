@@ -52,6 +52,7 @@ export const GetCalendarStatusResponse = zod.object({
   "pending": zod.int(),
   "errors": zod.int(),
   "lastSyncedAt": zod.string().nullable(),
+  "lastRepairAt": zod.string().nullable().describe('Last time Tortes restored an external edit to a mapped event'),
   "lastError": zod.string().nullable(),
   "feedEnabled": zod.boolean()
 })

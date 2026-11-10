@@ -42,7 +42,8 @@ router.get("/steady/calendar", async (req, res): Promise<void> => {
     calendarName: state.ready ? state.destination?.name ?? null : null, publishFrom: state.publishFrom ?? null,
     pending: new Set([...Object.keys(desiredChanges(owner, state, records)), ...Object.keys(state.queue)]).size,
     errors: Object.values(state.queue).filter(q => q.error).length,
-    lastSyncedAt: state.lastSyncedAt ?? null, lastError: state.lastError ?? null, feedEnabled: !!feedHash,
+    lastSyncedAt: state.lastSyncedAt ?? null, lastRepairAt: state.lastRepairAt ?? null,
+    lastError: state.lastError ?? null, feedEnabled: !!feedHash,
   }));
   res.json(GetCalendarStatusResponse.parse(status));
 });
@@ -95,6 +96,8 @@ router.patch("/steady/calendar", async (req, res): Promise<void> => {
         state.mappings = {}; state.queue = {}; state.publishFrom = new Date().toISOString();
         state.excluded = records.sessions.filter(s => s.end).map(s => s.id);
         delete state.lastSyncedAt;
+        delete state.lastReconciledAt; delete state.reconcileSince; delete state.reconcileStartedAt;
+        delete state.reconcilePageToken; delete state.lastRepairAt;
       }
       state.destination = selected; state.ready = true;
     }

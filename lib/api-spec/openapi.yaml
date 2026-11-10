@@ -616,7 +616,7 @@ components:
         name: { type: string }
     CalendarStatus:
       type: object
-      required: [configured, connected, needsReauth, mode, calendarId, calendarName, publishFrom, pending, errors, lastSyncedAt, lastError, feedEnabled]
+      required: [configured, connected, needsReauth, mode, calendarId, calendarName, publishFrom, pending, errors, lastSyncedAt, lastRepairAt, lastError, feedEnabled]
       properties:
         configured: { type: boolean }
         connected: { type: boolean }
@@ -628,6 +628,7 @@ components:
         pending: { type: integer }
         errors: { type: integer }
         lastSyncedAt: { type: [string, "null"] }
+        lastRepairAt: { type: [string, "null"], description: Last time Tortes restored an external edit to a mapped event }
         lastError: { type: [string, "null"] }
         feedEnabled: { type: boolean }
     SessionNote:

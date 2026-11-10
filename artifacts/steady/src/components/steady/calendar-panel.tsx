@@ -111,14 +111,15 @@ export function GoogleCalendarPanel() {
                 <p className="mt-2 text-xs text-muted-foreground">
                   {s.mode === 'automatic'
                     ? 'Clock-ins appear with a provisional display end, extended while you work; the real end replaces it at clock-out. The provisional time never changes your Tortes record.'
-                    : 'Nothing is written until you press Sync now.'}
+                    : 'Tortes session changes are written when you press Sync now. Edits made directly in Google Calendar to a Tortes event are still restored automatically.'}
                 </p>
               </div>
 
-              <div className="grid gap-3 rounded-xl bg-muted/60 p-4 text-sm sm:grid-cols-3" data-testid="status-calendar-sync">
+              <div className="grid gap-3 rounded-xl bg-muted/60 p-4 text-sm sm:grid-cols-4" data-testid="status-calendar-sync">
                 <div><p className="text-xs text-muted-foreground">Waiting</p><p className="font-mono tabular">{s.pending}</p></div>
                 <div><p className="text-xs text-muted-foreground">Errors</p><p className={cn('font-mono tabular', s.errors > 0 && 'text-destructive')}>{s.errors}</p></div>
                 <div><p className="text-xs text-muted-foreground">Last synced</p><p className="font-mono text-xs">{s.lastSyncedAt ? fmtDateTime(s.lastSyncedAt) : 'not yet'}</p></div>
+                <div data-testid="status-calendar-last-repair"><p className="text-xs text-muted-foreground">Last edit restored</p><p className="font-mono text-xs">{s.lastRepairAt ? fmtDateTime(s.lastRepairAt) : 'none detected'}</p></div>
                 {s.publishFrom && <p className="text-xs text-muted-foreground sm:col-span-3">Publishing sessions from {fmtDateTime(s.publishFrom)}.</p>}
                 {s.lastError && <p className="flex gap-2 text-xs text-destructive sm:col-span-3"><AlertTriangle className="size-3.5 shrink-0" />{s.lastError}</p>}
               </div>
@@ -129,7 +130,7 @@ export function GoogleCalendarPanel() {
                 </Button>
                 <Button variant="ghost" className="text-destructive" onClick={() => setConfirmOff(true)} data-testid="button-disconnect-google"><Unplug /> Disconnect</Button>
               </div>
-              <p className="text-xs text-muted-foreground">Publishing runs about every ten seconds while the server is running. After downtime, automatic publishing catches up. An already requested manual sync retries until delivered; switching from automatic to manual cancels unsent automatic work.</p>
+              <p className="text-xs text-muted-foreground">Automatic publishing and checks for external edits run about every ten seconds while the server is running. After downtime, automatic publishing catches up. An already requested manual sync retries until delivered; switching from automatic to manual cancels unsent automatic work.</p>
 
               <div className="border-t border-border pt-5">
                 <p className="text-sm font-medium">Publish older sessions</p>
@@ -147,7 +148,7 @@ export function GoogleCalendarPanel() {
       {s.lastError && (!locked || !s.connected) && <p className="mt-3 text-xs text-destructive" role="alert">{s.lastError}</p>}
       <p className="mt-3 text-xs text-muted-foreground">If Google’s consent app is still in testing, only its listed test users can connect and Google may expire test grants after seven days. Public access can require Google verification.</p>
       {new URLSearchParams(window.location.search).get('calendar') === 'authorization-failed' && <p className="mt-3 text-xs text-destructive" role="alert">Google authorization did not finish. Check that the Calendar API is enabled, this redirect address is registered, and your Google account is allowed as a test user. Then connect again.</p>}
-      <p className="mt-5 text-xs leading-relaxed text-muted-foreground">Event titles use “job: label”, or the job name when the label is blank. Notes appear grouped by phase, with legacy notes kept as they are. External calendar edits never change Tortes, and the next publish may overwrite the fields Tortes manages. Anyone with access to the destination calendar may be able to read your notes.</p>
+      <p className="mt-5 text-xs leading-relaxed text-muted-foreground">Event titles use “job: label”, or the job name when the label is blank. Notes appear only when present; multiple notes in one phase are numbered, and legacy notes stay labeled as such. Tortes restores its event details after changes made directly in Google Calendar. Calendar-only locations are preserved. Anyone with access to the destination calendar may be able to read your notes.</p>
 
       <AlertDialog open={confirmOff} onOpenChange={setConfirmOff}>
         <AlertDialogContent>

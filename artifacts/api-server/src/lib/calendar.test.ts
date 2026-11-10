@@ -4,10 +4,11 @@ import { createHash } from "node:crypto";
 import { initialRecords, type SessionRecord } from "./tracker-records";
 import { assertClaim, digest, accountWorkspaceId } from "./account-identity";
 import {
-  initialCalendar, eventBody, bodyHash, desiredChanges, enqueue, mappedEventId, accountDeletionEventIds,
+  initialCalendar, eventBody, bodyHash, desiredChanges, desiredEventBodies, eventNeedsRepair,
+  enqueue, mappedEventId, accountDeletionEventIds, hash,
   renderIcs, foldLine, seal, unseal, type CalendarState,
 } from "./calendar-model";
-import { deliverOne } from "./calendar-worker";
+import { deliverOne, reconcileExternalEvents } from "./calendar-worker";
 import { publishEvent, authorizationUrl, GOOGLE_SCOPES, GoogleFailure, type EventTransport } from "./google-calendar";
 import { privateRequestAllowed } from "./request-policy";
 
@@ -32,16 +33,36 @@ const ready = (): CalendarState => ({ ...initialCalendar(), refresh: "sealed-pla
   destination: { id: "my/calendar@example", name: "My own calendar" }, publishFrom: "2026-10-01T00:00:00Z" });
 const now = Date.parse("2026-11-01T10:15:00Z");
 const response = (status = 200) => new Response(null, { status });
+const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { "content-type": "application/json" },
+});
 
 test("titles and descriptions contain the exact job label and distinct note phases", () => {
   const r = records(), body = eventBody("owner", r, r.sessions[0], now);
   assert.equal(body.summary, "Math: Problem set");
-  for (const heading of ["Before", "During", "After", "Legacy notes (previously combined)"]) assert.ok(body.description.includes(heading));
-  for (const n of notes) assert.ok(body.description.includes(n.text));
+  for (const heading of ["Before", "During", "After", "Legacy notes (previously combined)"]) assert.ok(body.description?.includes(heading));
+  for (const n of notes) assert.ok(body.description?.includes(n.text));
   r.sessions[0].task = "  ";
   assert.equal(eventBody("owner", r, r.sessions[0], now).summary, "Math");
   r.sessions[0].noteEntries![0].text = "<script>&";
-  assert.ok(eventBody("owner", r, r.sessions[0], now).description.includes("&lt;script&gt;&amp;"));
+  assert.ok(eventBody("owner", r, r.sessions[0], now).description?.includes("&lt;script&gt;&amp;"));
+});
+test("Google descriptions omit empty phases and number multiple notes", () => {
+  const r = records();
+  r.sessions[0].noteEntries = [
+    { id: "b1", phase: "before", text: "First intention" },
+    { id: "b2", phase: "before", text: "Second intention" },
+    { id: "d1", phase: "during", text: "A discovery" },
+  ];
+  const body = eventBody("owner", r, r.sessions[0], now);
+  assert.match(body.description ?? "", /Before #1\nFirst intention/);
+  assert.match(body.description ?? "", /Before #2\nSecond intention/);
+  assert.match(body.description ?? "", /During\nA discovery/);
+  assert.doesNotMatch(body.description ?? "", /After/);
+  assert.match(renderIcs("owner", r, new Date(now)), /DESCRIPTION:Before #1/);
+  r.sessions[0].noteEntries = [];
+  assert.equal(eventBody("owner", r, r.sessions[0], now).description, undefined);
+  assert.doesNotMatch(renderIcs("owner", r, new Date(now)), /^DESCRIPTION:/m);
 });
 test("account deletion always removes unfinished events and optionally removes completed history", () => {
   const r = records();
@@ -65,10 +86,11 @@ test("account deletion always removes unfinished events and optionally removes c
 });
 test("active provisional display ends never modify session times and clock-out publishes actual end", () => {
   const r = records(); r.sessions[0].end = null;
+  r.sessions[0].noteEntries = [];
   const before = structuredClone(r.sessions[0]);
   const active = eventBody("owner", r, r.sessions[0], now);
   assert.ok(Date.parse(active.end.dateTime) >= now + 15 * 60000);
-  assert.ok(active.description.includes("provisional"));
+  assert.equal(active.description, undefined);
   assert.deepEqual(r.sessions[0], before);
   r.sessions[0].end = "2026-11-01T10:17:39.567Z";
   assert.equal(eventBody("owner", r, r.sessions[0], now).end.dateTime, r.sessions[0].end);
@@ -95,7 +117,7 @@ test("enabled planned events publish ahead of time and keep one identity when co
   const planned = desiredChanges("o", state, r, now);
   assert.deepEqual(Object.keys(planned), ["plan-a"]);
   assert.equal(planned["plan-a"]!.body?.summary, "Math: Upcoming exam prep");
-  assert.ok(planned["plan-a"]!.body?.description.includes("awaiting confirmation"));
+  assert.ok(planned["plan-a"]!.body?.description?.includes("Before"));
   assert.equal((renderIcs("o", r, new Date(now)).match(/BEGIN:VEVENT/g) ?? []).length, 1);
 
   const eventId = "plan-a";
@@ -108,8 +130,9 @@ test("enabled planned events publish ahead of time and keep one identity when co
   r.plannedSessions[0]!.status = "confirmed";
   r.plannedSessions[0]!.sessionId = eventId;
   const confirmed = desiredChanges("o", state, r, now);
-  assert.deepEqual(Object.keys(confirmed), [eventId]);
-  assert.ok(!confirmed[eventId]!.body?.description.includes("awaiting confirmation"));
+  assert.deepEqual(Object.keys(confirmed), []);
+  assert.equal(state.mappings[eventId]!.eventId, "calendar-event");
+  assert.ok(planned[eventId]!.body?.description?.includes("Before"));
 
   r.sessions[0]!.publishToCalendar = false;
   assert.equal(desiredChanges("o", state, r, now)[eventId]!.body, null);
@@ -130,7 +153,7 @@ test("future schedule occurrences publish ahead of time and honor occurrence ove
   const first = desiredChanges("o", state, r, now);
   const occurrenceId = createHash("sha256").update("weekly-class:0").digest("hex");
   assert.ok(first[occurrenceId]?.body);
-  assert.ok(first[occurrenceId]!.body!.description.includes("awaiting confirmation"));
+  assert.equal(first[occurrenceId]!.body!.description, undefined);
   assert.ok((renderIcs("o", r, new Date(now)).match(/BEGIN:VEVENT/g) ?? []).length > 1);
   state.mappings[occurrenceId] = {
     eventId: "calendar-occurrence", generation: 0, hash: first[occurrenceId]!.hash,
@@ -180,34 +203,121 @@ test("Google payload hashes ignore JSONB object-key ordering", () => {
   const reordered = Object.fromEntries(Object.entries(body).reverse()) as typeof body;
   assert.equal(bodyHash(body), bodyHash(reordered));
 });
+test("reconciliation checks only Tortes-owned events and repairs remote edits", async () => {
+  const r = records(), state = ready();
+  const body = eventBody("o", r, r.sessions[0], now);
+  state.mappings["session-a"] = { eventId: "mapped", generation: 0, hash: bodyHash(body), etag: "version-1" };
+  const external = {
+    id: "mapped", etag: "version-2", status: "confirmed", summary: "Edited in Google", description: body.description,
+    start: body.start, end: body.end, visibility: body.visibility, transparency: body.transparency,
+    reminders: body.reminders, extendedProperties: body.extendedProperties, location: "Campus",
+    anyoneCanAddSelf: false, guestsCanInviteOthers: true, guestsCanModify: false, guestsCanSeeOtherGuests: true,
+  };
+  let listPath = "";
+  const count = await reconcileExternalEvents("o", state, r, async (path, method) => {
+    assert.equal(method, "GET");
+    listPath = path;
+    return jsonResponse({ items: [external, { ...external, id: "unrelated", extendedProperties: { private: { steadyOwner: "other" } } }] });
+  }, now);
+  const query = new URL(listPath, "https://calendar.test").searchParams;
+  assert.equal(query.get("showDeleted"), "true");
+  assert.ok(query.get("updatedMin"));
+  assert.match(query.get("fields") ?? "", /items\(id,etag,status/);
+  assert.equal(query.get("privateExtendedProperty"), null);
+  assert.equal(count, 1);
+  assert.equal(state.queue["session-a"]?.reason, "external-edit");
+  assert.equal(state.queue.unrelated, undefined);
+  assert.equal(state.lastReconciledAt, new Date(now).toISOString());
+
+  let replacement: Record<string, unknown> | undefined;
+  const delivered = await deliverOne("o", state, async (_path, method, requestBody) => {
+    if (method === "GET") return jsonResponse({ ...external, colorId: "5", attendees: [{ email: "someone@example.test" }] });
+    assert.equal(method, "PUT");
+    replacement = requestBody as Record<string, unknown>;
+    return response();
+  }, now + 1000);
+  assert.equal(delivered, true);
+  assert.equal(replacement?.summary, body.summary);
+  assert.equal(replacement?.location, "Campus");
+  assert.equal("colorId" in (replacement ?? {}), false);
+  assert.equal("attendees" in (replacement ?? {}), false);
+  assert.equal(state.lastRepairAt, new Date(now + 1000).toISOString());
+  assert.equal(state.queue["session-a"], undefined);
+});
+test("location-only edits are ignored until Tortes has a location value", () => {
+  const r = records(), state = ready(), body = eventBody("o", r, r.sessions[0], now);
+  const remote = {
+    id: "mapped", status: "confirmed", summary: body.summary, description: body.description,
+    start: body.start, end: body.end, visibility: body.visibility, transparency: body.transparency,
+    reminders: body.reminders, extendedProperties: body.extendedProperties, location: "Calendar-only place",
+    anyoneCanAddSelf: false, guestsCanInviteOthers: true, guestsCanModify: false, guestsCanSeeOtherGuests: true,
+  };
+  assert.equal(eventNeedsRepair(remote, body), false);
+  assert.equal(eventNeedsRepair({ ...remote, summary: "Manual title" }, body), true);
+});
+test("legacy calendar mappings establish an ETag baseline without auto-publishing local manual edits", async () => {
+  const r = records(), state = ready();
+  const original = eventBody("o", r, r.sessions[0], now);
+  state.mappings["session-a"] = { eventId: "mapped", generation: 0, hash: bodyHash(original) };
+  r.jobs![0].name = "A local manual change";
+  const count = await reconcileExternalEvents("o", state, r, async () => jsonResponse({
+    items: [{
+      id: "mapped", etag: "existing-version", status: "confirmed", summary: original.summary,
+      description: original.description, start: original.start, end: original.end, visibility: original.visibility,
+      transparency: original.transparency, reminders: original.reminders,
+      extendedProperties: original.extendedProperties,
+    }],
+  }), now);
+  assert.equal(count, 0);
+  assert.equal(state.mappings["session-a"].etag, "existing-version");
+  assert.equal(state.queue["session-a"], undefined);
+});
+test("reconciliation restores externally deleted mapped events", async () => {
+  const r = records(), state = ready(), body = eventBody("o", r, r.sessions[0], now);
+  state.mappings["session-a"] = { eventId: "mapped", generation: 0, hash: bodyHash(body), etag: "version-1" };
+  await reconcileExternalEvents("o", state, r, async () => jsonResponse({
+    items: [{ id: "mapped", status: "cancelled" }],
+  }), now);
+  assert.equal(state.queue["session-a"]?.reason, "external-edit");
+});
 test("manual queued payload is a snapshot until another explicit enqueue", () => {
   const r = records(), state = ready(); enqueue("o", state, r, now);
   r.sessions[0].task = "Later edit";
   assert.equal(state.queue["session-a"].body!.summary, "Math: Problem set");
   enqueue("o", state, r, now); assert.equal(state.queue["session-a"].body!.summary, "Math: Later edit");
 });
-test("ambiguous insert retries use deterministic IDs, handling409 with patch instead of another event", async () => {
+test("ambiguous insert retries use deterministic IDs and replace the existing event", async () => {
   const r = records(), state = ready(), inserted = new Set<string>(), ids: string[] = [];
+  const methods: string[] = [];
   enqueue("o", state, r, now);
   const call: EventTransport = async (_path, method, body) => {
+    methods.push(method);
     if (method === "POST") {
       const id = (body as { id: string }).id; ids.push(id);
       if (inserted.has(id)) return response(409);
       inserted.add(id); throw new GoogleFailure(503); // provider saved, response lost
     }
+    if (method === "GET") return jsonResponse({ location: "Library" });
     return response();
   };
   await deliverOne("o", state, call, now);
   assert.equal(state.queue["session-a"].attempts, 1);
   await deliverOne("o", state, call, now + 20001);
   assert.equal(Object.keys(state.queue).length, 0); assert.equal(inserted.size, 1); assert.equal(ids[0], ids[1]);
+  assert.deepEqual(methods, ["POST", "POST", "GET", "PUT"]);
+});
+test("successful calendar writes retain Google's ETag for later edit detection", async () => {
+  const r = records(), state = ready();
+  enqueue("o", state, r, now);
+  await deliverOne("o", state, async () => jsonResponse({ id: "mapped", etag: "google-version-1" }), now);
+  assert.equal(state.mappings["session-a"]?.etag, "google-version-1");
 });
 test("published mapped events update in place and external tombstones receive one replacement generation", async () => {
   const r = records(), state = ready(); enqueue("o", state, r, now);
   state.mappings["session-a"] = { eventId: mappedEventId("o", state.destination!.id, "session-a"), generation: 0, hash: "old" };
   const methods: string[] = [];
-  await deliverOne("o", state, async (_path, method) => { methods.push(method); return response(method === "PATCH" ? 410 : 200); }, now);
-  assert.deepEqual(methods, ["PATCH", "POST"]); assert.equal(state.mappings["session-a"].generation, 1);
+  await deliverOne("o", state, async (_path, method) => { methods.push(method); return response(method === "GET" ? 410 : 200); }, now);
+  assert.deepEqual(methods, ["GET", "POST"]); assert.equal(state.mappings["session-a"].generation, 1);
   enqueue("o", state, r, now); assert.equal(Object.keys(state.queue).length, 0);
 });
 test("deletion retries treat missing external events as success", async () => {

@@ -5,17 +5,32 @@ import { occurrence, recurrenceIndex } from "./recurrence";
 import { scheduleCutoff } from "./schedule-ending";
 
 export type GoogleEvent = {
-  summary: string; description: string; start: { dateTime: string }; end: { dateTime: string };
+  summary: string; description?: string; location?: string; start: { dateTime: string }; end: { dateTime: string };
   visibility: "private"; transparency: "transparent"; reminders: { useDefault: false };
+  anyoneCanAddSelf: false; guestsCanInviteOthers: true; guestsCanModify: false; guestsCanSeeOtherGuests: true;
   extendedProperties: { private: { steadySession: string; steadyOwner: string } };
 };
-export type Delivery = { body: GoogleEvent | null; hash: string; attempts: number; nextAt: number; error?: string };
-export type Mapping = { eventId: string; generation: number; hash: string | null };
+export type RemoteGoogleEvent = {
+  id: string; etag?: string; status?: string; summary?: string; description?: string; location?: string;
+  start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string };
+  visibility?: string; transparency?: string;
+  reminders?: { useDefault?: boolean; overrides?: unknown[] };
+  anyoneCanAddSelf?: boolean; guestsCanInviteOthers?: boolean; guestsCanModify?: boolean; guestsCanSeeOtherGuests?: boolean;
+  extendedProperties?: { private?: Record<string, string>; shared?: Record<string, string> };
+  colorId?: string; recurrence?: string[]; attendees?: unknown[]; attachments?: unknown[];
+  conferenceData?: unknown; source?: unknown;
+  eventType?: string; workingLocationProperties?: unknown; focusTimeProperties?: unknown;
+  outOfOfficeProperties?: unknown; birthdayProperties?: unknown;
+};
+export type Delivery = { body: GoogleEvent | null; hash: string; attempts: number; nextAt: number; error?: string; reason?: "external-edit" };
+export type Mapping = { eventId: string; generation: number; hash: string | null; etag?: string };
 export type CalendarState = {
   mode: "automatic" | "manual"; refresh?: string; access?: string; accessExpires?: number;
   needsReauth: boolean; ready: boolean; destination?: { id: string; name: string };
   publishFrom?: string; excluded: string[]; mappings: Record<string, Mapping>;
   queue: Record<string, Delivery>; lastSyncedAt?: string; lastError?: string;
+  lastReconciledAt?: string; reconcileSince?: string; reconcileStartedAt?: string;
+  reconcilePageToken?: string; lastRepairAt?: string;
   oauth?: { hash: string; verifier: string; expires: number; sessionId: string; redirect: string };
 };
 export const initialCalendar = (): CalendarState => ({
@@ -44,13 +59,16 @@ export function sessionTitle(records: Records, session: SessionRecord): string {
   return session.task.trim() ? `${name}: ${session.task.trim()}` : name;
 }
 export function sessionDescription(session: SessionRecord, records?: Records): string {
-  const sections = (["before", "during", "after", "legacy"] as const).map(phase => {
-    const entries = session.noteEntries?.filter(n => n.phase === phase) ?? [];
-    if (phase === "legacy" && !entries.length) return null;
+  const sections = (["before", "during", "after", "legacy"] as const).flatMap(phase => {
+    const entries = session.noteEntries?.filter(n => n.phase === phase && n.text.trim()) ?? [];
+    if (!entries.length) return [];
     const heading = phase === "legacy" ? "Legacy notes (previously combined)"
       : phase[0].toUpperCase() + phase.slice(1);
-    return `${heading}\n${entries.length ? entries.map(n => n.text).join("\n\n") : "(No notes)"}`;
-  }).filter(Boolean);
+    if (phase === "legacy") return [`${heading}\n${entries.map(n => n.text).join("\n\n")}`];
+    return entries.length === 1
+      ? [`${heading}\n${entries[0]!.text}`]
+      : entries.map((entry, index) => `${heading} #${index + 1}\n${entry.text}`);
+  });
   const achievements = (records?.goalEntries ?? [])
     .filter(entry => entry.sessionId === session.id)
     .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id))
@@ -142,30 +160,25 @@ function publishedPlans(records: Records, now: number): PlannedSessionRecord[] {
 export function eventBody(owner: string, records: Records, session: SessionRecord, now = Date.now()): GoogleEvent {
   const provisional = Math.max(Date.parse(session.start) + 30 * 60000,
     (Math.floor(now / (15 * 60000)) + 2) * 15 * 60000);
-  const plan = records.plannedSessions?.find(item => item.id === session.id);
-  const waiting = (plan && ["planned", "needs_review"].includes(plan.status)) ||
-    !records.sessions.some(item => item.id === session.id);
-  const planPreamble = waiting
-    ? "Planned session — awaiting confirmation.\n\n" : "";
-  const description = planPreamble + sessionDescription(session, records) + (!session.end
-    ? "\n\nIn progress — the end is a provisional calendar display only. Tortes records actual elapsed time and replaces this end when you clock out." : "");
+  const description = sessionDescription(session, records).trim();
   return {
     summary: sessionTitle(records, session),
     // Google descriptions can render HTML. Notes remain literal text.
-    description: description.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"),
+    ...(description ? { description: description.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") } : {}),
     start: { dateTime: session.start }, end: { dateTime: session.end ?? new Date(provisional).toISOString() },
     visibility: "private", transparency: "transparent", reminders: { useDefault: false },
+    anyoneCanAddSelf: false, guestsCanInviteOthers: true, guestsCanModify: false, guestsCanSeeOtherGuests: true,
     extendedProperties: { private: { steadySession: session.id, steadyOwner: hash(owner) } },
   };
 }
 export const bodyHash = (body: GoogleEvent) => hash(JSON.stringify([
-  body.summary, body.description, body.start.dateTime, body.end.dateTime,
+  body.summary, body.description ?? null, body.location ?? null, body.start.dateTime, body.end.dateTime,
   body.visibility, body.transparency, body.reminders.useDefault,
   body.extendedProperties.private.steadySession, body.extendedProperties.private.steadyOwner,
 ]));
-export function desiredChanges(owner: string, state: CalendarState, records: Records, now = Date.now()): Record<string, Delivery> {
-  const changes: Record<string, Delivery> = {};
-  if (!state.destination || !state.ready) return changes;
+export function desiredEventBodies(owner: string, state: CalendarState, records: Records, now = Date.now()): Record<string, GoogleEvent> {
+  const bodies: Record<string, GoogleEvent> = {};
+  if (!state.destination || !state.ready) return {};
   const excluded = new Set(state.excluded);
   const pendingPlans = publishedPlans(records, now).map(plan => sessionFromPlan(records, plan));
   const sessions = [
@@ -175,13 +188,86 @@ export function desiredChanges(owner: string, state: CalendarState, records: Rec
   const ids = new Set(sessions.map(session => session.id));
   for (const session of sessions) {
     if (excluded.has(session.id) && session.start < (state.publishFrom ?? "") && !state.mappings[session.id]) continue;
-    const body = eventBody(owner, records, session, now), digest = bodyHash(body);
-    if (state.mappings[session.id]?.hash !== digest)
-      changes[session.id] = { body, hash: digest, attempts: 0, nextAt: now };
+    bodies[session.id] = eventBody(owner, records, session, now);
   }
-  for (const id of Object.keys(state.mappings)) if (!ids.has(id))
+  return bodies;
+}
+export function desiredChanges(owner: string, state: CalendarState, records: Records, now = Date.now()): Record<string, Delivery> {
+  const changes: Record<string, Delivery> = {};
+  const bodies = desiredEventBodies(owner, state, records, now);
+  for (const [id, body] of Object.entries(bodies)) {
+    const digest = bodyHash(body);
+    if (state.mappings[id]?.hash !== digest)
+      changes[id] = { body, hash: digest, attempts: 0, nextAt: now };
+  }
+  for (const id of Object.keys(state.mappings)) if (!Object.hasOwn(bodies, id))
     changes[id] = { body: null, hash: "deleted", attempts: 0, nextAt: now };
   return changes;
+}
+function populated(value: unknown): boolean {
+  if (value == null || value === false || value === "") return false;
+  if (Array.isArray(value)) return value.length > 0;
+  if (typeof value === "object") return Object.keys(value).length > 0;
+  return true;
+}
+const sameInstant = (actual: string | undefined, expected: string) =>
+  actual !== undefined && Number.isFinite(Date.parse(actual)) && Date.parse(actual) === Date.parse(expected);
+export function eventNeedsRepair(remote: RemoteGoogleEvent, desired: GoogleEvent): boolean {
+  if (remote.status === "cancelled" || remote.summary !== desired.summary ||
+    (remote.description ?? "") !== (desired.description ?? "") ||
+    !sameInstant(remote.start?.dateTime, desired.start.dateTime) ||
+    !sameInstant(remote.end?.dateTime, desired.end.dateTime) ||
+    remote.visibility !== desired.visibility || remote.transparency !== desired.transparency ||
+    remote.reminders?.useDefault !== desired.reminders.useDefault ||
+    (remote.reminders?.overrides?.length ?? 0) > 0 ||
+    (remote.anyoneCanAddSelf ?? false) !== desired.anyoneCanAddSelf ||
+    (remote.guestsCanInviteOthers ?? true) !== desired.guestsCanInviteOthers ||
+    (remote.guestsCanModify ?? false) !== desired.guestsCanModify ||
+    (remote.guestsCanSeeOtherGuests ?? true) !== desired.guestsCanSeeOtherGuests) return true;
+
+  if (desired.location !== undefined && remote.location !== desired.location) return true;
+  const expectedPrivate = desired.extendedProperties.private;
+  const actualPrivate = remote.extendedProperties?.private ?? {};
+  if (JSON.stringify(Object.entries(actualPrivate).sort()) !== JSON.stringify(Object.entries(expectedPrivate).sort()) ||
+    populated(remote.extendedProperties?.shared)) return true;
+
+  // These are editable calendar fields Tortes does not use. A canonical full
+  // update clears them, except for location when Tortes has no location value.
+  return [
+    remote.colorId, remote.recurrence, remote.attendees, remote.attachments, remote.conferenceData,
+    remote.source, remote.workingLocationProperties, remote.focusTimeProperties,
+    remote.outOfOfficeProperties, remote.birthdayProperties,
+  ].some(populated) || (remote.eventType !== undefined && remote.eventType !== "default");
+}
+export function remoteMatchesPublishedHash(remote: RemoteGoogleEvent, expectedHash: string): boolean {
+  if (remote.status === "cancelled" || !remote.summary || !remote.start?.dateTime || !remote.end?.dateTime ||
+    !remote.visibility || !remote.transparency || remote.reminders?.useDefault === undefined ||
+    !remote.extendedProperties?.private?.steadySession || !remote.extendedProperties.private.steadyOwner) return false;
+  if ((remote.anyoneCanAddSelf ?? false) || !(remote.guestsCanInviteOthers ?? true) ||
+    (remote.guestsCanModify ?? false) || !(remote.guestsCanSeeOtherGuests ?? true) ||
+    (remote.reminders.overrides?.length ?? 0) > 0 || populated(remote.extendedProperties.shared) ||
+    [
+      remote.colorId, remote.recurrence, remote.attendees, remote.attachments, remote.conferenceData,
+      remote.source, remote.workingLocationProperties, remote.focusTimeProperties,
+      remote.outOfOfficeProperties, remote.birthdayProperties,
+    ].some(populated) || (remote.eventType !== undefined && remote.eventType !== "default")) return false;
+
+  // Locations added directly in Google Calendar are intentionally excluded
+  // from this legacy-body comparison until Tortes owns the location field.
+  return hash(JSON.stringify([
+    remote.summary, remote.description ?? null, null, remote.start.dateTime, remote.end.dateTime,
+    remote.visibility, remote.transparency, remote.reminders.useDefault,
+    remote.extendedProperties.private.steadySession, remote.extendedProperties.private.steadyOwner,
+  ])) === expectedHash;
+}
+export function queueExternalRepair(state: CalendarState, id: string, body: GoogleEvent, now = Date.now()): void {
+  const digest = bodyHash(body);
+  const current = state.queue[id];
+  if (current?.hash === digest) {
+    current.reason = "external-edit";
+    return;
+  }
+  state.queue[id] = { body, hash: digest, attempts: 0, nextAt: now, reason: "external-edit" };
 }
 export function accountDeletionEventIds(state: CalendarState, records: Records, deleteCompletedEvents: boolean, now = Date.now()): string[] {
   if (deleteCompletedEvents) return Object.keys(state.mappings);
@@ -233,10 +319,12 @@ export function renderIcs(owner: string, records: Records, modified: Date): stri
     ...pendingPlans,
   ].sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
   for (const session of sessions) {
+    const description = sessionDescription(session, records);
     lines.push("BEGIN:VEVENT", `UID:${session.id}.${hash(owner).slice(0, 20)}@steady`,
       `DTSTAMP:${icsDate(modified.toISOString())}`, `LAST-MODIFIED:${icsDate(modified.toISOString())}`,
       `DTSTART:${icsDate(session.start)}`, `DTEND:${icsDate(session.end!)}`,
-      `SUMMARY:${icsText(sessionTitle(records, session))}`, `DESCRIPTION:${icsText(sessionDescription(session, records))}`,
+      `SUMMARY:${icsText(sessionTitle(records, session))}`,
+      ...(description ? [`DESCRIPTION:${icsText(description)}`] : []),
       "CLASS:PRIVATE", "TRANSP:TRANSPARENT", "END:VEVENT");
   }
   lines.push("END:VCALENDAR"); return lines.map(foldLine).join("\r\n") + "\r\n";

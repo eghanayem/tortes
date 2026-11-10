@@ -155,7 +155,7 @@ test("counting during a running child session links once, rolls to parents once 
   assert.equal(parentReport.totalSeconds, 30 * 60);
   assert.equal(childReport.totalSeconds, 30 * 60);
   assert.equal(goalReport(records).current.quantity, 2);
-  assert.match(eventBody("owner", records, session, now).description, /2 problems/);
+  assert.match(eventBody("owner", records, session, now).description ?? "", /2 problems/);
   session.end = new Date(now).toISOString();
   const ics = renderIcs("owner", records, new Date(now));
   assert.equal((ics.match(/BEGIN:VEVENT/g) ?? []).length, 1);
@@ -208,7 +208,7 @@ test("deleting an owned timed entry removes its session, while unlinking a real 
 test("routes reject invalid amounts, future events, ineligible dates, and links outside the job tree", () => {
   const { records, goal } = fixture();
   const now = Date.now();
-  assert.throws(() => invoke("post", "/steady/goal-entries", records, { goalId: goal.id, amount: 0 }), /greater than or equal to 1/);
+  assert.throws(() => invoke("post", "/steady/goal-entries", records, { goalId: goal.id, amount: 0 }), /number to be >=1/);
   assert.throws(() => invoke("post", "/steady/goal-entries", records, {
     goalId: goal.id, amount: 1, occurredAt: new Date(now + 3600000).toISOString(),
   }), /future/);
