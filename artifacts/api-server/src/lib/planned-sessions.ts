@@ -87,6 +87,7 @@ export function savePlannedSession(
   plan.end = session.end!;
   plan.noteEntries = structuredClone(noteEntries);
   plan.location = structuredClone(session.location ?? null);
+  delete plan.useJobDefaultLocation;
   plan.status = status;
   plan.sessionId = session.id;
   plan.lastIssue = null;

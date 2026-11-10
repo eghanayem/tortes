@@ -52,6 +52,7 @@ function createEvent(records: Records, overrides: Record<string, unknown> = {}):
 
 test("past plans wait for review and confirmation saves an actual session under the plan ID", () => {
   const records = fixture();
+  records.jobs![0]!.defaultLocation = { name: "Home", latitude: 41.88, longitude: -87.63 };
   const id = createEvent(records);
   const plan = records.plannedSessions!.find(item => item.id === id)!;
   assert.equal(plan.askForReview, true);
@@ -60,6 +61,7 @@ test("past plans wait for review and confirmation saves an actual session under 
   materializePlannedSessions(records, Date.now());
   assert.equal(plan.status, "needs_review");
   assert.equal(records.sessions.length, 0);
+  records.jobs![0]!.defaultLocation = { name: "Campus", latitude: 41.87, longitude: -87.65 };
 
   const noteEntries = [
     { id: "before", phase: "before" as const, text: "What I planned" },
@@ -77,6 +79,9 @@ test("past plans wait for review and confirmation saves an actual session under 
   assert.equal(records.sessions[0]!.plannedSessionId, id);
   assert.equal(records.sessions[0]!.publishToCalendar, true);
   assert.deepEqual(records.sessions[0]!.noteEntries, noteEntries);
+  assert.equal(records.sessions[0]!.location?.name, "Campus");
+  records.jobs![0]!.defaultLocation = { name: "Later change", latitude: 41.89, longitude: -87.64 };
+  assert.equal(records.sessions[0]!.location?.name, "Campus");
 });
 
 test("plans can auto-save after their end, while skipped reviews never become actual time", () => {

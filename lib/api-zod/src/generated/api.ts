@@ -481,6 +481,7 @@ export const GetTrackerStateResponse = zod.object({
   "longitude": zod.number().min(getTrackerStateResponsePlannedSessionsItemLocationOneLongitudeMin).max(getTrackerStateResponsePlannedSessionsItemLocationOneLongitudeMax),
   "details": zod.string().max(getTrackerStateResponsePlannedSessionsItemLocationOneDetailsMax).optional()
 }),zod.null()]).optional(),
+  "useJobDefaultLocation": zod.boolean().optional().describe('When true, ignore any schedule location and inherit the job default.'),
   "createdAt": zod.string(),
   "lastIssue": zod.string().nullable()
 })),

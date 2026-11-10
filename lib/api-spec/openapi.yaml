@@ -909,6 +909,9 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/Place" }
             - { type: "null" }
+        useJobDefaultLocation:
+          type: boolean
+          description: When true, ignore any schedule location and inherit the job default.
         createdAt: { type: string }
         lastIssue: { type: [string, "null"] }
     ScheduleOccurrenceUpdate:

@@ -31,6 +31,7 @@ export function plannedLocation(records: Records, plan: PlannedSessionRecord): P
   const scheduleLocation = plan.scheduleId
     ? records.schedules?.find(schedule => schedule.id === plan.scheduleId)?.location
     : undefined;
-  const override = plan.location !== undefined ? plan.location : scheduleLocation;
+  const override = plan.location !== undefined ? plan.location
+    : plan.useJobDefaultLocation ? undefined : scheduleLocation;
   return effectiveLocation(records, plan.jobId, override);
 }

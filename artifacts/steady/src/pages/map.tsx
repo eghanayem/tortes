@@ -49,7 +49,7 @@ function MapCanvas({ groups, selectedKey, onSelect }: { groups: PlaceGroup[]; se
       const active = group.key === selectedKey;
       const markerIcon = L.divIcon({
         className: 'tortes-marker-host',
-        html: `<span class="tortes-marker${active ? ' tortes-marker-active' : ''}"><span>${group.items.length > 1 ? group.items.length : ''}</span></span>`,
+        html: `<span data-testid="map-marker-${group.latitude}-${group.longitude}" class="tortes-marker${active ? ' tortes-marker-active' : ''}"><span>${group.items.length > 1 ? group.items.length : ''}</span></span>`,
         iconSize: [38, 46],
         iconAnchor: [19, 42],
       });
@@ -95,6 +95,7 @@ export default function MapPage() {
       <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">A quiet view of the places connected to your recorded sessions and plans. Tortes uses only the locations you chose to save.</p>
       <p className="text-xs text-muted-foreground" data-testid="text-map-horizon">Repeating occurrences shown through <span className="font-medium text-foreground">{new Date(query.data.recurringHorizonEnd).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })}</span></p>
     </div>
+    {query.data.recurringTruncated && <p className="mb-4 rounded-xl border border-chart-3/30 bg-chart-3/10 px-4 py-3 text-sm text-foreground" role="status" data-testid="status-map-projection-limit">The map reached its 5,000 upcoming-occurrence limit. Some frequent repeats beyond those shown are not displayed.</p>}
     {groups.length === 0 ? (
       <Panel className="overflow-hidden">
         <div className="grid min-h-[300px] place-items-center rounded-xl border border-dashed border-border bg-[radial-gradient(ellipse_at_center,hsl(var(--primary)/.07),transparent_70%)] px-6 text-center" data-testid="status-map-empty">

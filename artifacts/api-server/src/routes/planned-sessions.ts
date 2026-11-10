@@ -64,8 +64,13 @@ export function installPlannedSessionRoutes(mutate: MutationRegistrar): void {
       requireValue(Object.keys(input).every(key => key === "publishToCalendar" || key === "location" || key === "useJobDefaultLocation"),
       "A scheduled occurrence only allows its location and calendar publication settings to be edited here.", 409);
       if (input.publishToCalendar !== undefined) plan.publishToCalendar = input.publishToCalendar;
-      if (input.useJobDefaultLocation) delete plan.location;
-      else if (input.location !== undefined) plan.location = normalizePlace(input.location) ?? null;
+      if (input.useJobDefaultLocation) {
+        delete plan.location;
+        plan.useJobDefaultLocation = true;
+      } else if (input.location !== undefined) {
+        plan.location = normalizePlace(input.location) ?? null;
+        delete plan.useJobDefaultLocation;
+      }
       return;
     }
     const jobId = input.jobId ?? plan.jobId;
@@ -83,8 +88,13 @@ export function installPlannedSessionRoutes(mutate: MutationRegistrar): void {
     plan.noteEntries = structuredClone(noteEntries);
     if (input.askForReview !== undefined) plan.askForReview = input.askForReview;
     if (input.publishToCalendar !== undefined) plan.publishToCalendar = input.publishToCalendar;
-    if (input.useJobDefaultLocation) delete plan.location;
-    else if (input.location !== undefined) plan.location = normalizePlace(input.location) ?? null;
+    if (input.useJobDefaultLocation) {
+      delete plan.location;
+      plan.useJobDefaultLocation = true;
+    } else if (input.location !== undefined) {
+      plan.location = normalizePlace(input.location) ?? null;
+      delete plan.useJobDefaultLocation;
+    }
     if (plan.status === "needs_review" && Date.parse(plan.end) > Date.now()) plan.status = "planned";
     plan.lastIssue = null;
   });

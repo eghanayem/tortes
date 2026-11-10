@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import { MapPin, RotateCcw } from 'lucide-react';
 import type { Place } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
@@ -8,6 +10,50 @@ import { FieldLabel } from '@/components/steady/bits';
 import { cn } from '@/lib/utils';
 
 type PlaceValue = Place | null | undefined;
+
+function CoordinatePicker({ latitude, longitude, onPick, idBase }: {
+  latitude: number; longitude: number; onPick: (latitude: number, longitude: number) => void; idBase: string;
+}) {
+  const element = useRef<HTMLDivElement>(null);
+  const map = useRef<L.Map | null>(null);
+  const marker = useRef<L.Marker | null>(null);
+  const onPickRef = useRef(onPick);
+  onPickRef.current = onPick;
+  useEffect(() => {
+    if (!element.current || map.current) return;
+    const valid = Number.isFinite(latitude) && Number.isFinite(longitude);
+    const instance = L.map(element.current, { scrollWheelZoom: false })
+      .setView(valid ? [latitude, longitude] : [20, 0], valid ? 13 : 2);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>',
+    }).addTo(instance);
+    const setMarker = (lat: number, lng: number) => {
+      if (marker.current) marker.current.setLatLng([lat, lng]);
+      else marker.current = L.marker([lat, lng], { draggable: true }).addTo(instance);
+      marker.current.off('dragend');
+      marker.current.on('dragend', () => {
+        const point = marker.current!.getLatLng();
+        onPickRef.current(point.lat, point.lng);
+      });
+    };
+    if (valid) setMarker(latitude, longitude);
+    instance.on('click', (event: L.LeafletMouseEvent) => {
+      setMarker(event.latlng.lat, event.latlng.lng);
+      onPickRef.current(event.latlng.lat, event.latlng.lng);
+    });
+    map.current = instance;
+    return () => {
+      instance.remove();
+      marker.current = null;
+      map.current = null;
+    };
+  }, []);
+  return <div className="overflow-hidden rounded-xl border border-border">
+    <div ref={element} className="h-56 w-full" aria-label="Click or drag the marker to choose coordinates" data-testid={`map-place-picker-${idBase}`} />
+    <p className="border-t border-border bg-card px-3 py-2 text-[11px] text-muted-foreground">Click the map or drag the pin. Map tiles © OpenStreetMap contributors.</p>
+  </div>;
+}
 
 export function PlaceEditor({
   value,
@@ -28,10 +74,11 @@ export function PlaceEditor({
   const [draft, setDraft] = useState<Place>(() => value && value !== null
     ? value
     : { name: '', latitude: Number.NaN, longitude: Number.NaN, details: '' });
+  const [pickerOpen, setPickerOpen] = useState(false);
   const mode = value === undefined ? 'inherit' : value === null ? 'none' : 'place';
 
   useEffect(() => {
-    if (value) setDraft(value);
+    setDraft(value ?? { name: '', latitude: Number.NaN, longitude: Number.NaN, details: '' });
   }, [value]);
 
   const update = (next: Place) => {
@@ -83,6 +130,13 @@ export function PlaceEditor({
           <div className="sm:col-span-2"><FieldLabel htmlFor={`${idBase}-name`}>Place name</FieldLabel><Input id={`${idBase}-name`} value={draft.name} maxLength={200} disabled={disabled} onChange={(e) => update({ ...draft, name: e.target.value })} placeholder="e.g. North library" data-testid={`input-place-name-${idBase}`} /></div>
           <div><FieldLabel htmlFor={`${idBase}-lat`}>Latitude</FieldLabel><Input id={`${idBase}-lat`} type="number" min={-90} max={90} step="any" value={Number.isFinite(draft.latitude) ? draft.latitude : ''} disabled={disabled} onChange={(e) => update({ ...draft, latitude: e.target.value === '' ? NaN : Number(e.target.value) })} placeholder="37.7749" data-testid={`input-place-latitude-${idBase}`} /></div>
           <div><FieldLabel htmlFor={`${idBase}-lng`}>Longitude</FieldLabel><Input id={`${idBase}-lng`} type="number" min={-180} max={180} step="any" value={Number.isFinite(draft.longitude) ? draft.longitude : ''} disabled={disabled} onChange={(e) => update({ ...draft, longitude: e.target.value === '' ? NaN : Number(e.target.value) })} placeholder="-122.4194" data-testid={`input-place-longitude-${idBase}`} /></div>
+          <div className="sm:col-span-2">
+            <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => setPickerOpen((open) => !open)} data-testid={`button-place-map-${idBase}`}>
+              {pickerOpen ? 'Close map' : 'Pick coordinates on map'}
+            </Button>
+            {pickerOpen && <div className="mt-3"><CoordinatePicker latitude={draft.latitude} longitude={draft.longitude}
+              onPick={(latitude, longitude) => update({ ...draft, latitude, longitude })} idBase={idBase} /></div>}
+          </div>
           <div className="sm:col-span-2"><FieldLabel htmlFor={`${idBase}-details`}>Details <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><Textarea id={`${idBase}-details`} value={draft.details ?? ''} maxLength={1000} rows={2} disabled={disabled} onChange={(e) => update({ ...draft, details: e.target.value })} placeholder="Room, entrance, or a note for yourself" data-testid={`input-place-details-${idBase}`} /></div>
           {(!draft.name.trim() || !Number.isFinite(draft.latitude) || draft.latitude < -90 || draft.latitude > 90 || !Number.isFinite(draft.longitude) || draft.longitude < -180 || draft.longitude > 180) && (
             <p className="text-xs text-destructive sm:col-span-2" role="status" data-testid={`status-place-validation-${idBase}`}>Enter a place name and valid coordinates to save it.</p>

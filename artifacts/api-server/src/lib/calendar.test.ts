@@ -73,10 +73,14 @@ test("calendar location and details publish only when Tortes has them", () => {
   let body = eventBody("owner", r, r.sessions[0], now);
   assert.equal(body.location, "Campus library");
   assert.equal(body.description, "Location details: Room 204");
+  assert.match(renderIcs("owner", r, new Date(now)), /LOCATION:Campus library/);
+  assert.ok(renderIcs("owner", r, new Date(now)).includes("DESCRIPTION:Location details: Room 204"));
+  r.sessions[0].location.name = "Campus, library";
+  assert.ok(renderIcs("owner", r, new Date(now)).includes("LOCATION:Campus\\, library"));
 
   r.sessions[0].location.details = "  ";
   body = eventBody("owner", r, r.sessions[0], now);
-  assert.equal(body.location, "Campus library");
+  assert.equal(body.location, "Campus, library");
   assert.equal(body.description, undefined);
 });
 test("account deletion always removes unfinished events and optionally removes completed history", () => {

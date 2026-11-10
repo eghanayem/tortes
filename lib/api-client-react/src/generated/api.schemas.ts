@@ -498,6 +498,8 @@ export interface PlannedSession {
   /** @nullable */
   sessionId: string | null;
   location?: Place | null;
+  /** When true, ignore any schedule location and inherit the job default. */
+  useJobDefaultLocation?: boolean;
   createdAt: string;
   /** @nullable */
   lastIssue: string | null;

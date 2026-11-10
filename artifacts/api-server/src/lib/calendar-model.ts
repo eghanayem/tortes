@@ -329,6 +329,7 @@ export function renderIcs(owner: string, records: Records, modified: Date): stri
       `DTSTAMP:${icsDate(modified.toISOString())}`, `LAST-MODIFIED:${icsDate(modified.toISOString())}`,
       `DTSTART:${icsDate(session.start)}`, `DTEND:${icsDate(session.end!)}`,
       `SUMMARY:${icsText(sessionTitle(records, session))}`,
+      ...(session.location?.name ? [`LOCATION:${icsText(session.location.name)}`] : []),
       ...(description ? [`DESCRIPTION:${icsText(description)}`] : []),
       "CLASS:PRIVATE", "TRANSP:TRANSPARENT", "END:VEVENT");
   }

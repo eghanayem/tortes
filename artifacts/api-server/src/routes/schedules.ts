@@ -94,7 +94,8 @@ export function installScheduleRoutes(mutate: MutationRegistrar): void {
     // Keep a deleted schedule's place on its pending occurrences; completed
     // sessions already own their independent location snapshots.
     if (schedule.location !== undefined) for (const plan of records.plannedSessions ?? []) {
-      if (plan.scheduleId === id && plan.location === undefined) plan.location = structuredClone(schedule.location);
+      if (plan.scheduleId === id && plan.location === undefined && !plan.useJobDefaultLocation)
+        plan.location = structuredClone(schedule.location);
     }
     records.schedules = records.schedules!.filter(s => s.id !== id);
     delete records.scheduleCursors?.[id];

@@ -65,7 +65,7 @@ test("map keeps session location snapshots and resolves pending plans and bounde
     id: "repeat", jobId: "job", name: "Recurring class", start: tomorrow,
     durationMinutes: 60, every: { count: 1, unit: "day", anchor: tomorrow }, timezone: "UTC",
     notes: "", enabled: true, askForReview: true, publishToCalendar: true,
-    nextStart: tomorrow, skipped: 0, lastIssue: null, cancelledOccurrences: [2],
+    nextStart: tomorrow, skipped: 0, lastIssue: null, cancelledOccurrences: [2], location: HOME,
   }];
   records.scheduleCursors = { repeat: 0 };
 
@@ -76,6 +76,7 @@ test("map keeps session location snapshots and resolves pending plans and bounde
   assert.equal(result.items.find(item => item.id === "event-inherits")?.location.name, "Office");
   assert.equal(result.items.some(item => item.id === "event-no-location"), false);
   assert.equal(result.items.some(item => item.id === "scheduled-plan"), true);
+  assert.equal(result.items.find(item => item.id === "scheduled-plan")?.location.name, "Home");
   assert.equal(result.items.some(item => item.id === "schedule:repeat:0"), false);
   assert.equal(result.items.some(item => item.id === "schedule:repeat:2"), false);
   assert.ok(result.items.some(item => item.kind === "scheduled"));
@@ -83,4 +84,19 @@ test("map keeps session location snapshots and resolves pending plans and bounde
   assert.ok(result.items.every(item => item.location.latitude >= -90 && item.location.latitude <= 90));
   assert.ok(Date.parse(result.recurringHorizonEnd) > NOW);
   assert.equal(new Set(result.items.map(item => item.id)).size, result.items.length);
+});
+
+test("map caps dense recurring projections and reports truncation", () => {
+  const records = fixture();
+  const start = new Date(NOW).toISOString();
+  records.schedules = [{
+    id: "minute-repeat", jobId: "job", name: "Frequent", start, durationMinutes: 1,
+    every: { count: 1, unit: "minute", anchor: start }, timezone: "UTC",
+    notes: "", enabled: true, askForReview: true, publishToCalendar: true,
+    nextStart: start, skipped: 0, lastIssue: null, location: HOME,
+  }];
+  records.scheduleCursors = { "minute-repeat": 0 };
+  const result = mapView(records, NOW);
+  assert.equal(result.items.filter(item => item.kind === "scheduled").length, 5000);
+  assert.equal(result.recurringTruncated, true);
 });
