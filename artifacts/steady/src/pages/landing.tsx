@@ -60,18 +60,20 @@ export default function LandingPage() {
             <Link href={signInHref} className="inline-flex items-center rounded-xl border border-input px-5 py-3" data-testid="button-hero-sign-in">I already have one</Link>
           </div>
         </div>
-        <div className="rise rise-2 drift relative self-center rounded-3xl bg-sidebar p-6 text-sidebar-foreground shadow-[0_30px_60px_-30px_hsl(190_40%_15%/0.6)]" aria-hidden>
-          <div className="flex items-center gap-2 text-xs text-sidebar-foreground/70">
-            <span className="relative flex size-2"><span className="breathe absolute inset-0 rounded-full bg-sidebar-primary" /><span className="relative size-2 rounded-full bg-sidebar-primary" /></span>
-            Organic chemistry · problem set 4
-          </div>
-          <p className="mt-2 font-mono text-5xl tabular">1:07:42</p>
-          <div className="mt-6 space-y-2 text-sm">
-            {[['Before', 'Finish questions 3 to 7'], ['During', 'Stuck on 5, came back to it'], ['After', 'Ask about chirality on Thursday']].map(([k, v]) => (
-              <div key={k} className="flex gap-3 rounded-lg bg-sidebar-accent px-3 py-2">
-                <span className="w-14 shrink-0 text-sidebar-foreground/55">{k}</span><span>{v}</span>
-              </div>
-            ))}
+        <div className="rise rise-2 relative self-center" aria-hidden>
+          <div className="drift rounded-3xl bg-sidebar p-6 text-sidebar-foreground shadow-[0_30px_60px_-30px_hsl(190_40%_15%/0.6)]">
+            <div className="flex items-center gap-2 text-xs text-sidebar-foreground/70">
+              <span className="relative flex size-2"><span className="breathe absolute inset-0 rounded-full bg-sidebar-primary" /><span className="relative size-2 rounded-full bg-sidebar-primary" /></span>
+              Organic chemistry · problem set 4
+            </div>
+            <p className="mt-2 font-mono text-5xl tabular">1:07:42</p>
+            <div className="mt-6 space-y-2 text-sm">
+              {[['Before', 'Finish questions 3 to 7'], ['During', 'Stuck on 5, came back to it'], ['After', 'Ask about chirality on Thursday']].map(([k, v]) => (
+                <div key={k} className="flex gap-3 rounded-lg bg-sidebar-accent px-3 py-2">
+                  <span className="w-14 shrink-0 text-sidebar-foreground/55">{k}</span><span>{v}</span>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </section>

@@ -57,7 +57,21 @@ export function GoogleCalendarPanel() {
   const [pick, setPick] = useState<string | null>(null);
 
   if (!s) {
-    return <Panel title="Calendar publishing"><div className="h-24 animate-pulse rounded-xl bg-muted" />{status.error && <Button variant="outline" className="mt-3" onClick={() => void status.refetch()}>Retry</Button>}</Panel>;
+    return (
+      <Panel title="Calendar publishing">
+        {status.error ? (
+          <div className="space-y-3" role="alert">
+            <p className="text-sm text-destructive">Could not load calendar publishing settings.</p>
+            <Button variant="outline" onClick={() => void status.refetch()}>Retry</Button>
+          </div>
+        ) : (
+          <div className="space-y-2" role="status" aria-live="polite">
+            <div className="h-24 animate-pulse rounded-xl bg-muted" aria-hidden="true" />
+            <p className="text-xs text-muted-foreground">Loading calendar publishing settings…</p>
+          </div>
+        )}
+      </Panel>
+    );
   }
 
   const save = (data: { mode?: 'automatic' | 'manual'; calendarId?: string }, msg: string) =>
@@ -83,7 +97,12 @@ export function GoogleCalendarPanel() {
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Direct connection · Google Calendar</p>
           <div>
             <label className="mb-2 block text-sm font-medium" htmlFor="cal-pick">Publish into</label>
-            {calendars.isLoading ? <div className="h-9 max-w-sm animate-pulse rounded-md bg-muted" /> : calendars.error ? (
+            {calendars.isLoading ? (
+              <div className="flex flex-wrap items-center gap-2" role="status" aria-live="polite">
+                <div className="h-9 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+                <span className="text-xs text-muted-foreground">Loading available calendars…</span>
+              </div>
+            ) : calendars.error ? (
               <Button variant="outline" size="sm" onClick={() => void calendars.refetch()}>Could not load calendars. Retry</Button>
             ) : (
               <Select value={pick ?? s.calendarId ?? undefined} disabled={locked || update.isPending} onValueChange={setPick}>
