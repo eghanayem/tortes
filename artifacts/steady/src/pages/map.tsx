@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { ArrowUpRight, LocateFixed, MapPin, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, Copy, LocateFixed, MapPin, RefreshCw } from 'lucide-react';
 import { getGetMapViewQueryKey, useGetMapView, type MapItem } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ErrorPage, FieldLabel, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
-import { usePageMeta, useTracker } from '@/lib/steady';
+import { useNotify, usePageMeta, useTracker } from '@/lib/steady';
 
 type PlaceGroup = { key: string; latitude: number; longitude: number; items: MapItem[]; name: string };
 type ActivityDay = { key: string; label: string; items: MapItem[] };
@@ -243,6 +243,7 @@ function MapCanvas({
 export default function MapPage() {
   usePageMeta('Map', 'See sessions and plans connected to places you have saved.');
   const tracker = useTracker();
+  const notify = useNotify();
   const [filters, setFilters] = useState<MapFilters>(readMapFilters);
   const filtersRef = useRef(filters);
   const [selectedKey, setSelectedKey] = useState<string | null>(readSelectedPlace);
@@ -321,6 +322,14 @@ export default function MapPage() {
   const clearFilters = () => {
     updateFilters({ jobId: 'all', fromDay: '', toDay: '', kind: 'all' });
   };
+  const copyMapLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      notify.ok('Map link copied', 'The current map view is ready to share.');
+    } catch {
+      notify.fail('Your browser did not allow clipboard access. Check browser permissions and try again.', 'Could not copy map link');
+    }
+  };
 
   useEffect(() => {
     if (!query.data || query.isFetching) return;
@@ -334,6 +343,7 @@ export default function MapPage() {
 
   return <div>
     <PageHeader eyebrow="Places in your time" title="Map">
+      <Button variant="outline" onClick={() => void copyMapLink()} data-testid="button-copy-map-link"><Copy /> Copy map link</Button>
       <Button variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching} data-testid="button-refresh-map"><RefreshCw /> {query.isFetching ? 'Updating…' : 'Refresh'}</Button>
     </PageHeader>
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
