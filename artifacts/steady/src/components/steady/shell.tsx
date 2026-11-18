@@ -1,11 +1,12 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
-import { Archive, CalendarClock, CalendarDays, CalendarRange, Clock3, FolderTree, ListChecks, MapPinned, Settings2, Sparkles } from 'lucide-react';
+import { Archive, CalendarClock, CalendarDays, CalendarRange, Clock3, Ellipsis, FolderTree, ListChecks, MapPinned, Settings2, Sparkles } from 'lucide-react';
 import { fmtClock, getBaseTitle, useTracker } from '@/lib/steady';
 import { useNow } from '@/components/steady/bits';
 import { AccountChip } from '@/components/steady/account-chip';
 import { cn } from '@/lib/utils';
 import { PlannedReviewQueue } from '@/components/steady/planned-review-queue';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 const NAV = [
   { href: '/today', label: 'Today', icon: Clock3 },
@@ -20,7 +21,15 @@ const NAV = [
   { href: '/settings', label: 'Settings', icon: Settings2 },
 ];
 
-function ActiveChip() {
+const MOBILE_PRIMARY_NAV = NAV.filter(({ href }) => ['/today', '/sessions', '/jobs', '/calendar'].includes(href));
+const MOBILE_MORE_NAV = NAV.filter(({ href }) => !MOBILE_PRIMARY_NAV.some((item) => item.href === href));
+
+function routeIsActive(location: string, href: string) {
+  const pathname = location.split(/[?#]/, 1)[0]?.replace(/\/+$/, '') || '/';
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function ActiveChip({ compact = false }: { compact?: boolean }) {
   const { data } = useTracker();
   const active = data?.activeSession ?? null;
   const activeBreak = data?.activeBreak ?? null;
@@ -40,35 +49,48 @@ function ActiveChip() {
 
   if (!active && !activeBreak) {
     return (
-      <p className="text-xs leading-relaxed text-sidebar-foreground/55">
-        Off the clock. Time stays untracked unless you start a break timer.
+      <p className={cn('text-xs leading-relaxed text-sidebar-foreground/55', compact && 'truncate text-[11px]')}>
+        {compact ? 'Off the clock' : 'Off the clock. Time stays untracked unless you start a break timer.'}
       </p>
     );
   }
   if (activeBreak) {
     return (
-      <Link href="/today" className="block rounded-xl bg-chart-3/15 p-3" data-testid="link-active-break">
-        <div className="text-xs text-sidebar-foreground/70">Break timer running</div>
-        <div className="mt-1 font-mono text-xl tabular text-sidebar-foreground">{fmtClock(elapsed)}</div>
+      <Link
+        href="/today"
+        className={cn('block rounded-xl bg-chart-3/15 p-3', compact && 'flex items-center justify-between gap-2 rounded-lg px-2 py-1.5')}
+        aria-label={`Break timer running for ${fmtClock(elapsed)}`}
+        data-testid="link-active-break"
+      >
+        <div className={cn('text-xs text-sidebar-foreground/70', compact && 'truncate')}>{compact ? 'Break timer' : 'Break timer running'}</div>
+        <div className={cn('mt-1 font-mono text-xl tabular text-sidebar-foreground', compact && 'mt-0 text-sm')}>{fmtClock(elapsed)}</div>
       </Link>
     );
   }
   return (
-    <Link href="/today" className="block rounded-xl bg-sidebar-accent p-3" data-testid="link-active-timer">
-      <div className="flex items-center gap-2 text-xs text-sidebar-foreground/70">
-        <span className="relative flex size-2">
-          <span className="breathe absolute inset-0 rounded-full bg-sidebar-primary" />
-          <span className="relative size-2 rounded-full bg-sidebar-primary" />
-        </span>
-        {activity?.name ?? 'Clocked in'}
+    <Link
+      href="/today"
+      className={cn('block rounded-xl bg-sidebar-accent p-3', compact && 'flex items-center justify-between gap-2 rounded-lg px-2 py-1.5')}
+      aria-label={`Clocked in to ${activity?.name ?? 'a job'} for ${fmtClock(elapsed)}`}
+      data-testid="link-active-timer"
+    >
+      <div className={cn('flex min-w-0 items-center gap-2 text-xs text-sidebar-foreground/70', compact && 'truncate')}>
+        {!compact && (
+          <span className="relative flex size-2 shrink-0">
+            <span className="breathe absolute inset-0 rounded-full bg-sidebar-primary" />
+            <span className="relative size-2 rounded-full bg-sidebar-primary" />
+          </span>
+        )}
+        <span className="truncate">{activity?.name ?? 'Clocked in'}</span>
       </div>
-      <div className="mt-1 font-mono text-xl tabular text-sidebar-foreground">{fmtClock(elapsed)}</div>
+      <div className={cn('mt-1 font-mono text-xl tabular text-sidebar-foreground', compact && 'mt-0 shrink-0 text-sm')}>{fmtClock(elapsed)}</div>
     </Link>
   );
 }
 
 export function Shell({ children }: { children: ReactNode }) {
   const [location] = useLocation();
+  const activeMoreDestination = MOBILE_MORE_NAV.find(({ href }) => routeIsActive(location, href));
   return (
     <div className="min-h-[100dvh] md:grid md:grid-cols-[232px_1fr]">
       <aside className="sticky top-0 z-30 bg-sidebar text-sidebar-foreground md:h-[100dvh] md:border-r md:border-sidebar-border">
@@ -79,16 +101,17 @@ export function Shell({ children }: { children: ReactNode }) {
           </Link>
           <p className="mt-1 hidden text-xs text-sidebar-foreground/55 md:block">your time, without the verdict</p>
         </div>
-        <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:px-3 md:pb-0">
+        <nav aria-label="Primary navigation" className="hidden gap-1 px-3 md:flex md:flex-col md:pb-0">
           {NAV.map(({ href, label, icon: Icon }) => {
-            const active = location.startsWith(href);
+            const active = routeIsActive(location, href);
             return (
               <Link
                 key={href}
                 href={href}
+                aria-current={active ? 'page' : undefined}
                 data-testid={`link-nav-${label.toLowerCase()}`}
                 className={cn(
-                  'flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
+                  'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
                   active
                     ? 'bg-sidebar-accent text-sidebar-accent-foreground'
                     : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground',
@@ -104,7 +127,71 @@ export function Shell({ children }: { children: ReactNode }) {
           <ActiveChip />
           <AccountChip />
         </div>
-        <div className="px-3 pb-3 md:hidden"><AccountChip compact /></div>
+        <div className="md:hidden">
+          <nav aria-label="Primary navigation" className="grid grid-cols-5 gap-1 px-2 pb-2">
+            {MOBILE_PRIMARY_NAV.map(({ href, label, icon: Icon }) => {
+              const active = routeIsActive(location, href);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? 'page' : undefined}
+                  data-testid={`link-nav-mobile-${label.toLowerCase()}`}
+                  className={cn(
+                    'flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] leading-none transition-colors',
+                    active
+                      ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                      : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground',
+                  )}
+                >
+                  <Icon className={cn('size-4', active && 'text-sidebar-primary')} aria-hidden="true" />
+                  <span className="truncate">{label}</span>
+                </Link>
+              );
+            })}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={activeMoreDestination ? `More destinations, current page: ${activeMoreDestination.label}` : 'More destinations'}
+                  data-testid="button-mobile-more"
+                  className={cn(
+                    'flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] leading-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar',
+                    activeMoreDestination
+                      ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                      : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground',
+                  )}
+                >
+                  <Ellipsis className="size-4" aria-hidden="true" />
+                  <span>More</span>
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-48">
+                <DropdownMenuLabel>More pages</DropdownMenuLabel>
+                {MOBILE_MORE_NAV.map(({ href, label, icon: Icon }) => {
+                  const active = routeIsActive(location, href);
+                  return (
+                    <DropdownMenuItem key={href} asChild>
+                      <Link
+                        href={href}
+                        aria-current={active ? 'page' : undefined}
+                        data-testid={`link-nav-more-${label.toLowerCase()}`}
+                        className={cn('flex items-center gap-2', active && 'bg-accent font-medium text-accent-foreground')}
+                      >
+                        <Icon aria-hidden="true" />
+                        {label}
+                      </Link>
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </nav>
+          <div className="flex items-center gap-2 px-3 pb-3">
+            <div className="min-w-0 flex-1"><ActiveChip compact /></div>
+            <AccountChip compact />
+          </div>
+        </div>
       </aside>
       <main className="mx-auto w-full max-w-6xl px-4 py-8 md:px-10 md:py-12">{children}</main>
       <PlannedReviewQueue />
