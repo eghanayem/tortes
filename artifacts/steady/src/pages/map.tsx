@@ -11,6 +11,7 @@ import { ErrorPage, FieldLabel, LoadingPage, PageHeader, Panel } from '@/compone
 import { usePageMeta, useTracker } from '@/lib/steady';
 
 type PlaceGroup = { key: string; latitude: number; longitude: number; items: MapItem[]; name: string };
+type MapFilters = { jobId: string; fromDay: string; toDay: string; kind: 'all' | MapItem['kind'] };
 
 const kindLabel: Record<MapItem['kind'], string> = { session: 'Session', planned: 'Planned', scheduled: 'Scheduled' };
 const kindTone: Record<MapItem['kind'], string> = {
@@ -33,6 +34,53 @@ function localDayAfter(day: string) {
   if (!day) return undefined;
   const [year, month, date] = day.split('-').map(Number);
   return new Date(year, month - 1, date + 1).toISOString();
+}
+
+function validLocalDay(value: string | null) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value ? '' : value;
+}
+
+function normalizeMapFilters(filters: MapFilters): MapFilters {
+  const fromDay = validLocalDay(filters.fromDay);
+  const toDay = validLocalDay(filters.toDay);
+  const invalidRange = fromDay && toDay && fromDay > toDay;
+  return {
+    jobId: filters.jobId && filters.jobId !== 'all' ? filters.jobId : 'all',
+    fromDay: invalidRange ? '' : fromDay,
+    toDay: invalidRange ? '' : toDay,
+    kind: ['session', 'planned', 'scheduled'].includes(filters.kind) ? filters.kind : 'all',
+  };
+}
+
+function readMapFilters(): MapFilters {
+  const params = new URLSearchParams(window.location.search);
+  return normalizeMapFilters({
+    jobId: params.get('jobId') ?? 'all',
+    fromDay: params.get('from') ?? '',
+    toDay: params.get('to') ?? '',
+    kind: (params.get('kind') ?? 'all') as MapFilters['kind'],
+  });
+}
+
+function writeMapFilters(filters: MapFilters, replace = false) {
+  const url = new URL(window.location.href);
+  const values: Record<string, string> = {
+    jobId: filters.jobId === 'all' ? '' : filters.jobId,
+    from: filters.fromDay,
+    to: filters.toDay,
+    kind: filters.kind === 'all' ? '' : filters.kind,
+  };
+  for (const [key, value] of Object.entries(values)) {
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+  }
+  const destination = `${url.pathname}${url.search}${url.hash}`;
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (destination === current) return;
+  if (replace) window.history.replaceState(window.history.state, '', destination);
+  else window.history.pushState(window.history.state, '', destination);
 }
 
 function MapCanvas({ groups, selectedKey, onSelect }: { groups: PlaceGroup[]; selectedKey: string | null; onSelect: (key: string) => void }) {
@@ -84,10 +132,35 @@ function MapCanvas({ groups, selectedKey, onSelect }: { groups: PlaceGroup[]; se
 export default function MapPage() {
   usePageMeta('Map', 'See sessions and plans connected to places you have saved.');
   const tracker = useTracker();
-  const [jobId, setJobId] = useState('all');
-  const [fromDay, setFromDay] = useState('');
-  const [toDay, setToDay] = useState('');
-  const [kind, setKind] = useState('all');
+  const [filters, setFilters] = useState<MapFilters>(readMapFilters);
+  const filtersRef = useRef(filters);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const { jobId, fromDay, toDay, kind } = filters;
+  const updateFilters = useCallback((updates: Partial<MapFilters>, replace = false) => {
+    const next = normalizeMapFilters({ ...filtersRef.current, ...updates });
+    filtersRef.current = next;
+    setFilters(next);
+    setSelectedKey(null);
+    writeMapFilters(next, replace);
+  }, []);
+
+  useEffect(() => {
+    writeMapFilters(filtersRef.current, true);
+    const onPopState = () => {
+      const next = readMapFilters();
+      filtersRef.current = next;
+      setFilters(next);
+      setSelectedKey(null);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (!tracker.data || jobId === 'all') return;
+    if (!tracker.data.jobs.some((job) => job.id === jobId)) updateFilters({ jobId: 'all' }, true);
+  }, [tracker.data, jobId, updateFilters]);
+
   const mapParams = useMemo(() => ({
     ...(jobId !== 'all' ? { jobId } : {}),
     ...(localDayStart(fromDay) ? { from: localDayStart(fromDay) } : {}),
@@ -100,7 +173,6 @@ export default function MapPage() {
       placeholderData: (previous) => previous,
     },
   });
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const groups = useMemo<PlaceGroup[]>(() => {
     const byCoordinate = new Map<string, PlaceGroup>();
     for (const item of query.data?.items ?? []) {
@@ -115,11 +187,7 @@ export default function MapPage() {
   const selected = groups.find((group) => group.key === selectedKey) ?? null;
   const hasFilters = jobId !== 'all' || !!fromDay || !!toDay || kind !== 'all';
   const clearFilters = () => {
-    setJobId('all');
-    setFromDay('');
-    setToDay('');
-    setKind('all');
-    setSelectedKey(null);
+    updateFilters({ jobId: 'all', fromDay: '', toDay: '', kind: 'all' });
   };
 
   if (query.isLoading) return <LoadingPage />;
@@ -145,7 +213,7 @@ export default function MapPage() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div>
           <FieldLabel htmlFor="map-job-filter">Job</FieldLabel>
-          <Select value={jobId} onValueChange={setJobId}>
+          <Select value={jobId} onValueChange={(value) => updateFilters({ jobId: value })}>
             <SelectTrigger id="map-job-filter" data-testid="select-map-job"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All jobs</SelectItem>
@@ -157,15 +225,15 @@ export default function MapPage() {
         </div>
         <div>
           <FieldLabel htmlFor="map-from-filter">From</FieldLabel>
-          <Input id="map-from-filter" type="date" value={fromDay} max={toDay || undefined} onChange={(event) => setFromDay(event.target.value)} data-testid="input-map-from" />
+          <Input id="map-from-filter" type="date" value={fromDay} max={toDay || undefined} onChange={(event) => updateFilters({ fromDay: event.target.value })} data-testid="input-map-from" />
         </div>
         <div>
           <FieldLabel htmlFor="map-to-filter">Through</FieldLabel>
-          <Input id="map-to-filter" type="date" value={toDay} min={fromDay || undefined} onChange={(event) => setToDay(event.target.value)} data-testid="input-map-to" />
+          <Input id="map-to-filter" type="date" value={toDay} min={fromDay || undefined} onChange={(event) => updateFilters({ toDay: event.target.value })} data-testid="input-map-to" />
         </div>
         <div>
           <FieldLabel htmlFor="map-kind-filter">Item type</FieldLabel>
-          <Select value={kind} onValueChange={setKind}>
+          <Select value={kind} onValueChange={(value) => updateFilters({ kind: value as MapFilters['kind'] })}>
             <SelectTrigger id="map-kind-filter" data-testid="select-map-kind"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All item types</SelectItem>
