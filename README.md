@@ -6,6 +6,7 @@ Tortes helps people plan and understand how they spend their time. Jobs can be o
 
 - Create jobs and nested sub-jobs, describe their purpose, and organize shared time across parents.
 - Track timed sessions, checkbox habits, and counted completions.
+- Start from Today with a job and optional label; session goals, places, and before notes stay in expandable details.
 - Set flexible goals and review progress over time.
 - Search for an optional location by name or address using Photon and OpenStreetMap. Search text is sent to Photon; coordinates stay behind the scenes for map pins.
 - Set an optional job location, override it for planned or scheduled work, and add location details only with a named place.

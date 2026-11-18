@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ArrowRightLeft, Check, CornerDownRight, Play, Plus, Square, X } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, Check, ChevronDown, CornerDownRight, Play, Plus, Square, X } from 'lucide-react';
 import { Link } from 'wouter';
 import { useUser } from '@clerk/react';
 import type { Goal, Job, Place, SessionNote, TrackerState } from '@workspace/api-client-react';
@@ -13,7 +13,7 @@ import { PlaceEditor } from '@/components/steady/place-editor';
 import { RoutineSelector } from '@/components/steady/routines';
 import { BreakTimer } from '@/components/steady/break-timer';
 import { Dot, ErrorPage, FormError, LoadingPage, PageHeader, Panel, useNow } from '@/components/steady/bits';
-import { primeSessionGoalAudio, SessionGoalPicker, SessionGoalProgress } from '@/components/steady/session-goal';
+import { formatTimeGoal, primeSessionGoalAudio, SessionGoalPicker, SessionGoalProgress } from '@/components/steady/session-goal';
 import { dayInTimezone, describeGoal, effectiveEligibility, errMsg, goalWindowNoun, isEligibleDate, isTrackable, fmtClock, fmtDay, fmtDur, fmtTime, jobTree, parentsOf, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
 import { cn } from '@/lib/utils';
 
@@ -136,6 +136,7 @@ function TimerPanel({
   const [formError, setFormError] = useState<string | null>(null);
   const [recentSessionId, setRecentSessionId] = useState('');
   const [location, setLocation] = useState<Place | null | undefined>(undefined);
+  const [startDetailsOpen, setStartDetailsOpen] = useState(false);
 
   // During-notes draft for the running session; never overwritten by polling while dirty.
   const allSaved = active?.noteEntries ?? [];
@@ -195,7 +196,7 @@ function TimerPanel({
   };
 
   const reset = () => {
-    setTask(''); setBeforeNotes([]); setSwitching(false); setFormError(null); setRecentSessionId(''); setLocation(undefined);
+    setTask(''); setBeforeNotes([]); setSwitching(false); setFormError(null); setRecentSessionId(''); setLocation(undefined); setStartDetailsOpen(false);
     if (activityId) onTimeGoalChange(activityId, null);
   };
   const reuseRecent = (session: RecentSession) => {
@@ -203,8 +204,9 @@ function TimerPanel({
     setLocation(session.location ?? null);
     if (selectedTimeGoal?.jobId !== session.activityId) onTimeGoalChange(session.activityId, null);
     setTask(session.task ?? '');
-    setBeforeNotes((session.noteEntries ?? []).filter((note) => note.phase === 'before')
-      .map((note) => ({ id: crypto.randomUUID(), phase: 'before' as const, text: note.text })));
+    const copiedBeforeNotes = (session.noteEntries ?? []).filter((note) => note.phase === 'before');
+    setBeforeNotes(copiedBeforeNotes.map((note) => ({ id: crypto.randomUUID(), phase: 'before' as const, text: note.text })));
+    if (session.location || copiedBeforeNotes.length > 0) setStartDetailsOpen(true);
     setFormError(null);
   };
 
@@ -233,10 +235,16 @@ function TimerPanel({
 
   const start = () => {
     if (!activityId) return;
-    if (location && (!location.name.trim() || !Number.isFinite(location.latitude) || location.latitude < -90 || location.latitude > 90 || !Number.isFinite(location.longitude) || location.longitude < -180 || location.longitude > 180)) return setFormError('Finish entering a valid place, or choose no location.');
+    if (location && (!location.name.trim() || !Number.isFinite(location.latitude) || location.latitude < -90 || location.latitude > 90 || !Number.isFinite(location.longitude) || location.longitude < -180 || location.longitude > 180)) {
+      setStartDetailsOpen(true);
+      return setFormError('Finish entering a valid place, or choose no location.');
+    }
     const clean = cleanNotes(beforeNotes);
     const err = validateNotes(clean);
-    if (err) return setFormError(err);
+    if (err) {
+      setStartDetailsOpen(true);
+      return setFormError(err);
+    }
     const targetSeconds = routineId
       ? routineWorkTargetSeconds
       : selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes * 60 : undefined;
@@ -292,6 +300,13 @@ function TimerPanel({
   };
 
   const color = current?.color ?? '#2F6B73';
+  const selectedJob = data.jobs.find((job) => job.id === activityId);
+  const startDetailsSummary = [
+    routineId && routineWorkTargetSeconds ? `Routine · ${fmtDur(routineWorkTargetSeconds)}` : null,
+    selectedTimeGoal?.jobId === activityId ? formatTimeGoal(selectedTimeGoal.minutes) : null,
+    location === null ? 'No place' : location?.name ?? (location === undefined && selectedJob?.defaultLocation ? 'Job default' : null),
+    beforeNotes.length ? `${beforeNotes.length} before note${beforeNotes.length === 1 ? '' : 's'}` : null,
+  ].filter((item): item is string => !!item).join(' · ') || 'Goal, place, and before notes';
 
   return (
     <Panel className="relative overflow-hidden">
@@ -435,20 +450,31 @@ function TimerPanel({
                 }} clockInOnly testId="select-start-job" />
                 <Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Session label (optional)" maxLength={500} data-testid="input-start-task" />
               </div>
-              {routineId ? (
-                <p className="rounded-xl border border-primary/15 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
-                  The selected routine will set this work block’s {fmtDur(routineWorkTargetSeconds ?? 0)} target.
-                </p>
-              ) : <SessionGoalPicker job={data.jobs.find((job) => job.id === activityId)} presets={data.sessionGoalPresets?.[activityId] ?? []}
-                weekStartsOn={data.weekStartsOn ?? 0} selectedMinutes={selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes : null}
-                onChange={(minutes) => onTimeGoalChange(activityId, minutes)} disabled={busy} testIdPrefix="start" />}
-              <PlaceEditor value={location} onChange={setLocation} allowInherit inheritedName="job default" idBase="clock-in-location" disabled={busy} />
-              <NoteListEditor notes={beforeNotes} onChange={setBeforeNotes} phases={['before']} addable={['before']} idBase="start-before" disabled={busy} />
-              <p className="text-xs text-muted-foreground">During notes can be added once the timer is running; after notes when you clock out.</p>
               <FormError message={formError} />
-               <Button size="lg" onClick={start} disabled={!activityId || busy || breakActive} data-testid="button-clock-in">
+              <Button size="lg" className="w-full sm:w-auto" onClick={start} disabled={!activityId || busy || breakActive} data-testid="button-clock-in">
                 <Play className="fill-current" /> Clock in
               </Button>
+              <Button type="button" variant="outline" className="h-auto min-h-11 w-full justify-between whitespace-normal py-2.5 text-left"
+                aria-expanded={startDetailsOpen} aria-controls="panel-start-session-details"
+                onClick={() => setStartDetailsOpen((open) => !open)} data-testid="button-toggle-session-details">
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">Session details (optional)</span>
+                  <span className="mt-0.5 block truncate text-xs font-normal text-muted-foreground">{startDetailsSummary}</span>
+                </span>
+                <ChevronDown className={cn('ml-3 size-4 shrink-0 transition-transform', startDetailsOpen && 'rotate-180')} aria-hidden="true" />
+              </Button>
+              <div id="panel-start-session-details" hidden={!startDetailsOpen} className="space-y-3" data-testid="panel-start-session-details">
+                {routineId ? (
+                  <p className="rounded-xl border border-primary/15 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
+                    The selected routine will set this work block’s {fmtDur(routineWorkTargetSeconds ?? 0)} target.
+                  </p>
+                ) : <SessionGoalPicker job={selectedJob} presets={data.sessionGoalPresets?.[activityId] ?? []}
+                  weekStartsOn={data.weekStartsOn ?? 0} selectedMinutes={selectedTimeGoal?.jobId === activityId ? selectedTimeGoal.minutes : null}
+                  onChange={(minutes) => onTimeGoalChange(activityId, minutes)} disabled={busy} testIdPrefix="start" />}
+                <PlaceEditor value={location} onChange={setLocation} allowInherit inheritedName="job default" idBase="clock-in-location" disabled={busy} />
+                <NoteListEditor notes={beforeNotes} onChange={setBeforeNotes} phases={['before']} addable={['before']} idBase="start-before" disabled={busy} />
+                <p className="text-xs text-muted-foreground">During notes can be added once the timer is running; after notes when you clock out.</p>
+              </div>
             </div>
           )}
         </div>
