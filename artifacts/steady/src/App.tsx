@@ -21,6 +21,7 @@ import MapPage from '@/pages/map';
 import LandingPage from '@/pages/landing';
 import { Shell } from '@/components/steady/shell';
 import { BreakGoalMonitor, SessionGoalMonitor } from '@/components/steady/session-goal';
+import { safeReturnPath, withReturnPath } from '@/lib/auth-redirect';
 import {
   Link,
   Redirect,
@@ -113,17 +114,39 @@ function AuthFrame({ children, line }: { children: ReactNode; line: string }) {
 }
 
 function SignInPage() {
+  const returnPath = safeReturnPath(
+    new URLSearchParams(window.location.search).get('returnTo'),
+    window.location.origin,
+    basePath,
+  );
   return (
     <AuthFrame line="Your notebook is where you left it.">
-      <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
+      <SignIn
+        routing="path"
+        path={`${basePath}/sign-in`}
+        signUpUrl={withReturnPath(`${basePath}/sign-up`, returnPath)}
+        forceRedirectUrl={returnPath}
+        fallbackRedirectUrl={`${basePath}/today`}
+      />
     </AuthFrame>
   );
 }
 
 function SignUpPage() {
+  const returnPath = safeReturnPath(
+    new URLSearchParams(window.location.search).get('returnTo'),
+    window.location.origin,
+    basePath,
+  );
   return (
     <AuthFrame line="Records stay private to your account. Tortes never judges what an hour was worth.">
-      <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
+      <SignUp
+        routing="path"
+        path={`${basePath}/sign-up`}
+        signInUrl={withReturnPath(`${basePath}/sign-in`, returnPath)}
+        forceRedirectUrl={returnPath}
+        fallbackRedirectUrl={`${basePath}/today`}
+      />
     </AuthFrame>
   );
 }
@@ -146,9 +169,14 @@ function ClerkQueryClientCacheInvalidator() {
 }
 
 function HomeRedirect() {
+  const returnPath = safeReturnPath(
+    new URLSearchParams(window.location.search).get('returnTo'),
+    window.location.origin,
+    basePath,
+  );
   return (
     <>
-      <Show when="signed-in"><Redirect to="/today" replace /></Show>
+      <Show when="signed-in"><Redirect to={returnPath ? stripBase(returnPath) : '/today'} replace /></Show>
       <Show when="signed-out"><LandingPage /></Show>
     </>
   );
@@ -161,9 +189,14 @@ function RoutedErrorBoundary({ children }: { children: ReactNode }) {
 
 function ProtectedApp() {
   const { user } = useUser();
+  const returnPath = safeReturnPath(
+    `${window.location.pathname}${window.location.search}${window.location.hash}`,
+    window.location.origin,
+    basePath,
+  );
   return (
     <>
-      <Show when="signed-out"><Redirect to="/" replace /></Show>
+      <Show when="signed-out"><Redirect to={withReturnPath('/', returnPath)} replace /></Show>
       <Show when="signed-in">
         <div key={user?.id ?? 'anon'}>
           <SessionGoalMonitor userId={user?.id ?? ''} />

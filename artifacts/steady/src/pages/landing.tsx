@@ -1,5 +1,6 @@
 import { Link } from 'wouter';
 import { ArrowRight, CalendarDays, FolderTree, NotebookPen } from 'lucide-react';
+import { safeReturnPath, withReturnPath } from '@/lib/auth-redirect';
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
 
@@ -12,6 +13,9 @@ const POINTS = [
 export default function LandingPage() {
   const query = new URLSearchParams(window.location.search);
   const accountDeleted = query.get('account') === 'deleted';
+  const returnPath = safeReturnPath(query.get('returnTo'), window.location.origin, basePath);
+  const signInHref = withReturnPath('/sign-in', returnPath);
+  const signUpHref = withReturnPath('/sign-up', returnPath);
   return (
     <div className="min-h-[100dvh] bg-background">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-6 md:px-10">
@@ -20,8 +24,8 @@ export default function LandingPage() {
           <span className="font-display text-2xl font-medium tracking-tight">Tortes</span>
         </span>
         <nav className="flex items-center gap-2">
-          <Link href="/sign-in" className="rounded-lg px-3 py-2 text-sm hover:bg-muted" data-testid="link-sign-in">Sign in</Link>
-          <Link href="/sign-up" className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground" data-testid="link-sign-up">Start a notebook</Link>
+          <Link href={signInHref} className="rounded-lg px-3 py-2 text-sm hover:bg-muted" data-testid="link-sign-in">Sign in</Link>
+          <Link href={signUpHref} className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground" data-testid="link-sign-up">Start a notebook</Link>
         </nav>
       </header>
 
@@ -52,8 +56,8 @@ export default function LandingPage() {
             Clock in when you start. Clock out when you stop. Tortes keeps an honest record for students and anyone steering their own days, and never tells you what an hour was worth.
           </p>
           <div className="rise rise-3 mt-8 flex flex-wrap gap-3">
-            <Link href="/sign-up" className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-primary-foreground" data-testid="button-hero-sign-up">Open your notebook <ArrowRight className="size-4" /></Link>
-            <Link href="/sign-in" className="inline-flex items-center rounded-xl border border-input px-5 py-3" data-testid="button-hero-sign-in">I already have one</Link>
+            <Link href={signUpHref} className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-primary-foreground" data-testid="button-hero-sign-up">Open your notebook <ArrowRight className="size-4" /></Link>
+            <Link href={signInHref} className="inline-flex items-center rounded-xl border border-input px-5 py-3" data-testid="button-hero-sign-in">I already have one</Link>
           </div>
         </div>
         <div className="rise rise-2 drift relative self-center rounded-3xl bg-sidebar p-6 text-sidebar-foreground shadow-[0_30px_60px_-30px_hsl(190_40%_15%/0.6)]" aria-hidden>
@@ -87,7 +91,7 @@ export default function LandingPage() {
       <section className="mx-auto max-w-3xl px-5 py-20 text-center md:px-10">
         <p className="font-display text-3xl leading-snug md:text-4xl">Breaks are just time off the clock. Missed weeks are just weeks. The record stays yours.</p>
         <p className="mt-6 text-sm text-muted-foreground">Used Tortes in this browser before accounts? Sign in and you’ll be offered a one-time move of those records.</p>
-        <Link href="/sign-up" className="mt-8 inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-primary-foreground" data-testid="button-footer-sign-up">Start a notebook <ArrowRight className="size-4" /></Link>
+        <Link href={signUpHref} className="mt-8 inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-primary-foreground" data-testid="button-footer-sign-up">Start a notebook <ArrowRight className="size-4" /></Link>
       </section>
       <footer className="pb-10 text-center text-xs text-muted-foreground">Tortes · your time, without the verdict</footer>
     </div>
