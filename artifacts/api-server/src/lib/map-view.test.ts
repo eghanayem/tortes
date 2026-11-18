@@ -100,3 +100,44 @@ test("map caps dense recurring projections and reports truncation", () => {
   assert.equal(result.items.filter(item => item.kind === "scheduled").length, 5000);
   assert.equal(result.recurringTruncated, true);
 });
+
+test("map filters by job, item kind, and inclusive date range without changing projection metadata", () => {
+  const records = fixture();
+  records.jobs!.push({
+    id: "other-job", name: "Writing", color: "#654321", kind: "focused", parentId: null,
+    goalMode: "all", createdAt: "2025-01-01T00:00:00.000Z", archivedAt: null,
+  });
+  records.sessions.push({
+    id: "in-range-session", activityId: "job", start: "2026-01-02T10:00:00.000Z",
+    end: "2026-01-02T11:00:00.000Z", task: "Read", notes: "", afterNotes: "",
+    kind: "focused", groupId: null, source: "manual", location: HOME,
+  });
+  records.plannedSessions = [{
+    id: "future-plan", kind: "event", jobId: "job", name: "Review",
+    start: "2026-01-02T12:00:00.000Z", end: "2026-01-02T13:00:00.000Z",
+    noteEntries: [], askForReview: true, publishToCalendar: true, status: "planned",
+    scheduleId: null, occurrenceIndex: null, sessionId: null,
+    createdAt: "2025-12-31T00:00:00.000Z", lastIssue: null, location: HOME,
+  }, {
+    id: "other-job-plan", kind: "event", jobId: "other-job", name: "Draft",
+    start: "2026-01-02T12:00:00.000Z", end: "2026-01-02T13:00:00.000Z",
+    noteEntries: [], askForReview: true, publishToCalendar: true, status: "planned",
+    scheduleId: null, occurrenceIndex: null, sessionId: null,
+    createdAt: "2025-12-31T00:00:00.000Z", lastIssue: null, location: HOME,
+  }, {
+    id: "after-range-plan", kind: "event", jobId: "job", name: "Later",
+    start: "2026-01-03T00:00:00.000Z", end: "2026-01-03T01:00:00.000Z",
+    noteEntries: [], askForReview: true, publishToCalendar: true, status: "planned",
+    scheduleId: null, occurrenceIndex: null, sessionId: null,
+    createdAt: "2025-12-31T00:00:00.000Z", lastIssue: null, location: HOME,
+  }];
+  const result = mapView(records, NOW, {
+    jobId: "job",
+    from: "2026-01-02T00:00:00.000Z",
+    to: "2026-01-03T00:00:00.000Z",
+    kind: "planned",
+  });
+  assert.deepEqual(result.items.map(item => item.id), ["future-plan"]);
+  assert.equal(result.recurringTruncated, false);
+  assert.ok(Date.parse(result.recurringHorizonEnd) > NOW);
+});

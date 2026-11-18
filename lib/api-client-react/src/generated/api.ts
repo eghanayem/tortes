@@ -40,6 +40,7 @@ import type {
   CalendarView,
   CheckinInput,
   GetCalendarViewParams,
+  GetMapViewParams,
   GetTrackerStateParams,
   GoalEntryInput,
   GoalEntryUpdate,
@@ -640,17 +641,24 @@ export function useGetCalendarView<TData = Awaited<ReturnType<typeof getCalendar
 
 
 
-export const getGetMapViewUrl = () => {
+export const getGetMapViewUrl = (params?: GetMapViewParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/steady/map`
+  return stringifiedParams.length > 0 ? `/api/steady/map?${stringifiedParams}` : `/api/steady/map`
 }
 
-export const getMapView = async ( options?: Parameters<typeof customFetch>[1]): Promise<MapView> => {
+export const getMapView = async (params?: GetMapViewParams, options?: Parameters<typeof customFetch>[1]): Promise<MapView> => {
 
-  return customFetch<MapView>(getGetMapViewUrl(),
+  return customFetch<MapView>(getGetMapViewUrl(params),
   {
     ...options,
     method: 'GET'
@@ -663,23 +671,23 @@ export const getMapView = async ( options?: Parameters<typeof customFetch>[1]): 
 
 
 
-export const getGetMapViewQueryKey = () => {
+export const getGetMapViewQueryKey = (params?: GetMapViewParams,) => {
     return [
-    `/api/steady/map`
+    `/api/steady/map`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetMapViewQueryOptions = <TData = Awaited<ReturnType<typeof getMapView>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMapView>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetMapViewQueryOptions = <TData = Awaited<ReturnType<typeof getMapView>>, TError = ErrorType<unknown>>(params?: GetMapViewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMapView>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetMapViewQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetMapViewQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMapView>>> = ({ signal }) => getMapView({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMapView>>> = ({ signal }) => getMapView(params, { signal, ...requestOptions });
 
 
 
@@ -693,7 +701,7 @@ export type GetMapViewQueryError = ErrorType<unknown>
 
 
 export function useGetMapView<TData = Awaited<ReturnType<typeof getMapView>>, TError = ErrorType<unknown>>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMapView>>, TError, TData>> & Pick<
+ params: undefined |  GetMapViewParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMapView>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getMapView>>,
           TError,
@@ -703,7 +711,7 @@ export function useGetMapView<TData = Awaited<ReturnType<typeof getMapView>>, TE
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useGetMapView<TData = Awaited<ReturnType<typeof getMapView>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMapView>>, TError, TData>> & Pick<
+ params?: GetMapViewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMapView>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getMapView>>,
           TError,
@@ -713,15 +721,15 @@ export function useGetMapView<TData = Awaited<ReturnType<typeof getMapView>>, TE
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useGetMapView<TData = Awaited<ReturnType<typeof getMapView>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMapView>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ params?: GetMapViewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMapView>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useGetMapView<TData = Awaited<ReturnType<typeof getMapView>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMapView>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ params?: GetMapViewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMapView>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetMapViewQueryOptions(options)
+  const queryOptions = getGetMapViewQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

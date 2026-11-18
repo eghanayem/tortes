@@ -5,8 +5,10 @@ import 'leaflet/dist/leaflet.css';
 import { ArrowUpRight, LocateFixed, MapPin, RefreshCw } from 'lucide-react';
 import { getGetMapViewQueryKey, useGetMapView, type MapItem } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
-import { ErrorPage, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
-import { usePageMeta } from '@/lib/steady';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ErrorPage, FieldLabel, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
+import { usePageMeta, useTracker } from '@/lib/steady';
 
 type PlaceGroup = { key: string; latitude: number; longitude: number; items: MapItem[]; name: string };
 
@@ -19,6 +21,18 @@ const kindTone: Record<MapItem['kind'], string> = {
 
 function formatMoment(value: string) {
   return new Date(value).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function localDayStart(day: string) {
+  if (!day) return undefined;
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(year, month - 1, date).toISOString();
+}
+
+function localDayAfter(day: string) {
+  if (!day) return undefined;
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(year, month - 1, date + 1).toISOString();
 }
 
 function MapCanvas({ groups, selectedKey, onSelect }: { groups: PlaceGroup[]; selectedKey: string | null; onSelect: (key: string) => void }) {
@@ -69,7 +83,23 @@ function MapCanvas({ groups, selectedKey, onSelect }: { groups: PlaceGroup[]; se
 
 export default function MapPage() {
   usePageMeta('Map', 'See sessions and plans connected to places you have saved.');
-  const query = useGetMapView({ query: { queryKey: getGetMapViewQueryKey() } });
+  const tracker = useTracker();
+  const [jobId, setJobId] = useState('all');
+  const [fromDay, setFromDay] = useState('');
+  const [toDay, setToDay] = useState('');
+  const [kind, setKind] = useState('all');
+  const mapParams = useMemo(() => ({
+    ...(jobId !== 'all' ? { jobId } : {}),
+    ...(localDayStart(fromDay) ? { from: localDayStart(fromDay) } : {}),
+    ...(localDayAfter(toDay) ? { to: localDayAfter(toDay) } : {}),
+    ...(kind !== 'all' ? { kind: kind as MapItem['kind'] } : {}),
+  }), [jobId, fromDay, toDay, kind]);
+  const query = useGetMapView(mapParams, {
+    query: {
+      queryKey: getGetMapViewQueryKey(mapParams),
+      placeholderData: (previous) => previous,
+    },
+  });
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const groups = useMemo<PlaceGroup[]>(() => {
     const byCoordinate = new Map<string, PlaceGroup>();
@@ -83,6 +113,14 @@ export default function MapPage() {
   }, [query.data?.items]);
   const stableSelect = useCallback((key: string) => setSelectedKey(key), []);
   const selected = groups.find((group) => group.key === selectedKey) ?? null;
+  const hasFilters = jobId !== 'all' || !!fromDay || !!toDay || kind !== 'all';
+  const clearFilters = () => {
+    setJobId('all');
+    setFromDay('');
+    setToDay('');
+    setKind('all');
+    setSelectedKey(null);
+  };
 
   if (query.isLoading) return <LoadingPage />;
   if (!query.data) return <ErrorPage error={query.error} onRetry={() => query.refetch()} />;
@@ -96,7 +134,51 @@ export default function MapPage() {
       <p className="text-xs text-muted-foreground" data-testid="text-map-horizon">Repeating occurrences shown through <span className="font-medium text-foreground">{new Date(query.data.recurringHorizonEnd).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })}</span></p>
     </div>
     {query.data.recurringTruncated && <p className="mb-4 rounded-xl border border-chart-3/30 bg-chart-3/10 px-4 py-3 text-sm text-foreground" role="status" data-testid="status-map-projection-limit">The map reached its 5,000 upcoming-occurrence limit. Some frequent repeats beyond those shown are not displayed.</p>}
-    {groups.length === 0 ? (
+    <Panel className="mb-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-display text-lg font-medium">Find map items</h2>
+          <p className="mt-1 text-xs text-muted-foreground">Narrow places by job, date, or item type.</p>
+        </div>
+        {hasFilters && <Button variant="ghost" size="sm" onClick={clearFilters} data-testid="button-clear-map-filters">Clear filters</Button>}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div>
+          <FieldLabel htmlFor="map-job-filter">Job</FieldLabel>
+          <Select value={jobId} onValueChange={setJobId}>
+            <SelectTrigger id="map-job-filter" data-testid="select-map-job"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All jobs</SelectItem>
+              {(tracker.data?.jobs ?? []).map((job) =>
+                <SelectItem key={job.id} value={job.id}>{job.name}{job.archivedAt ? ' · archived' : ''}</SelectItem>
+              )}
+            </SelectContent>
+          </Select>
+        </div>
+        <div>
+          <FieldLabel htmlFor="map-from-filter">From</FieldLabel>
+          <Input id="map-from-filter" type="date" value={fromDay} max={toDay || undefined} onChange={(event) => setFromDay(event.target.value)} data-testid="input-map-from" />
+        </div>
+        <div>
+          <FieldLabel htmlFor="map-to-filter">Through</FieldLabel>
+          <Input id="map-to-filter" type="date" value={toDay} min={fromDay || undefined} onChange={(event) => setToDay(event.target.value)} data-testid="input-map-to" />
+        </div>
+        <div>
+          <FieldLabel htmlFor="map-kind-filter">Item type</FieldLabel>
+          <Select value={kind} onValueChange={setKind}>
+            <SelectTrigger id="map-kind-filter" data-testid="select-map-kind"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All item types</SelectItem>
+              <SelectItem value="session">Completed sessions</SelectItem>
+              <SelectItem value="planned">One-time plans</SelectItem>
+              <SelectItem value="scheduled">Repeating occurrences</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <p className="mt-3 text-xs text-muted-foreground" aria-live="polite" data-testid="text-map-result-count">{groups.length} places · {query.data.items.length} located items{query.isFetching ? ' · Updating…' : ''}</p>
+    </Panel>
+    {query.data.items.length === 0 && !hasFilters ? (
       <Panel className="overflow-hidden">
         <div className="grid min-h-[300px] place-items-center rounded-xl border border-dashed border-border bg-[radial-gradient(ellipse_at_center,hsl(var(--primary)/.07),transparent_70%)] px-6 text-center" data-testid="status-map-empty">
           <div className="max-w-sm">
@@ -104,6 +186,16 @@ export default function MapPage() {
             <h2 className="mt-4 font-display text-2xl">Your map begins with a place</h2>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Add a place to a job, a session, or something on your calendar. Located items will find their way here; nothing is inferred from your device.</p>
             <Button asChild className="mt-5"><Link href="/jobs" data-testid="link-map-add-place">Visit jobs <ArrowUpRight /></Link></Button>
+          </div>
+        </div>
+      </Panel>
+    ) : groups.length === 0 ? (
+      <Panel>
+        <div className="grid min-h-48 place-items-center rounded-xl border border-dashed border-border px-5 text-center" data-testid="status-map-filter-empty">
+          <div>
+            <h2 className="font-display text-xl font-medium">No items match these filters</h2>
+            <p className="mt-2 text-sm text-muted-foreground">Try widening the date range or choosing a different job or item type.</p>
+            <Button variant="outline" className="mt-4" onClick={clearFilters}>Clear filters</Button>
           </div>
         </div>
       </Panel>

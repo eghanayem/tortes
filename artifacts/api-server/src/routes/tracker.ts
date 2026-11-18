@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { db, trackerWorkspaces } from "@workspace/db";
 import {
   GetTrackerStateQueryParams, GetTrackerStateResponse,
-  GetCalendarViewQueryParams, GetCalendarViewResponse,
+  GetCalendarViewQueryParams, GetCalendarViewResponse, GetMapViewQueryParams,
   CreateActivityBody, UpdateActivityBody, UpdateActivityParams,
   CreateGroupBody, UpdateGroupBody, UpdateGroupParams,
   CreateHabitBody, UpdateHabitBody, UpdateHabitParams,
@@ -103,7 +103,13 @@ router.get("/steady/calendar/view", async (req, res): Promise<void> => {
 });
 
 router.get("/steady/map", async (req, res): Promise<void> => {
-  const view = await withRecords(req, res, records => mapView(records));
+  const query = GetMapViewQueryParams.parse(req.query);
+  const from = query.from ? Date.parse(query.from) : undefined;
+  const to = query.to ? Date.parse(query.to) : undefined;
+  requireValue(from === undefined || Number.isFinite(from), "Choose a valid start date.");
+  requireValue(to === undefined || Number.isFinite(to), "Choose a valid end date.");
+  requireValue(from === undefined || to === undefined || from < to, "The start date must be before the end date.");
+  const view = await withRecords(req, res, records => mapView(records, Date.now(), query));
   res.json(GetMapViewResponse.parse(view));
 });
 

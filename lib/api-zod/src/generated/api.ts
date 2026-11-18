@@ -105,6 +105,13 @@ export const GetCalendarViewResponse = zod.object({
 })
 
 
+export const GetMapViewQueryParams = zod.object({
+  "jobId": zod.coerce.string().optional(),
+  "from": zod.coerce.string().optional(),
+  "to": zod.coerce.string().optional(),
+  "kind": zod.enum(['session', 'planned', 'scheduled']).optional()
+})
+
 export const getMapViewResponseItemsItemLocationNameMax = 200;
 
 export const getMapViewResponseItemsItemLocationLatitudeMin = -90;

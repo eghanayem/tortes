@@ -1477,6 +1477,22 @@ export type GetCalendarViewParams = {
   timezone: string;
 };
 
+export type GetMapViewParams = {
+  jobId?: string;
+  from?: string;
+  to?: string;
+  kind?: GetMapViewKind;
+};
+
+export type GetMapViewKind = typeof GetMapViewKind[keyof typeof GetMapViewKind];
+
+
+export const GetMapViewKind = {
+  session: 'session',
+  planned: 'planned',
+  scheduled: 'scheduled',
+} as const;
+
 export type GoogleCalendarCallbackParams = {
   state: string;
   code?: string;

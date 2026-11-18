@@ -74,6 +74,11 @@ paths:
   /steady/map:
     get:
       operationId: getMapView
+      parameters:
+        - { name: jobId, in: query, required: false, schema: { type: string } }
+        - { name: from, in: query, required: false, schema: { type: string } }
+        - { name: to, in: query, required: false, schema: { type: string } }
+        - { name: kind, in: query, required: false, schema: { type: string, enum: [session, planned, scheduled] } }
       responses:
         "200":
           description: Located historical sessions, one-off plans, and a finite horizon of recurring events

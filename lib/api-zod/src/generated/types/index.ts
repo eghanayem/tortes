@@ -38,6 +38,8 @@ export * from './dateEligibility';
 export * from './dayTotal';
 export * from './focusRoutine';
 export * from './getCalendarViewParams';
+export * from './getMapViewKind';
+export * from './getMapViewParams';
 export * from './getTrackerStateParams';
 export * from './goal';
 export * from './goalEntry';

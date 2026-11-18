@@ -8,7 +8,14 @@ type MapItem = ReturnType<typeof GetMapViewResponse.parse>["items"][number];
 const PROJECTION_DAYS = 366;
 const MAX_PROJECTED_OCCURRENCES = 5000;
 
-export function mapView(records: Records, now = Date.now()): ReturnType<typeof GetMapViewResponse.parse> {
+export type MapViewFilters = {
+  jobId?: string;
+  from?: string;
+  to?: string;
+  kind?: MapItem["kind"];
+};
+
+export function mapView(records: Records, now = Date.now(), filters: MapViewFilters = {}): ReturnType<typeof GetMapViewResponse.parse> {
   const items: MapItem[] = [];
   const jobName = (id: string) => records.jobs?.find(job => job.id === id)?.name
     ?? records.activities.find(activity => activity.id === id)?.name ?? "Deleted job";
@@ -90,8 +97,16 @@ export function mapView(records: Records, now = Date.now()): ReturnType<typeof G
       index++;
     }
   }
+  const from = filters.from ? Date.parse(filters.from) : Number.NEGATIVE_INFINITY;
+  const to = filters.to ? Date.parse(filters.to) : Number.POSITIVE_INFINITY;
+  const filteredItems = items.filter(item =>
+    (!filters.jobId || item.jobId === filters.jobId)
+    && (!filters.kind || item.kind === filters.kind)
+    && Date.parse(item.start) >= from
+    && Date.parse(item.start) < to
+  );
   return GetMapViewResponse.parse({
-    items,
+    items: filteredItems,
     recurringHorizonEnd: new Date(horizon).toISOString(),
     recurringTruncated,
   });
