@@ -259,7 +259,24 @@ function MapCanvas({
     previousGroups.current = groups;
   }, [groups, onSelect, selectedKey, preserveViewport]);
 
-  return <div ref={element} className="h-[48vh] min-h-[360px] w-full overflow-hidden rounded-2xl md:h-[min(70vh,760px)]" aria-label="Map of saved places" data-testid="map-canvas" />;
+  useEffect(() => {
+    const instance = map.current;
+    const selected = groups.find((group) => group.key === selectedKey);
+    if (!instance || !selected) return;
+    const point = L.latLng(selected.latitude, selected.longitude);
+    if (!instance.getBounds().contains(point)) {
+      instance.panTo(point, { animate: true, duration: 0.25 });
+    }
+  }, [groups, selectedKey]);
+
+  return <div
+    ref={element}
+    role="region"
+    aria-label="Map of saved places"
+    aria-describedby="text-map-result-count"
+    className="h-[48vh] min-h-[360px] w-full overflow-hidden rounded-2xl md:h-[min(70vh,760px)]"
+    data-testid="map-canvas"
+  />;
 }
 
 export default function MapPage() {
@@ -411,7 +428,7 @@ export default function MapPage() {
           </Select>
         </div>
       </div>
-      <p className="mt-3 text-xs text-muted-foreground" aria-live="polite" data-testid="text-map-result-count">{groups.length} places · {query.data.items.length} located items{query.isFetching ? ' · Updating…' : ''}</p>
+      <p id="text-map-result-count" className="mt-3 text-xs text-muted-foreground" aria-live="polite" data-testid="text-map-result-count">{groups.length} places · {query.data.items.length} located items{query.isFetching ? ' · Updating…' : ''}</p>
     </Panel>
     {query.data.items.length === 0 && !hasFilters ? (
       <Panel className="overflow-hidden">
@@ -436,7 +453,7 @@ export default function MapPage() {
       </Panel>
     ) : (
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,.8fr)]">
-        <Panel className="overflow-hidden p-2 sm:p-3">
+        <Panel className="order-2 overflow-hidden p-2 sm:p-3 xl:order-none xl:col-start-1 xl:row-span-2 xl:row-start-1">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
             <span className="text-xs font-medium text-muted-foreground">Map style</span>
             <div className="inline-flex flex-wrap gap-1" role="group" aria-label="Map style" data-testid="group-map-style">
@@ -474,39 +491,79 @@ export default function MapPage() {
             <span>{mapStyle === 'street' ? 'Street map © OpenStreetMap contributors' : 'Satellite imagery © Esri and its imagery sources'}</span>
           </div>
         </Panel>
-        <Panel className="min-h-72">
-          <h2 className="font-display text-2xl font-medium">{selected ? selected.name : 'Choose a place'}</h2>
-          <p className="mt-1 text-xs text-muted-foreground">{selected ? `${selected.latitude.toFixed(5)}, ${selected.longitude.toFixed(5)}` : 'Select a marker to see what happened there.'}</p>
-          {selected ? (
-            <>
-              <div className="mb-3 flex items-center gap-2 rounded-xl bg-muted/60 px-3 py-2 text-xs text-muted-foreground" data-testid="status-selected-location">
-                <MapPin className="size-4 shrink-0 text-primary" /><span className="min-w-0 truncate">{selected.name}</span><span className="ml-auto shrink-0 font-mono tabular">{selected.items.length}</span>
-              </div>
-              <div className="space-y-4">
-                {selectedDays.map((day) => (
-                  <section key={day.key} data-testid={`section-map-day-${day.key}`}>
-                    <h3 className="border-b border-border pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{day.label}</h3>
-                    <ul className="divide-y divide-border">
-                      {day.items.map((item) => (
-                        <li key={`${item.kind}-${item.id}`} className="py-3" data-testid={`row-map-item-${item.id}`}>
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="min-w-0 text-sm font-medium">{item.name}</p>
-                            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${kindTone[item.kind]}`}>{kindLabel[item.kind]}</span>
-                          </div>
-                          <p className="mt-1 text-xs text-muted-foreground">{formatMoment(item.start)}{item.end ? ` – ${new Date(item.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}</p>
-                          {item.location.details && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{item.location.details}</p>}
-                          {item.kind === 'session' && item.sessionId && <Link href={`/sessions?sessionId=${encodeURIComponent(item.sessionId)}`} className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline" data-testid={`link-map-session-${item.sessionId}`}>Open session <ArrowUpRight className="size-3" /></Link>}
-                          {item.kind !== 'session' && <p className="mt-2 text-[11px] text-muted-foreground">{item.kind === 'scheduled' ? 'Repeating occurrence' : 'Planned event'}{item.occurrenceIndex != null ? ` · occurrence ${item.occurrenceIndex + 1}` : ''}</p>}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-            </>
-          ) : (
-            <div className="grid min-h-48 place-items-center rounded-xl border border-dashed border-border px-5 text-center text-sm text-muted-foreground" data-testid="status-map-unselected">Tap a marker to open its saved items.</div>
-          )}
+        <Panel className="order-1 min-w-0 xl:order-none xl:col-start-2 xl:row-start-1">
+          <div>
+            <h2 id="map-places-heading" className="font-display text-2xl font-medium">Places <span className="font-sans text-sm font-normal text-muted-foreground">({groups.length})</span></h2>
+            <p id="map-places-help" className="mt-1 text-xs text-muted-foreground">Choose a place here or on the map to see its sessions and plans.</p>
+          </div>
+          <ul aria-labelledby="map-places-heading" aria-describedby="map-places-help" className="mt-3 max-h-56 space-y-1 overflow-y-auto pr-1">
+            {groups.map((group) => {
+              const isSelected = group.key === selectedKey;
+              return (
+                <li key={group.key}>
+                  <button
+                    type="button"
+                    aria-label={`${group.name}, ${group.items.length} ${group.items.length === 1 ? 'item' : 'items'}`}
+                    aria-pressed={isSelected}
+                    aria-controls="map-selected-place-details"
+                    onClick={() => stableSelect(group.key)}
+                    className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card ${
+                      isSelected
+                        ? 'border-primary/30 bg-primary/10 text-foreground'
+                        : 'border-transparent text-foreground hover:bg-muted/60'
+                    }`}
+                    data-testid={`button-map-place-${group.key}`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <MapPin className={`size-4 shrink-0 ${isSelected ? 'text-primary' : 'text-muted-foreground'}`} aria-hidden="true" />
+                      <span className="truncate">{group.name}</span>
+                    </span>
+                    <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-[11px] tabular-nums text-muted-foreground">{group.items.length}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="sr-only" aria-live="polite" aria-atomic="true">
+            {selected ? `Selected ${selected.name}, ${selected.items.length} ${selected.items.length === 1 ? 'item' : 'items'}.` : 'No place selected.'}
+          </p>
+          {selected && <p className="mt-3 rounded-lg bg-primary/5 px-3 py-2 text-xs text-muted-foreground">Selected <span className="font-medium text-foreground">{selected.name}</span> · {selected.items.length} {selected.items.length === 1 ? 'item' : 'items'}</p>}
+        </Panel>
+        <Panel className="order-3 min-h-72 min-w-0 xl:order-none xl:col-start-2 xl:row-start-2">
+          <div id="map-selected-place-details">
+            {selected ? (
+              <section aria-labelledby="map-selected-place-heading">
+                <h2 id="map-selected-place-heading" className="font-display text-2xl font-medium">{selected.name}</h2>
+                <p className="mt-1 text-xs text-muted-foreground">{selected.latitude.toFixed(5)}, {selected.longitude.toFixed(5)}</p>
+                <div className="mb-3 mt-3 flex items-center gap-2 rounded-xl bg-muted/60 px-3 py-2 text-xs text-muted-foreground" data-testid="status-selected-location">
+                  <MapPin className="size-4 shrink-0 text-primary" /><span className="min-w-0 truncate">{selected.name}</span><span className="ml-auto shrink-0 font-mono tabular">{selected.items.length}</span>
+                </div>
+                <div className="space-y-4">
+                  {selectedDays.map((day) => (
+                    <section key={day.key} data-testid={`section-map-day-${day.key}`}>
+                      <h3 className="border-b border-border pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{day.label}</h3>
+                      <ul className="divide-y divide-border">
+                        {day.items.map((item) => (
+                          <li key={`${item.kind}-${item.id}`} className="py-3" data-testid={`row-map-item-${item.id}`}>
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="min-w-0 text-sm font-medium">{item.name}</p>
+                              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${kindTone[item.kind]}`}>{kindLabel[item.kind]}</span>
+                            </div>
+                            <p className="mt-1 text-xs text-muted-foreground">{formatMoment(item.start)}{item.end ? ` – ${new Date(item.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}</p>
+                            {item.location.details && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{item.location.details}</p>}
+                            {item.kind === 'session' && item.sessionId && <Link href={`/sessions?sessionId=${encodeURIComponent(item.sessionId)}`} className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline" data-testid={`link-map-session-${item.sessionId}`}>Open session <ArrowUpRight className="size-3" /></Link>}
+                            {item.kind !== 'session' && <p className="mt-2 text-[11px] text-muted-foreground">{item.kind === 'scheduled' ? 'Repeating occurrence' : 'Planned event'}{item.occurrenceIndex != null ? ` · occurrence ${item.occurrenceIndex + 1}` : ''}</p>}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
+                </div>
+              </section>
+            ) : (
+              <p className="grid min-h-24 place-items-center rounded-xl border border-dashed border-border px-5 text-center text-sm text-muted-foreground" role="status" data-testid="status-map-unselected">Choose a place from the list or select its marker to open its saved items.</p>
+            )}
+          </div>
         </Panel>
       </div>
     )}
