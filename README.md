@@ -60,6 +60,7 @@ Run a focused API regression suite with:
 
 ```sh
 pnpm --filter @workspace/scripts exec tsx --test ../artifacts/api-server/src/lib/calendar.test.ts
+pnpm --filter @workspace/scripts exec tsx --test ../artifacts/steady/src/lib/map-link.test.ts
 ```
 
 Push development database schema changes with:

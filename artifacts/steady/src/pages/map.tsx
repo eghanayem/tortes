@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ErrorPage, FieldLabel, LoadingPage, PageHeader, Panel } from '@/components/steady/bits';
 import { useNotify, usePageMeta, useTracker } from '@/lib/steady';
+import { copyMapLink as copyMapLinkToClipboard } from '@/lib/map-link';
 
 type PlaceGroup = { key: string; latitude: number; longitude: number; items: MapItem[]; name: string };
 type ActivityDay = { key: string; label: string; items: MapItem[] };
@@ -323,12 +324,7 @@ export default function MapPage() {
     updateFilters({ jobId: 'all', fromDay: '', toDay: '', kind: 'all' });
   };
   const copyMapLink = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      notify.ok('Map link copied', 'The current map view is ready to share.');
-    } catch {
-      notify.fail('Your browser did not allow clipboard access. Check browser permissions and try again.', 'Could not copy map link');
-    }
+    await copyMapLinkToClipboard(window.location.href, (value) => navigator.clipboard.writeText(value), notify);
   };
 
   useEffect(() => {
