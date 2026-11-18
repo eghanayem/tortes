@@ -11,6 +11,7 @@ import { ErrorPage, FieldLabel, LoadingPage, PageHeader, Panel } from '@/compone
 import { usePageMeta, useTracker } from '@/lib/steady';
 
 type PlaceGroup = { key: string; latitude: number; longitude: number; items: MapItem[]; name: string };
+type ActivityDay = { key: string; label: string; items: MapItem[] };
 type MapFilters = { jobId: string; fromDay: string; toDay: string; kind: 'all' | MapItem['kind'] };
 type MapViewport = { latitude: number; longitude: number; zoom: number };
 
@@ -23,6 +24,19 @@ const kindTone: Record<MapItem['kind'], string> = {
 
 function formatMoment(value: string) {
   return new Date(value).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function groupItemsByLocalDay(items: MapItem[]): ActivityDay[] {
+  const byDay = new Map<string, ActivityDay>();
+  const dateLabel = new Intl.DateTimeFormat([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  for (const item of items.slice().sort((a, b) => b.start.localeCompare(a.start))) {
+    const date = new Date(item.start);
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const day = byDay.get(key);
+    if (day) day.items.push(item);
+    else byDay.set(key, { key, label: dateLabel.format(date), items: [item] });
+  }
+  return [...byDay.values()];
 }
 
 function localDayStart(day: string) {
@@ -302,6 +316,7 @@ export default function MapPage() {
     });
   }, []);
   const selected = groups.find((group) => group.key === selectedKey) ?? null;
+  const selectedDays = useMemo(() => selected ? groupItemsByLocalDay(selected.items) : [], [selected]);
   const hasFilters = jobId !== 'all' || !!fromDay || !!toDay || kind !== 'all';
   const clearFilters = () => {
     updateFilters({ jobId: 'all', fromDay: '', toDay: '', kind: 'all' });
@@ -417,20 +432,27 @@ export default function MapPage() {
               <div className="mb-3 flex items-center gap-2 rounded-xl bg-muted/60 px-3 py-2 text-xs text-muted-foreground" data-testid="status-selected-location">
                 <MapPin className="size-4 shrink-0 text-primary" /><span className="min-w-0 truncate">{selected.name}</span><span className="ml-auto shrink-0 font-mono tabular">{selected.items.length}</span>
               </div>
-              <ul className="divide-y divide-border">
-                {selected.items.slice().sort((a, b) => b.start.localeCompare(a.start)).map((item) => (
-                  <li key={`${item.kind}-${item.id}`} className="py-3" data-testid={`row-map-item-${item.id}`}>
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="min-w-0 text-sm font-medium">{item.name}</p>
-                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${kindTone[item.kind]}`}>{kindLabel[item.kind]}</span>
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">{formatMoment(item.start)}{item.end ? ` – ${new Date(item.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}</p>
-                    {item.location.details && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{item.location.details}</p>}
-                    {item.kind === 'session' && item.sessionId && <Link href="/sessions" className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline" data-testid={`link-map-session-${item.sessionId}`}>Open sessions <ArrowUpRight className="size-3" /></Link>}
-                    {item.kind !== 'session' && <p className="mt-2 text-[11px] text-muted-foreground">{item.kind === 'scheduled' ? 'Repeating occurrence' : 'Planned event'}{item.occurrenceIndex != null ? ` · occurrence ${item.occurrenceIndex + 1}` : ''}</p>}
-                  </li>
+              <div className="space-y-4">
+                {selectedDays.map((day) => (
+                  <section key={day.key} data-testid={`section-map-day-${day.key}`}>
+                    <h3 className="border-b border-border pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{day.label}</h3>
+                    <ul className="divide-y divide-border">
+                      {day.items.map((item) => (
+                        <li key={`${item.kind}-${item.id}`} className="py-3" data-testid={`row-map-item-${item.id}`}>
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="min-w-0 text-sm font-medium">{item.name}</p>
+                            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${kindTone[item.kind]}`}>{kindLabel[item.kind]}</span>
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">{formatMoment(item.start)}{item.end ? ` – ${new Date(item.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}</p>
+                          {item.location.details && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{item.location.details}</p>}
+                          {item.kind === 'session' && item.sessionId && <Link href="/sessions" className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline" data-testid={`link-map-session-${item.sessionId}`}>Open sessions <ArrowUpRight className="size-3" /></Link>}
+                          {item.kind !== 'session' && <p className="mt-2 text-[11px] text-muted-foreground">{item.kind === 'scheduled' ? 'Repeating occurrence' : 'Planned event'}{item.occurrenceIndex != null ? ` · occurrence ${item.occurrenceIndex + 1}` : ''}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
                 ))}
-              </ul>
+              </div>
             </>
           ) : (
             <div className="grid min-h-48 place-items-center rounded-xl border border-dashed border-border px-5 text-center text-sm text-muted-foreground" data-testid="status-map-unselected">Tap a marker to open its saved items.</div>
