@@ -15,6 +15,18 @@ type PlaceGroup = { key: string; latitude: number; longitude: number; items: Map
 type ActivityDay = { key: string; label: string; items: MapItem[] };
 type MapFilters = { jobId: string; fromDay: string; toDay: string; kind: 'all' | MapItem['kind'] };
 type MapViewport = { latitude: number; longitude: number; zoom: number };
+type MapStyle = 'street' | 'satellite';
+
+const mapTileLayers: Record<MapStyle, { url: string; attribution: string }> = {
+  street: {
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>',
+  },
+  satellite: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+  },
+};
 
 const kindLabel: Record<MapItem['kind'], string> = { session: 'Session', planned: 'Planned', scheduled: 'Scheduled' };
 const kindTone: Record<MapItem['kind'], string> = {
@@ -159,6 +171,7 @@ function MapCanvas({
   restoredViewport,
   preserveViewport,
   onViewportChange,
+  mapStyle,
 }: {
   groups: PlaceGroup[];
   selectedKey: string | null;
@@ -168,6 +181,7 @@ function MapCanvas({
   restoredViewport: MapViewport | null;
   preserveViewport: boolean;
   onViewportChange: (viewport: MapViewport) => void;
+  mapStyle: MapStyle;
 }) {
   const element = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
@@ -183,10 +197,6 @@ function MapCanvas({
       : [20, 0];
     const instance = L.map(element.current, { zoomControl: false, scrollWheelZoom: true })
       .setView(initialCenter, initialViewport?.zoom ?? 2);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>',
-    }).addTo(instance);
     L.control.zoom({ position: 'bottomright' }).addTo(instance);
     markers.current = L.layerGroup().addTo(instance);
     map.current = instance;
@@ -196,6 +206,17 @@ function MapCanvas({
     });
     return () => { instance.remove(); map.current = null; markers.current = null; };
   }, [initialViewport]);
+
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance) return;
+    const source = mapTileLayers[mapStyle];
+    const layer = L.tileLayer(source.url, {
+      maxZoom: 19,
+      attribution: source.attribution,
+    }).addTo(instance);
+    return () => { layer.removeFrom(instance); };
+  }, [mapStyle]);
 
   useEffect(() => {
     if (restoreToken === 0 || !map.current) return;
@@ -251,6 +272,7 @@ export default function MapPage() {
   const [initialViewport] = useState<MapViewport | null>(readMapViewport);
   const [restoreState, setRestoreState] = useState(() => ({ token: 0, viewport: initialViewport }));
   const [preserveViewport, setPreserveViewport] = useState(() => initialViewport !== null);
+  const [mapStyle, setMapStyle] = useState<MapStyle>('street');
   const { jobId, fromDay, toDay, kind } = filters;
   const updateFilters = useCallback((updates: Partial<MapFilters>, replace = false) => {
     const next = normalizeMapFilters({ ...filtersRef.current, ...updates });
@@ -415,6 +437,27 @@ export default function MapPage() {
     ) : (
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,.8fr)]">
         <Panel className="overflow-hidden p-2 sm:p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
+            <span className="text-xs font-medium text-muted-foreground">Map style</span>
+            <div className="inline-flex flex-wrap gap-1" role="group" aria-label="Map style" data-testid="group-map-style">
+              <Button
+                type="button"
+                size="sm"
+                variant={mapStyle === 'street' ? 'secondary' : 'ghost'}
+                aria-pressed={mapStyle === 'street'}
+                onClick={() => setMapStyle('street')}
+                data-testid="button-map-style-street"
+              >Street</Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={mapStyle === 'satellite' ? 'secondary' : 'ghost'}
+                aria-pressed={mapStyle === 'satellite'}
+                onClick={() => setMapStyle('satellite')}
+                data-testid="button-map-style-satellite"
+              >Satellite</Button>
+            </div>
+          </div>
           <MapCanvas
             groups={groups}
             selectedKey={selectedKey}
@@ -424,10 +467,11 @@ export default function MapPage() {
             restoredViewport={restoreState.viewport}
             preserveViewport={preserveViewport}
             onViewportChange={handleViewportChange}
+            mapStyle={mapStyle}
           />
           <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-3 text-[11px] text-muted-foreground">
             <span className="inline-flex items-center gap-1.5"><LocateFixed className="size-3.5 text-primary" />{groups.length} places · {query.data.items.length} located items</span>
-            <span>Map tiles &copy; OpenStreetMap contributors</span>
+            <span>{mapStyle === 'street' ? 'Street map © OpenStreetMap contributors' : 'Satellite imagery © Esri and its imagery sources'}</span>
           </div>
         </Panel>
         <Panel className="min-h-72">
