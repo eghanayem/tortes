@@ -46,7 +46,11 @@ export type Records = {
   routines?: Snapshot["routines"];
   routineProgress?: Snapshot["routineProgress"];
   breakIntervals?: BreakIntervalRecord[];
+  savedPlaces?: { id: string; label: string; place: PlaceRecord }[];
+  recentPlaces?: PlaceRecord[];
 };
+
+type PlaceRecord = NonNullable<Snapshot["jobs"][number]["defaultLocation"]>;
 
 export class TrackerError extends Error {
   constructor(message: string, public status = 400) { super(message); }

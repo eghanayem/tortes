@@ -80,6 +80,52 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/MapView" }
+  /steady/places:
+    get:
+      operationId: getPlaces
+      responses:
+        "200":
+          description: Saved and recently used places for this account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlacesLibrary" }
+    post:
+      operationId: createSavedPlace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SavedPlaceInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/places/recent:
+    post:
+      operationId: recordRecentPlace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Place" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+  /steady/places/{id}:
+    patch:
+      operationId: renameSavedPlace
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SavedPlaceUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
+    delete:
+      operationId: deleteSavedPlace
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Saved" }
   /steady/calendar/google/authorize:
     post:
       operationId: authorizeGoogleCalendar
@@ -758,6 +804,35 @@ components:
         latitude: { type: number, minimum: -90, maximum: 90 }
         longitude: { type: number, minimum: -180, maximum: 180 }
         details: { type: string, maxLength: 1000 }
+    SavedPlace:
+      type: object
+      required: [id, label, place]
+      properties:
+        id: { type: string }
+        label: { type: string, minLength: 1, maxLength: 100 }
+        place: { $ref: "#/components/schemas/Place" }
+    PlacesLibrary:
+      type: object
+      required: [savedPlaces, recentPlaces]
+      properties:
+        savedPlaces:
+          type: array
+          items: { $ref: "#/components/schemas/SavedPlace" }
+        recentPlaces:
+          type: array
+          maxItems: 8
+          items: { $ref: "#/components/schemas/Place" }
+    SavedPlaceInput:
+      type: object
+      required: [label, place]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 100 }
+        place: { $ref: "#/components/schemas/Place" }
+    SavedPlaceUpdate:
+      type: object
+      required: [label]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 100 }
     ScheduleInput:
       type: object
       required: [jobId, name, start, durationMinutes, every, timezone, notes]

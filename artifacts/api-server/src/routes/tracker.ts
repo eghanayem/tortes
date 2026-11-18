@@ -11,6 +11,8 @@ import {
   CreateSessionBody, UpdateSessionBody, UpdateSessionParams, DeleteSessionParams,
   StartTimerBody, StopTimerBody, SwitchTimerBody, CreateActivityResponse, UpdatePreferencesBody,
   UpdateSessionNotesBody, UpdateSessionNotesParams, GetMapViewResponse,
+  GetPlacesResponse, RecordRecentPlaceBody, CreateSavedPlaceBody, RenameSavedPlaceBody,
+  RenameSavedPlaceParams, DeleteSavedPlaceParams,
 } from "@workspace/api-zod";
 import {
   type Records, initialRecords, activityById, validateGroup, activeSession,
@@ -31,7 +33,9 @@ import { initializeSessionGoalPresets, setSessionGoalPresets } from "../lib/sess
 import { initializeFocusTracking, recordCompletedWorkBlock } from "../lib/focus-routines";
 import { appendAfterNotes, clockInNotes, migrateNotes, migrateRecordNotes, notesProjection, replaceSessionNotes, validateNotes, type Note } from "../lib/session-notes";
 import { accountWorkspaceId, ownerOf } from "../lib/account-identity";
-import { effectiveLocation, normalizePlace } from "../lib/location-model";
+import {
+  effectiveLocation, normalizePlace, getPlaceLibrary, recordRecentPlace, savePlace, renameSavedPlace, removeSavedPlace,
+} from "../lib/location-model";
 import { mapView } from "../lib/map-view";
 
 const router: IRouter = Router();
@@ -103,6 +107,11 @@ router.get("/steady/map", async (req, res): Promise<void> => {
   res.json(GetMapViewResponse.parse(view));
 });
 
+router.get("/steady/places", async (req, res): Promise<void> => {
+  const library = await withRecords(req, res, getPlaceLibrary);
+  res.json(GetPlacesResponse.parse(library));
+});
+
 // All writes run under the same row lock, and update the materialized daily
 // achievement history in the transaction that corrects the original records.
 function mutate<T>(method: "post" | "patch" | "put" | "delete", path: string, schema: { parse: (input: unknown) => T },
@@ -123,6 +132,22 @@ installJobRoutes(mutate);
 installScheduleRoutes(mutate);
 installPlannedSessionRoutes(mutate);
 installFocusRoutes(mutate);
+
+mutate("post", "/steady/places/recent", RecordRecentPlaceBody, (records, input) => {
+  recordRecentPlace(records, input);
+});
+
+mutate("post", "/steady/places", CreateSavedPlaceBody, (records, input) => {
+  savePlace(records, randomUUID(), input.label, input.place);
+});
+
+mutate("patch", "/steady/places/:id", RenameSavedPlaceBody, (records, input, req) => {
+  renameSavedPlace(records, RenameSavedPlaceParams.parse(req.params).id, input.label);
+});
+
+mutate("delete", "/steady/places/:id", { parse: () => ({}) }, (records, _input, req) => {
+  removeSavedPlace(records, DeleteSavedPlaceParams.parse(req.params).id);
+});
 
 mutate("patch", "/steady/preferences", UpdatePreferencesBody, (records, input) => {
   setWeekPreference(records, input.weekStartsOn);

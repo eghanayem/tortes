@@ -143,6 +143,131 @@ export const GetMapViewResponse = zod.object({
 })
 
 
+export const getPlacesResponseSavedPlacesItemLabelMax = 100;
+
+export const getPlacesResponseSavedPlacesItemPlaceNameMax = 200;
+
+export const getPlacesResponseSavedPlacesItemPlaceLatitudeMin = -90;
+export const getPlacesResponseSavedPlacesItemPlaceLatitudeMax = 90;
+
+export const getPlacesResponseSavedPlacesItemPlaceLongitudeMin = -180;
+export const getPlacesResponseSavedPlacesItemPlaceLongitudeMax = 180;
+
+export const getPlacesResponseSavedPlacesItemPlaceDetailsMax = 1000;
+
+export const getPlacesResponseRecentPlacesItemNameMax = 200;
+
+export const getPlacesResponseRecentPlacesItemLatitudeMin = -90;
+export const getPlacesResponseRecentPlacesItemLatitudeMax = 90;
+
+export const getPlacesResponseRecentPlacesItemLongitudeMin = -180;
+export const getPlacesResponseRecentPlacesItemLongitudeMax = 180;
+
+export const getPlacesResponseRecentPlacesItemDetailsMax = 1000;
+
+export const getPlacesResponseRecentPlacesMax = 8;
+
+
+
+export const GetPlacesResponse = zod.object({
+  "savedPlaces": zod.array(zod.object({
+  "id": zod.string(),
+  "label": zod.string().min(1).max(getPlacesResponseSavedPlacesItemLabelMax),
+  "place": zod.object({
+  "name": zod.string().min(1).max(getPlacesResponseSavedPlacesItemPlaceNameMax),
+  "latitude": zod.number().min(getPlacesResponseSavedPlacesItemPlaceLatitudeMin).max(getPlacesResponseSavedPlacesItemPlaceLatitudeMax),
+  "longitude": zod.number().min(getPlacesResponseSavedPlacesItemPlaceLongitudeMin).max(getPlacesResponseSavedPlacesItemPlaceLongitudeMax),
+  "details": zod.string().max(getPlacesResponseSavedPlacesItemPlaceDetailsMax).optional()
+})
+})),
+  "recentPlaces": zod.array(zod.object({
+  "name": zod.string().min(1).max(getPlacesResponseRecentPlacesItemNameMax),
+  "latitude": zod.number().min(getPlacesResponseRecentPlacesItemLatitudeMin).max(getPlacesResponseRecentPlacesItemLatitudeMax),
+  "longitude": zod.number().min(getPlacesResponseRecentPlacesItemLongitudeMin).max(getPlacesResponseRecentPlacesItemLongitudeMax),
+  "details": zod.string().max(getPlacesResponseRecentPlacesItemDetailsMax).optional()
+})).max(getPlacesResponseRecentPlacesMax)
+})
+
+
+export const createSavedPlaceBodyLabelMax = 100;
+
+export const createSavedPlaceBodyPlaceNameMax = 200;
+
+export const createSavedPlaceBodyPlaceLatitudeMin = -90;
+export const createSavedPlaceBodyPlaceLatitudeMax = 90;
+
+export const createSavedPlaceBodyPlaceLongitudeMin = -180;
+export const createSavedPlaceBodyPlaceLongitudeMax = 180;
+
+export const createSavedPlaceBodyPlaceDetailsMax = 1000;
+
+
+
+export const CreateSavedPlaceBody = zod.object({
+  "label": zod.string().min(1).max(createSavedPlaceBodyLabelMax),
+  "place": zod.object({
+  "name": zod.string().min(1).max(createSavedPlaceBodyPlaceNameMax),
+  "latitude": zod.number().min(createSavedPlaceBodyPlaceLatitudeMin).max(createSavedPlaceBodyPlaceLatitudeMax),
+  "longitude": zod.number().min(createSavedPlaceBodyPlaceLongitudeMin).max(createSavedPlaceBodyPlaceLongitudeMax),
+  "details": zod.string().max(createSavedPlaceBodyPlaceDetailsMax).optional()
+})
+})
+
+export const CreateSavedPlaceResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const recordRecentPlaceBodyNameMax = 200;
+
+export const recordRecentPlaceBodyLatitudeMin = -90;
+export const recordRecentPlaceBodyLatitudeMax = 90;
+
+export const recordRecentPlaceBodyLongitudeMin = -180;
+export const recordRecentPlaceBodyLongitudeMax = 180;
+
+export const recordRecentPlaceBodyDetailsMax = 1000;
+
+
+
+export const RecordRecentPlaceBody = zod.object({
+  "name": zod.string().min(1).max(recordRecentPlaceBodyNameMax),
+  "latitude": zod.number().min(recordRecentPlaceBodyLatitudeMin).max(recordRecentPlaceBodyLatitudeMax),
+  "longitude": zod.number().min(recordRecentPlaceBodyLongitudeMin).max(recordRecentPlaceBodyLongitudeMax),
+  "details": zod.string().max(recordRecentPlaceBodyDetailsMax).optional()
+})
+
+export const RecordRecentPlaceResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const RenameSavedPlaceParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const renameSavedPlaceBodyLabelMax = 100;
+
+
+
+export const RenameSavedPlaceBody = zod.object({
+  "label": zod.string().min(1).max(renameSavedPlaceBodyLabelMax)
+})
+
+export const RenameSavedPlaceResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+export const DeleteSavedPlaceParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DeleteSavedPlaceResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
 export const AuthorizeGoogleCalendarResponse = zod.object({
   "url": zod.string()
 })

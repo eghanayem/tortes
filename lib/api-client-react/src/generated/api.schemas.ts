@@ -309,6 +309,39 @@ export interface Place {
   details?: string;
 }
 
+export interface SavedPlace {
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  label: string;
+  place: Place;
+}
+
+export interface PlacesLibrary {
+  savedPlaces: SavedPlace[];
+  /** @maxItems 8 */
+  recentPlaces: Place[];
+}
+
+export interface SavedPlaceInput {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  label: string;
+  place: Place;
+}
+
+export interface SavedPlaceUpdate {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  label: string;
+}
+
 export interface ScheduleInput {
   jobId: string;
   /**

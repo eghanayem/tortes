@@ -54,6 +54,8 @@ import type {
   JobInput,
   JobUpdate,
   MapView,
+  Place,
+  PlacesLibrary,
   PlannedSessionConfirmInput,
   PlannedSessionInput,
   PlannedSessionSkipInput,
@@ -62,6 +64,8 @@ import type {
   RoutineAdvanceInput,
   RoutineInput,
   RoutineUpdate,
+  SavedPlaceInput,
+  SavedPlaceUpdate,
   SavedResponse,
   ScheduleInput,
   ScheduleOccurrenceUpdate,
@@ -729,6 +733,415 @@ export function useGetMapView<TData = Awaited<ReturnType<typeof getMapView>>, TE
 
 
 
+
+export const getGetPlacesUrl = () => {
+
+
+
+
+  return `/api/steady/places`
+}
+
+export const getPlaces = async ( options?: Parameters<typeof customFetch>[1]): Promise<PlacesLibrary> => {
+
+  return customFetch<PlacesLibrary>(getGetPlacesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPlacesQueryKey = () => {
+    return [
+    `/api/steady/places`
+    ] as const;
+    }
+
+
+export const getGetPlacesQueryOptions = <TData = Awaited<ReturnType<typeof getPlaces>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlaces>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPlacesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlaces>>> = ({ signal }) => getPlaces({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPlaces>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPlacesQueryResult = NonNullable<Awaited<ReturnType<typeof getPlaces>>>
+export type GetPlacesQueryError = ErrorType<unknown>
+
+
+export function useGetPlaces<TData = Awaited<ReturnType<typeof getPlaces>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlaces>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPlaces>>,
+          TError,
+          Awaited<ReturnType<typeof getPlaces>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPlaces<TData = Awaited<ReturnType<typeof getPlaces>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlaces>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPlaces>>,
+          TError,
+          Awaited<ReturnType<typeof getPlaces>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPlaces<TData = Awaited<ReturnType<typeof getPlaces>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlaces>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPlaces<TData = Awaited<ReturnType<typeof getPlaces>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlaces>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPlacesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateSavedPlaceUrl = () => {
+
+
+
+
+  return `/api/steady/places`
+}
+
+export const createSavedPlace = async (savedPlaceInput: SavedPlaceInput, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SavedResponse>(getCreateSavedPlaceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(savedPlaceInput)
+  }
+);}
+
+
+
+
+
+export const getCreateSavedPlaceMutationKey = () => ['createSavedPlace'] as const;
+
+export const getCreateSavedPlaceMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSavedPlace>>, TError,CreateSavedPlaceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createSavedPlace>>, TError,CreateSavedPlaceMutationVariables, TContext> => {
+
+const mutationKey = getCreateSavedPlaceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createSavedPlace>>, CreateSavedPlaceMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createSavedPlace(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateSavedPlaceMutationResult = NonNullable<Awaited<ReturnType<typeof createSavedPlace>>>
+    export type CreateSavedPlaceMutationBody = BodyType<SavedPlaceInput>
+    export type CreateSavedPlaceMutationError = ErrorType<unknown>
+    export type CreateSavedPlaceMutationVariables = {data: BodyType<SavedPlaceInput>}
+
+    export const useCreateSavedPlace = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSavedPlace>>, TError,CreateSavedPlaceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createSavedPlace>>,
+        TError,
+        CreateSavedPlaceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateSavedPlaceMutationOptions(options), queryClient);
+    }
+
+export const getRecordRecentPlaceUrl = () => {
+
+
+
+
+  return `/api/steady/places/recent`
+}
+
+export const recordRecentPlace = async (place: Place, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SavedResponse>(getRecordRecentPlaceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(place)
+  }
+);}
+
+
+
+
+
+export const getRecordRecentPlaceMutationKey = () => ['recordRecentPlace'] as const;
+
+export const getRecordRecentPlaceMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordRecentPlace>>, TError,RecordRecentPlaceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordRecentPlace>>, TError,RecordRecentPlaceMutationVariables, TContext> => {
+
+const mutationKey = getRecordRecentPlaceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordRecentPlace>>, RecordRecentPlaceMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  recordRecentPlace(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordRecentPlaceMutationResult = NonNullable<Awaited<ReturnType<typeof recordRecentPlace>>>
+    export type RecordRecentPlaceMutationBody = BodyType<Place>
+    export type RecordRecentPlaceMutationError = ErrorType<unknown>
+    export type RecordRecentPlaceMutationVariables = {data: BodyType<Place>}
+
+    export const useRecordRecentPlace = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordRecentPlace>>, TError,RecordRecentPlaceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof recordRecentPlace>>,
+        TError,
+        RecordRecentPlaceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRecordRecentPlaceMutationOptions(options), queryClient);
+    }
+
+export const getRenameSavedPlaceUrl = (id: string,) => {
+
+
+
+
+  return `/api/steady/places/${id}`
+}
+
+export const renameSavedPlace = async (id: string,
+    savedPlaceUpdate: SavedPlaceUpdate, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SavedResponse>(getRenameSavedPlaceUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(savedPlaceUpdate)
+  }
+);}
+
+
+
+
+
+export const getRenameSavedPlaceMutationKey = () => ['renameSavedPlace'] as const;
+
+export const getRenameSavedPlaceMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof renameSavedPlace>>, TError,RenameSavedPlaceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof renameSavedPlace>>, TError,RenameSavedPlaceMutationVariables, TContext> => {
+
+const mutationKey = getRenameSavedPlaceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof renameSavedPlace>>, RenameSavedPlaceMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  renameSavedPlace(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RenameSavedPlaceMutationResult = NonNullable<Awaited<ReturnType<typeof renameSavedPlace>>>
+    export type RenameSavedPlaceMutationBody = BodyType<SavedPlaceUpdate>
+    export type RenameSavedPlaceMutationError = ErrorType<unknown>
+    export type RenameSavedPlaceMutationVariables = {id: string;data: BodyType<SavedPlaceUpdate>}
+
+    export const useRenameSavedPlace = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof renameSavedPlace>>, TError,RenameSavedPlaceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof renameSavedPlace>>,
+        TError,
+        RenameSavedPlaceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRenameSavedPlaceMutationOptions(options), queryClient);
+    }
+
+export const getDeleteSavedPlaceUrl = (id: string,) => {
+
+
+
+
+  return `/api/steady/places/${id}`
+}
+
+export const deleteSavedPlace = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<SavedResponse> => {
+
+  return customFetch<SavedResponse>(getDeleteSavedPlaceUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteSavedPlaceMutationKey = () => ['deleteSavedPlace'] as const;
+
+export const getDeleteSavedPlaceMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSavedPlace>>, TError,DeleteSavedPlaceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteSavedPlace>>, TError,DeleteSavedPlaceMutationVariables, TContext> => {
+
+const mutationKey = getDeleteSavedPlaceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteSavedPlace>>, DeleteSavedPlaceMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteSavedPlace(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteSavedPlaceMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSavedPlace>>>
+
+    export type DeleteSavedPlaceMutationError = ErrorType<unknown>
+    export type DeleteSavedPlaceMutationVariables = {id: string}
+
+    export const useDeleteSavedPlace = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSavedPlace>>, TError,DeleteSavedPlaceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteSavedPlace>>,
+        TError,
+        DeleteSavedPlaceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteSavedPlaceMutationOptions(options), queryClient);
+    }
 
 export const getAuthorizeGoogleCalendarUrl = () => {
 

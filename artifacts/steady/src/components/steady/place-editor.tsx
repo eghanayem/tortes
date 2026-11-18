@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronDown, MapPin } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Bookmark, Check, ChevronDown, MapPin, Pencil, Save, Trash2, X } from 'lucide-react';
 import type { Place } from '@workspace/api-client-react';
+import {
+  getGetPlacesQueryKey, useCreateSavedPlace, useDeleteSavedPlace, useGetPlaces,
+  useRecordRecentPlace, useRenameSavedPlace,
+} from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { FieldLabel } from '@/components/steady/bits';
 import {
@@ -9,6 +15,7 @@ import {
 } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
+import { useNotify } from '@/lib/steady';
 
 type PlaceValue = Place | null | undefined;
 
@@ -82,12 +89,27 @@ export function PlaceEditor({
   idBase?: string;
   disabled?: boolean;
 }) {
+  const queryClient = useQueryClient();
+  const notify = useNotify();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PlaceSearchResult[]>([]);
   const [searchState, setSearchState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [details, setDetails] = useState(value && value !== null ? value.details ?? '' : '');
+  const [editingSavedId, setEditingSavedId] = useState<string | null>(null);
+  const [savedLabel, setSavedLabel] = useState('');
+  const library = useGetPlaces({ query: { queryKey: getGetPlacesQueryKey(), enabled: open } });
+  const refreshLibrary = () => void queryClient.invalidateQueries({ queryKey: getGetPlacesQueryKey() });
+  const savePlaceMutation = useCreateSavedPlace({ mutation: { onSuccess: refreshLibrary } });
+  const recordRecent = useRecordRecentPlace({ mutation: { onSuccess: refreshLibrary } });
+  const renamePlace = useRenameSavedPlace({ mutation: { onSuccess: refreshLibrary } });
+  const deletePlace = useDeleteSavedPlace({ mutation: { onSuccess: refreshLibrary } });
+  const savedPlaces = library.data?.savedPlaces ?? [];
+  const recentPlaces = (library.data?.recentPlaces ?? []).filter((place) =>
+    !savedPlaces.some((saved) => saved.place.latitude === place.latitude && saved.place.longitude === place.longitude));
   const selectedPlace = value && value !== null ? value : null;
+  const selectedIsSaved = !!selectedPlace && savedPlaces.some((saved) =>
+    saved.place.latitude === selectedPlace.latitude && saved.place.longitude === selectedPlace.longitude);
   const buttonLabel = selectedPlace?.name
     ?? (allowInherit
       ? value === null ? 'No location' : `Use ${inheritedName}`
@@ -141,6 +163,7 @@ export function PlaceEditor({
 
   const choose = (next: PlaceValue) => {
     onChange(next);
+    if (next) recordRecent.mutate({ data: next }, { onError: (error) => notify.fail(error, 'Could not update recent places') });
     setOpen(false);
     setQuery('');
     setResults([]);
@@ -150,6 +173,29 @@ export function PlaceEditor({
   const changeDetails = (nextDetails: string) => {
     setDetails(nextDetails);
     if (selectedPlace) onChange({ ...selectedPlace, details: nextDetails.trim() ? nextDetails : undefined });
+  };
+
+  const startRename = (id: string, label: string) => {
+    setEditingSavedId(id);
+    setSavedLabel(label);
+  };
+
+  const saveRenamedPlace = (id: string) => {
+    renamePlace.mutate({ id, data: { label: savedLabel.trim() } }, {
+      onSuccess: () => {
+        setEditingSavedId(null);
+        notify.ok('Saved place renamed');
+      },
+      onError: (error) => notify.fail(error),
+    });
+  };
+
+  const saveCurrentPlace = () => {
+    if (!selectedPlace) return;
+    savePlaceMutation.mutate({ data: { label: selectedPlace.name, place: selectedPlace } }, {
+      onSuccess: () => notify.ok('Place saved'),
+      onError: (error) => notify.fail(error),
+    });
   };
 
   return (
@@ -196,6 +242,80 @@ export function PlaceEditor({
               data-testid={`input-place-search-${idBase}`}
             />
             <CommandList>
+              {savedPlaces.length > 0 && <CommandGroup heading="Saved places">
+                {savedPlaces.map((saved) => (
+                  <div key={saved.id} className="flex items-center gap-1 px-1">
+                    {editingSavedId === saved.id ? (
+                      <div className="flex min-w-0 flex-1 items-center gap-1 py-1">
+                        <Input
+                          value={savedLabel}
+                          maxLength={100}
+                          aria-label={`Rename ${saved.label}`}
+                          onChange={(event) => setSavedLabel(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') { event.preventDefault(); saveRenamedPlace(saved.id); }
+                            if (event.key === 'Escape') setEditingSavedId(null);
+                          }}
+                          data-testid={`input-saved-place-name-${idBase}-${saved.id}`}
+                        />
+                        <Button type="button" size="icon" variant="ghost" aria-label="Save name"
+                          disabled={!savedLabel.trim() || renamePlace.isPending}
+                          onClick={() => saveRenamedPlace(saved.id)}>
+                          <Save className="size-4" />
+                        </Button>
+                        <Button type="button" size="icon" variant="ghost" aria-label="Cancel rename"
+                          onClick={() => setEditingSavedId(null)}>
+                          <X className="size-4" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <>
+                        <CommandItem
+                          className="min-w-0 flex-1"
+                          value={`saved-${saved.label}-${saved.place.name}-${saved.id}`}
+                          onSelect={() => choose(saved.place)}
+                          data-testid={`button-saved-place-${idBase}-${saved.id}`}
+                        >
+                          <Bookmark className="size-4 shrink-0" />
+                          <span className="min-w-0">
+                            <span className="block truncate">{saved.label}</span>
+                            {saved.place.name !== saved.label && <span className="block truncate text-xs text-muted-foreground">{saved.place.name}</span>}
+                          </span>
+                        </CommandItem>
+                        <Button type="button" size="icon" variant="ghost" aria-label={`Rename ${saved.label}`}
+                          onClick={() => startRename(saved.id, saved.label)}
+                          data-testid={`button-rename-saved-place-${idBase}-${saved.id}`}>
+                          <Pencil className="size-4" />
+                        </Button>
+                        <Button type="button" size="icon" variant="ghost" aria-label={`Remove ${saved.label}`}
+                          disabled={deletePlace.isPending}
+                          onClick={() => deletePlace.mutate({ id: saved.id }, {
+                            onSuccess: () => notify.ok('Saved place removed'),
+                            onError: (error) => notify.fail(error),
+                          })}
+                          data-testid={`button-remove-saved-place-${idBase}-${saved.id}`}>
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </CommandGroup>}
+              {recentPlaces.length > 0 && <CommandGroup heading="Recently used">
+                {recentPlaces.map((place, index) => (
+                  <CommandItem
+                    key={`${place.latitude}-${place.longitude}`}
+                    value={`recent-${place.name}-${index}`}
+                    onSelect={() => choose(place)}
+                    data-testid={`button-recent-place-${idBase}-${index}`}
+                  >
+                    <MapPin className="size-4" />
+                    <span className="min-w-0 truncate">{place.name}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>}
+              {library.isLoading && <p className="px-3 py-2 text-xs text-muted-foreground">Loading saved places…</p>}
+              {library.error && <p className="px-3 py-2 text-xs text-destructive" role="status">Saved places are unavailable. Try reopening this list.</p>}
               {allowInherit && <>
                 <CommandGroup heading="Location">
                   <CommandItem
@@ -263,6 +383,14 @@ export function PlaceEditor({
           placeholder="Room, entrance, or a note for yourself"
           data-testid={`input-place-details-${idBase}`}
         />
+      </div>}
+      {selectedPlace && <div className="mt-2">
+        {selectedIsSaved
+          ? <p className="text-xs text-muted-foreground">This place is in your saved places list.</p>
+          : <Button type="button" variant="outline" size="sm" disabled={savePlaceMutation.isPending}
+              onClick={saveCurrentPlace} data-testid={`button-save-place-${idBase}`}>
+              <Bookmark className="size-4" /> {savePlaceMutation.isPending ? 'Saving…' : 'Save this place'}
+            </Button>}
       </div>}
       <p className="mt-2 text-[11px] text-muted-foreground">
         Place search uses Photon with OpenStreetMap data. Search text is sent to <a className="underline underline-offset-2" href="https://photon.komoot.io/" target="_blank" rel="noreferrer">Photon</a>.
