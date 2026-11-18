@@ -1,0 +1,111 @@
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-chart-1: hsl(var(--chart-1));
+  --color-chart-2: hsl(var(--chart-2));
+  --color-chart-3: hsl(var(--chart-3));
+  --color-sidebar: hsl(var(--sidebar));
+  --color-sidebar-foreground: hsl(var(--sidebar-foreground));
+  --color-sidebar-border: hsl(var(--sidebar-border));
+  --color-sidebar-primary: hsl(var(--sidebar-primary));
+  --color-sidebar-accent: hsl(var(--sidebar-accent));
+  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
+  --font-sans: var(--app-font-sans);
+  --font-serif: var(--app-font-serif);
+  --font-mono: var(--app-font-mono);
+  --font-display: 'Fraunces', Georgia, serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  --background: 38 38% 95%;
+  --foreground: 200 30% 15%;
+  --border: 36 22% 85%;
+  --input: 36 18% 80%;
+  --ring: 188 42% 35%;
+  --card: 40 45% 98%;
+  --card-foreground: 200 30% 15%;
+  --primary: 188 42% 27%;
+  --primary-foreground: 40 50% 97%;
+  --secondary: 36 32% 90%;
+  --secondary-foreground: 200 30% 18%;
+  --muted: 36 26% 91%;
+  --muted-foreground: 200 10% 42%;
+  --accent: 18 74% 90%;
+  --accent-foreground: 16 55% 30%;
+  --destructive: 2 58% 48%;
+  --chart-1: 188 42% 32%;
+  --chart-2: 18 74% 62%;
+  --chart-3: 42 70% 58%;
+  --sidebar: 190 32% 20%;
+  --sidebar-foreground: 40 40% 92%;
+  --sidebar-border: 190 25% 27%;
+  --sidebar-primary: 18 78% 66%;
+  --sidebar-accent: 190 26% 26%;
+  --sidebar-accent-foreground: 40 40% 96%;
+  --app-font-sans: 'Figtree', sans-serif;
+  --app-font-serif: 'Fraunces', Georgia, serif;
+  --app-font-mono: 'JetBrains Mono', Menlo, monospace;
+  --radius: 0.85rem;
+}
+
+.dark {
+  --background: 200 28% 9%;
+  --foreground: 40 30% 92%;
+  --border: 200 18% 20%;
+  --input: 200 16% 28%;
+  --ring: 188 42% 35%;
+  --card: 200 26% 12%;
+  --card-foreground: 40 30% 92%;
+  --primary: 18 74% 64%;
+  --primary-foreground: 200 35% 10%;
+  --secondary: 200 20% 18%;
+  --secondary-foreground: 40 30% 92%;
+  --muted: 200 20% 16%;
+  --muted-foreground: 200 10% 65%;
+  --accent: 200 20% 20%;
+  --accent-foreground: 40 30% 92%;
+  --destructive: 2 58% 48%;
+  --chart-1: 188 42% 32%;
+  --chart-2: 18 74% 62%;
+  --chart-3: 42 70% 58%;
+  --sidebar: 190 32% 20%;
+  --sidebar-foreground: 40 40% 92%;
+  --sidebar-border: 190 25% 27%;
+  --sidebar-primary: 18 78% 66%;
+  --sidebar-accent: 190 26% 26%;
+  --sidebar-accent-foreground: 40 40% 96%;
+}
+
+.tortes-current {
+  color: hsl(var(--foreground));
+  background: hsl(var(--background));
+  font-family: var(--app-font-sans);
+}
+
+.tortes-current .font-display {
+  font-family: 'Fraunces', Georgia, serif;
+}
+
+.tortes-current .tabular {
+  font-variant-numeric: tabular-nums;
+}

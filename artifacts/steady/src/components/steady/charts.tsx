@@ -48,7 +48,7 @@ export function DaysChart({ days, color }: { days: JobDay[]; color: string }) {
 }
 
 const ROLE_STROKE: Record<GoalTarget['role'], string> = {
-  minimum: 'hsl(188 42% 27%)',
+  minimum: 'hsl(183 52% 28%)',
   maximum: 'hsl(18 74% 52%)',
   reference: 'hsl(200 10% 55%)',
 };

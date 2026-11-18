@@ -92,14 +92,14 @@ export function Shell({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const activeMoreDestination = MOBILE_MORE_NAV.find(({ href }) => routeIsActive(location, href));
   return (
-    <div className="min-h-[100dvh] md:grid md:grid-cols-[232px_1fr]">
+    <div className="min-h-[100dvh] md:grid md:grid-cols-[248px_1fr]">
       <aside className="sticky top-0 z-30 bg-sidebar text-sidebar-foreground md:h-[100dvh] md:border-r md:border-sidebar-border">
         <div className="flex items-center justify-between px-5 py-4 md:block md:px-6 md:py-8">
           <Link href="/today" className="flex items-baseline gap-2" data-testid="link-home">
-            <span className="font-display text-2xl font-medium tracking-tight">Tortes</span>
+            <span className="font-display text-2xl font-semibold tracking-[-0.04em]">Tortes</span>
             <span className="size-1.5 rounded-full bg-sidebar-primary" />
           </Link>
-          <p className="mt-1 hidden text-xs text-sidebar-foreground/55 md:block">your time, without the verdict</p>
+          <p className="mt-1 hidden text-xs tracking-[0.01em] text-sidebar-foreground/55 md:block">your time, without the verdict</p>
         </div>
         <nav aria-label="Primary navigation" className="hidden gap-1 px-3 md:flex md:flex-col md:pb-0">
           {NAV.map(({ href, label, icon: Icon }) => {
@@ -111,9 +111,9 @@ export function Shell({ children }: { children: ReactNode }) {
                 aria-current={active ? 'page' : undefined}
                 data-testid={`link-nav-${label.toLowerCase()}`}
                 className={cn(
-                  'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
+                  'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors',
                   active
-                    ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                    ? 'bg-sidebar-accent text-sidebar-accent-foreground shadow-sm'
                     : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground',
                 )}
               >
@@ -138,9 +138,9 @@ export function Shell({ children }: { children: ReactNode }) {
                   aria-current={active ? 'page' : undefined}
                   data-testid={`link-nav-mobile-${label.toLowerCase()}`}
                   className={cn(
-                    'flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] leading-none transition-colors',
+                    'flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[11px] leading-none transition-colors',
                     active
-                      ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                      ? 'bg-sidebar-accent text-sidebar-accent-foreground shadow-sm'
                       : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground',
                   )}
                 >
@@ -193,7 +193,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </aside>
-      <main className="mx-auto w-full max-w-6xl px-4 py-8 md:px-10 md:py-12">{children}</main>
+      <main className="mx-auto w-full max-w-7xl px-4 py-7 md:px-10 md:py-10">{children}</main>
       <PlannedReviewQueue />
     </div>
   );

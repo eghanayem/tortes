@@ -36,10 +36,10 @@ export function PageHeader({
   return (
     <header className="rise mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-foreground/80">
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">
           {eyebrow}
         </p>
-        <h1 className="mt-1 font-display text-4xl font-medium tracking-tight md:text-5xl">
+        <h1 className="mt-1 font-display text-4xl font-semibold leading-[1.04] tracking-[-0.045em] md:text-5xl">
           {title}
         </h1>
       </div>
@@ -62,13 +62,13 @@ export function Panel({
   return (
     <section
       className={cn(
-        'rise rounded-2xl border border-card-border bg-card p-5 shadow-[0_1px_0_hsl(36_30%_80%/0.6),0_12px_30px_-18px_hsl(190_40%_20%/0.25)] md:p-6',
+        'rise rounded-2xl border border-card-border/90 bg-card p-5 shadow-[0_1px_2px_hsl(220_32%_15%/0.04),0_14px_30px_-24px_hsl(220_32%_15%/0.24)] md:p-6',
         className,
       )}
     >
       {(title || aside) && (
         <div className="mb-4 flex items-center justify-between gap-3">
-          {title && <h2 className="font-display text-xl font-medium">{title}</h2>}
+          {title && <h2 className="font-display text-xl font-semibold tracking-[-0.025em]">{title}</h2>}
           {aside}
         </div>
       )}
