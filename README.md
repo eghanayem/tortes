@@ -6,6 +6,7 @@ Tortes helps people plan and understand how they spend their time. Jobs can be o
 
 - Create jobs and nested sub-jobs, describe their purpose, and organize shared time across parents.
 - Track timed sessions, checkbox habits, and counted completions.
+- Routines can sequence timed work and separate break blocks; Today shows break controls only while a break is running.
 - Start from Today with a job and optional label; session goals, places, and before notes stay in expandable details.
 - Set flexible goals and review progress over time.
 - Respect the device's reduced-motion preference by removing decorative movement while keeping active and loading states clear.
@@ -13,7 +14,8 @@ Tortes helps people plan and understand how they spend their time. Jobs can be o
 - Set an optional job location, override it for planned or scheduled work, and add location details only with a named place.
 - Plan one-off events or repeating schedules. Past planned events can be reviewed, corrected, saved as actual sessions, deferred, or deleted.
 - View sessions and plans in the in-app calendar and map. The map groups items at matching coordinates and shows completed sessions, pending plans, and repeating occurrences up to 366 days ahead (capped at 5,000 projected occurrences). Select a place from the map or its keyboard-accessible place list. Switch between OpenStreetMap street tiles and Esri satellite imagery without changing the map view. Map links preserve the current center, zoom, filters, and selected place; missing or filtered-out places safely open without a selection. Signed-out recipients return to their shared map after signing in.
-- On phones, Today, Sessions, Jobs, and Calendar are in primary navigation; remaining sections are under More, with the active timer and account controls still available.
+- On phones, Today, Sessions, Jobs, and Calendar are in primary navigation; remaining sections are under More, with the active timer and profile menu still available.
+- Open the profile menu to manage your profile photo, personal details, email address, and password, or jump to Tortes app settings. The sidebar navigation scrolls independently when space is tight.
 - Connect a user's own Google Calendar or use an iCalendar (`.ics`) snapshot or private subscription feed. Calendar events include saved locations and non-empty location details. External edits never change Tortes records; Tortes restores edits to its managed event fields and preserves calendar-only locations only when Tortes has no location. Empty note phases are omitted and multiple notes in a phase are numbered.
 - Planned events can be published before they happen, with a separate calendar-publication setting for each event or scheduled occurrence.
 - Permanently delete an account and its Tortes data. Future and planned Google Calendar events are removed; users choose whether completed events are removed or kept.

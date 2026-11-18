@@ -1,5 +1,7 @@
 import { useClerk, useUser } from '@clerk/react';
-import { LogOut } from 'lucide-react';
+import { ChevronDown, CircleUserRound, LogOut, Settings2 } from 'lucide-react';
+import { Link } from 'wouter';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
 
@@ -11,21 +13,45 @@ export function AccountChip({ compact = false }: { compact?: boolean }) {
   const name = user.fullName || user.firstName || email.split('@')[0] || 'You';
   const initials = name.split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase();
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-sidebar-border/70 px-3 py-2.5" data-testid="account-chip">
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sidebar-primary font-display text-sm text-sidebar-primary-foreground">{initials}</span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm text-sidebar-foreground" data-testid="text-account-name">{name}</p>
-        {!compact && email && <p className="truncate text-[11px] text-sidebar-foreground/55" data-testid="text-account-email">{email}</p>}
-      </div>
-      <button
-        type="button"
-        onClick={() => void signOut({ redirectUrl: basePath || '/' })}
-        className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
-        data-testid="button-sign-out"
-        aria-label="Sign out"
-      >
-        <LogOut className="size-3.5" />{compact && 'Sign out'}
-      </button>
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className="flex min-w-0 items-center gap-3 rounded-xl border border-sidebar-border/70 px-3 py-2.5 text-left transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          data-testid="account-chip"
+          aria-label={`Open profile menu for ${name}`}
+        >
+          <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-sidebar-primary font-display text-sm text-sidebar-primary-foreground">
+            {user.imageUrl
+              ? <img src={user.imageUrl} alt="" className="size-full object-cover" />
+              : initials}
+          </span>
+          {!compact && (
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm text-sidebar-foreground" data-testid="text-account-name">{name}</span>
+              {email && <span className="block truncate text-[11px] text-sidebar-foreground/55" data-testid="text-account-email">{email}</span>}
+            </span>
+          )}
+          <ChevronDown className="size-4 shrink-0 text-sidebar-foreground/55" aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align={compact ? 'end' : 'start'} className="w-64" data-testid="menu-account">
+        <DropdownMenuLabel className="min-w-0">
+          <span className="block truncate">{name}</span>
+          {email && <span className="mt-0.5 block truncate text-xs font-normal text-muted-foreground">{email}</span>}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild data-testid="link-account-profile">
+          <Link href="/account"><CircleUserRound aria-hidden="true" />Profile & security</Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild data-testid="link-account-settings">
+          <Link href="/settings"><Settings2 aria-hidden="true" />App settings</Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => void signOut({ redirectUrl: basePath || '/' })} data-testid="button-sign-out">
+          <LogOut aria-hidden="true" />Sign out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

@@ -1,4 +1,6 @@
 import { useUser } from '@clerk/react';
+import { CircleUserRound } from 'lucide-react';
+import { Link } from 'wouter';
 import { HistoryOffer } from '@/components/steady/history-offer';
 import { GoogleCalendarPanel, PortabilityPanel } from '@/components/steady/calendar-panel';
 import { DeleteAccountPanel } from '@/components/steady/delete-account';
@@ -42,6 +44,9 @@ export default function SettingsPage() {
             <li>Your records belong to this account and follow you to any device where you sign in.</li>
             <li>Signing out hides them on this device; nothing is deleted.</li>
           </ul>
+          <Link href="/account" className="mt-4 inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm font-medium transition-colors hover:bg-muted" data-testid="link-manage-account">
+            <CircleUserRound className="size-4" aria-hidden="true" />Manage profile & sign-in
+          </Link>
           <div className="mt-4"><HistoryOffer alwaysExplain /></div>
         </Panel>
         <DeleteAccountPanel />
@@ -65,7 +70,6 @@ export default function SettingsPage() {
             <li>Schedules can carry before notes that are copied into each future scheduled entry. Editing a schedule never changes entries it already recorded.</li>
             <li>A session holds at most 100 notes and 50,000 characters in total; one note holds up to 5,000.</li>
             <li>Sessions are labelled by where they came from: timer, entered by hand, or scheduled. Schedules record planned blocks after they end; they don’t detect anything on your devices.</li>
-            <li>Optional focus advice offers a common 25-minute focus interval, a 5-minute break, and a longer break after several rounds. It is not a timer or a rule; adapt or dismiss it. Clock out for breaks you do not want counted as work.</li>
             <li>Archived jobs keep their history and take no new work. Permanent deletion in the archive removes the job’s own sessions, goals, check-ins and schedules; sub-jobs are kept and detached.</li>
             <li>Weekly averages only use completed weeks; the current week is shown on its own.</li>
             <li>Tortes publishes timed sessions and opted-in planned events to connected calendars or iCalendar feeds. External edits never change Tortes, and untimed habit completions stay off calendars.</li>

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ArrowRightLeft, Check, ChevronDown, CornerDownRight, Play, Plus, Square, X } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, Check, ChevronDown, CornerDownRight, Play, Plus, Square } from 'lucide-react';
 import { Link } from 'wouter';
-import { useUser } from '@clerk/react';
 import type { Goal, Job, Place, SessionNote, TrackerState } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,7 +10,7 @@ import { JobDialog, JobSelect, Memberships, StatusPill } from '@/components/stea
 import { HistoryOffer } from '@/components/steady/history-offer';
 import { PlaceEditor } from '@/components/steady/place-editor';
 import { RoutineSelector } from '@/components/steady/routines';
-import { BreakTimer } from '@/components/steady/break-timer';
+import { ActiveBreakStatus } from '@/components/steady/active-break';
 import { Dot, ErrorPage, FormError, LoadingPage, PageHeader, Panel, useNow } from '@/components/steady/bits';
 import { formatTimeGoal, primeSessionGoalAudio, SessionGoalPicker, SessionGoalProgress } from '@/components/steady/session-goal';
 import { dayInTimezone, describeGoal, effectiveEligibility, errMsg, goalWindowNoun, isEligibleDate, isTrackable, fmtClock, fmtDay, fmtDur, fmtTime, jobTree, parentsOf, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
@@ -79,38 +78,6 @@ function RecentSessionSelect({
       </p>}
     </div>
   );
-}
-
-function PomodoroGuidanceForUser({ userId }: { userId: string }) {
-  const storageKey = `steady:pomodoro-dismissed:${userId}`;
-  const [dismissed, setDismissed] = useState(() => {
-    try { return window.localStorage.getItem(storageKey) === 'true'; } catch { return false; }
-  });
-  if (dismissed) return null;
-  return (
-    <aside className="mt-5 rounded-xl border border-chart-2/30 bg-chart-2/5 p-3.5" aria-label="Optional focus and break guidance" data-testid="panel-pomodoro-guidance">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium">Optional focus-and-break idea</p>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            One common pattern is about 25 minutes of focus, then a 5-minute break; after around four rounds, take a longer break. Adapt it or skip it—this is guidance, not a rule. Set a session time goal above for a reminder, then clock out and use the separate break timer below when you’re ready. Off-clock time stays untracked unless you attribute a break to a job.
-          </p>
-        </div>
-        <button type="button" className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-          aria-label="Dismiss focus and break guidance" data-testid="button-dismiss-pomodoro" onClick={() => {
-            try { window.localStorage.setItem(storageKey, 'true'); } catch { /* Dismissal still applies for this view. */ }
-            setDismissed(true);
-          }}>
-          <X className="size-4" />
-        </button>
-      </div>
-    </aside>
-  );
-}
-
-function PomodoroGuidance() {
-  const { user } = useUser();
-  return user ? <PomodoroGuidanceForUser key={user.id} userId={user.id} /> : null;
 }
 
 function TimerPanel({
@@ -395,7 +362,7 @@ function TimerPanel({
                   <ArrowRightLeft /> Switch job
                 </Button>
               </div>
-              <p className="text-xs text-muted-foreground">Clock out when you’re done. Time off the clock stays untracked; you can start a separate break timer below.</p>
+              <p className="text-xs text-muted-foreground">Clock out when you’re done.</p>
             </div>
           ) : (
             <div className="mt-5 space-y-3 rounded-xl border border-dashed border-input bg-muted/40 p-4">
@@ -432,7 +399,6 @@ function TimerPanel({
         <div className="relative">
           <p className="text-sm text-muted-foreground">Off the clock</p>
           <div className="mt-2 font-mono text-6xl font-medium tracking-tight text-muted-foreground/50 tabular md:text-7xl">00:00:00</div>
-          {breakActive && <p className="mt-2 rounded-lg bg-chart-3/10 px-3 py-2 text-xs text-muted-foreground" role="status" data-testid="text-work-paused-for-break">Your break is running separately. Stop it before starting a work session.</p>}
           {live.length === 0 ? (
             <div className="mt-6 rounded-xl border border-dashed border-input bg-muted/40 p-5">
               <p className="font-display text-lg">Nothing to clock into yet</p>
@@ -479,7 +445,6 @@ function TimerPanel({
           )}
         </div>
       )}
-      <PomodoroGuidance />
     </Panel>
   );
 }
@@ -631,7 +596,7 @@ export default function TodayPage() {
             setSelectedTimeGoal(minutes === null ? null : { jobId, minutes });
           }} />
         <RoutineSelector data={data} value={selectedRoutineId} onChange={(id) => { setSelectedRoutineId(id); setSelectedTimeGoal(null); }} />
-        <BreakTimer data={data} routineId={legacyRoutineId} />
+        <ActiveBreakStatus data={data} />
         </div>
 
         <Panel title="Jobs" className="rise-1" aside={<span className="text-xs text-muted-foreground">today · this week</span>}>

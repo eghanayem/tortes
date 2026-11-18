@@ -50,7 +50,7 @@ function ActiveChip({ compact = false }: { compact?: boolean }) {
   if (!active && !activeBreak) {
     return (
       <p className={cn('text-xs leading-relaxed text-sidebar-foreground/55', compact && 'truncate text-[11px]')}>
-        {compact ? 'Off the clock' : 'Off the clock. Time stays untracked unless you start a break timer.'}
+        <span title="Time stays untracked unless you start a break timer.">Off the clock</span>
       </p>
     );
   }
@@ -93,15 +93,15 @@ export function Shell({ children }: { children: ReactNode }) {
   const activeMoreDestination = MOBILE_MORE_NAV.find(({ href }) => routeIsActive(location, href));
   return (
     <div className="min-h-[100dvh] md:grid md:grid-cols-[248px_1fr]">
-      <aside className="sticky top-0 z-30 bg-sidebar text-sidebar-foreground md:h-[100dvh] md:border-r md:border-sidebar-border">
-        <div className="flex items-center justify-between px-5 py-4 md:block md:px-6 md:py-8">
+      <aside className="sticky top-0 z-30 bg-sidebar text-sidebar-foreground md:flex md:h-[100dvh] md:flex-col md:border-r md:border-sidebar-border">
+        <div className="flex items-center justify-between px-5 py-4 md:block md:shrink-0 md:px-6 md:py-8">
           <Link href="/today" className="flex items-baseline gap-2" data-testid="link-home">
             <span className="font-display text-2xl font-semibold tracking-[-0.04em]">Tortes</span>
             <span className="size-1.5 rounded-full bg-sidebar-primary" />
           </Link>
           <p className="mt-1 hidden text-xs tracking-[0.01em] text-sidebar-foreground/55 md:block">your time, without the verdict</p>
         </div>
-        <nav aria-label="Primary navigation" className="hidden gap-1 px-3 md:flex md:flex-col md:pb-0">
+        <nav aria-label="Primary navigation" className="hidden min-h-0 gap-1 overflow-y-auto px-3 md:flex md:flex-1 md:flex-col md:pb-2">
           {NAV.map(({ href, label, icon: Icon }) => {
             const active = routeIsActive(location, href);
             return (
@@ -123,7 +123,7 @@ export function Shell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <div className="absolute bottom-6 left-3 right-3 hidden space-y-3 md:block">
+        <div className="hidden shrink-0 space-y-3 px-3 pb-6 md:mt-auto md:block">
           <ActiveChip />
           <AccountChip />
         </div>

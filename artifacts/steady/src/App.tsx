@@ -19,6 +19,7 @@ import ArchivePage from '@/pages/archive';
 import CalendarPage from '@/pages/calendar';
 import MapPage from '@/pages/map';
 import LandingPage from '@/pages/landing';
+import AccountPage from '@/pages/account';
 import { Shell } from '@/components/steady/shell';
 import { BreakGoalMonitor, SessionGoalMonitor } from '@/components/steady/session-goal';
 import { safeReturnPath, withReturnPath } from '@/lib/auth-redirect';
@@ -217,6 +218,7 @@ function ProtectedApp() {
                 <Route path="/schedules" component={SchedulesPage} />
                 <Route path="/archive" component={ArchivePage} />
                 <Route path="/settings" component={SettingsPage} />
+                <Route path="/account/*?" component={AccountPage} />
                 <Route component={NotFound} />
               </Switch>
             </RoutedErrorBoundary>
