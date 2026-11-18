@@ -12,6 +12,7 @@ import { usePageMeta, useTracker } from '@/lib/steady';
 
 type PlaceGroup = { key: string; latitude: number; longitude: number; items: MapItem[]; name: string };
 type MapFilters = { jobId: string; fromDay: string; toDay: string; kind: 'all' | MapItem['kind'] };
+type MapViewport = { latitude: number; longitude: number; zoom: number };
 
 const kindLabel: Record<MapItem['kind'], string> = { session: 'Session', planned: 'Planned', scheduled: 'Scheduled' };
 const kindTone: Record<MapItem['kind'], string> = {
@@ -64,6 +65,36 @@ function readMapFilters(): MapFilters {
   });
 }
 
+function readMapViewport(): MapViewport | null {
+  const params = new URLSearchParams(window.location.search);
+  const latitudeValue = params.get('mapLat');
+  const longitudeValue = params.get('mapLng');
+  const zoomValue = params.get('mapZoom');
+  const latitude = Number(latitudeValue);
+  const longitude = Number(longitudeValue);
+  const zoom = Number(zoomValue);
+  if (
+    !latitudeValue?.trim() ||
+    !longitudeValue?.trim() ||
+    !zoomValue?.trim() ||
+    !Number.isFinite(latitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    !Number.isFinite(longitude) ||
+    longitude < -180 ||
+    longitude > 180 ||
+    !Number.isFinite(zoom) ||
+    zoom < 0 ||
+    zoom > 19
+  ) return null;
+  return { latitude, longitude, zoom };
+}
+
+function readSelectedPlace() {
+  const value = new URLSearchParams(window.location.search).get('place');
+  return value && value.length <= 100 ? value : null;
+}
+
 function writeMapFilters(filters: MapFilters, replace = false) {
   const url = new URL(window.location.href);
   const values: Record<string, string> = {
@@ -83,15 +114,60 @@ function writeMapFilters(filters: MapFilters, replace = false) {
   else window.history.pushState(window.history.state, '', destination);
 }
 
-function MapCanvas({ groups, selectedKey, onSelect }: { groups: PlaceGroup[]; selectedKey: string | null; onSelect: (key: string) => void }) {
+function updateMapUrl(updates: Record<string, string | null>, replace = true) {
+  const url = new URL(window.location.href);
+  for (const [key, value] of Object.entries(updates)) {
+    if (value != null) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+  }
+  const destination = `${url.pathname}${url.search}${url.hash}`;
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (destination === current) return;
+  if (replace) window.history.replaceState(window.history.state, '', destination);
+  else window.history.pushState(window.history.state, '', destination);
+}
+
+function clearInvalidMapViewport() {
+  const params = new URLSearchParams(window.location.search);
+  const hasViewport = ['mapLat', 'mapLng', 'mapZoom'].some((key) => params.has(key));
+  if (hasViewport && !readMapViewport()) {
+    updateMapUrl({ mapLat: null, mapLng: null, mapZoom: null });
+  }
+}
+
+function MapCanvas({
+  groups,
+  selectedKey,
+  onSelect,
+  initialViewport,
+  restoreToken,
+  restoredViewport,
+  preserveViewport,
+  onViewportChange,
+}: {
+  groups: PlaceGroup[];
+  selectedKey: string | null;
+  onSelect: (key: string) => void;
+  initialViewport: MapViewport | null;
+  restoreToken: number;
+  restoredViewport: MapViewport | null;
+  preserveViewport: boolean;
+  onViewportChange: (viewport: MapViewport) => void;
+}) {
   const element = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const markers = useRef<L.LayerGroup | null>(null);
   const previousGroups = useRef<PlaceGroup[] | null>(null);
+  const onViewportChangeRef = useRef(onViewportChange);
+  useEffect(() => { onViewportChangeRef.current = onViewportChange; }, [onViewportChange]);
 
   useEffect(() => {
     if (!element.current || map.current) return;
-    const instance = L.map(element.current, { zoomControl: false, scrollWheelZoom: true }).setView([20, 0], 2);
+    const initialCenter: L.LatLngTuple = initialViewport
+      ? [initialViewport.latitude, initialViewport.longitude]
+      : [20, 0];
+    const instance = L.map(element.current, { zoomControl: false, scrollWheelZoom: true })
+      .setView(initialCenter, initialViewport?.zoom ?? 2);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>',
@@ -99,8 +175,29 @@ function MapCanvas({ groups, selectedKey, onSelect }: { groups: PlaceGroup[]; se
     L.control.zoom({ position: 'bottomright' }).addTo(instance);
     markers.current = L.layerGroup().addTo(instance);
     map.current = instance;
+    instance.on('moveend', () => {
+      const center = instance.getCenter();
+      onViewportChangeRef.current({ latitude: center.lat, longitude: center.lng, zoom: instance.getZoom() });
+    });
     return () => { instance.remove(); map.current = null; markers.current = null; };
-  }, []);
+  }, [initialViewport]);
+
+  useEffect(() => {
+    if (restoreToken === 0 || !map.current) return;
+    if (restoredViewport) {
+      map.current.setView(
+        [restoredViewport.latitude, restoredViewport.longitude],
+        restoredViewport.zoom,
+        { animate: false },
+      );
+    } else if (groups.length === 1) {
+      map.current.setView([groups[0].latitude, groups[0].longitude], 12, { animate: false });
+    } else if (groups.length > 1) {
+      map.current.fitBounds(L.latLngBounds(groups.map((group) => [group.latitude, group.longitude] as L.LatLngTuple)), { padding: [48, 48], maxZoom: 13, animate: false });
+    } else {
+      map.current.setView([20, 0], 2, { animate: false });
+    }
+  }, [restoreToken, restoredViewport, groups]);
 
   useEffect(() => {
     const instance = map.current;
@@ -119,12 +216,12 @@ function MapCanvas({ groups, selectedKey, onSelect }: { groups: PlaceGroup[]; se
         .on('click', () => onSelect(group.key))
         .addTo(layer);
     });
-    if (previousGroups.current !== groups) {
+    if (previousGroups.current !== groups && !preserveViewport) {
       if (groups.length === 1) instance.setView([groups[0].latitude, groups[0].longitude], Math.max(instance.getZoom(), 12), { animate: true });
       else if (groups.length > 1) instance.fitBounds(L.latLngBounds(groups.map((group) => [group.latitude, group.longitude] as L.LatLngTuple)), { padding: [48, 48], maxZoom: 13, animate: true });
-      previousGroups.current = groups;
     }
-  }, [groups, onSelect, selectedKey]);
+    previousGroups.current = groups;
+  }, [groups, onSelect, selectedKey, preserveViewport]);
 
   return <div ref={element} className="h-[48vh] min-h-[360px] w-full overflow-hidden rounded-2xl md:h-[min(70vh,760px)]" aria-label="Map of saved places" data-testid="map-canvas" />;
 }
@@ -134,7 +231,10 @@ export default function MapPage() {
   const tracker = useTracker();
   const [filters, setFilters] = useState<MapFilters>(readMapFilters);
   const filtersRef = useRef(filters);
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(readSelectedPlace);
+  const [initialViewport] = useState<MapViewport | null>(readMapViewport);
+  const [restoreState, setRestoreState] = useState(() => ({ token: 0, viewport: initialViewport }));
+  const [preserveViewport, setPreserveViewport] = useState(() => initialViewport !== null);
   const { jobId, fromDay, toDay, kind } = filters;
   const updateFilters = useCallback((updates: Partial<MapFilters>, replace = false) => {
     const next = normalizeMapFilters({ ...filtersRef.current, ...updates });
@@ -142,15 +242,22 @@ export default function MapPage() {
     setFilters(next);
     setSelectedKey(null);
     writeMapFilters(next, replace);
+    updateMapUrl({ place: null });
+    setPreserveViewport(false);
   }, []);
 
   useEffect(() => {
     writeMapFilters(filtersRef.current, true);
+    clearInvalidMapViewport();
     const onPopState = () => {
       const next = readMapFilters();
       filtersRef.current = next;
       setFilters(next);
-      setSelectedKey(null);
+      const viewport = readMapViewport();
+      clearInvalidMapViewport();
+      setRestoreState((previous) => ({ token: previous.token + 1, viewport }));
+      setPreserveViewport(viewport !== null);
+      setSelectedKey(readSelectedPlace());
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -183,12 +290,29 @@ export default function MapPage() {
     }
     return [...byCoordinate.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [query.data?.items]);
-  const stableSelect = useCallback((key: string) => setSelectedKey(key), []);
+  const stableSelect = useCallback((key: string) => {
+    setSelectedKey(key);
+    updateMapUrl({ place: key });
+  }, []);
+  const handleViewportChange = useCallback((viewport: MapViewport) => {
+    updateMapUrl({
+      mapLat: viewport.latitude.toFixed(6),
+      mapLng: viewport.longitude.toFixed(6),
+      mapZoom: viewport.zoom.toFixed(2),
+    });
+  }, []);
   const selected = groups.find((group) => group.key === selectedKey) ?? null;
   const hasFilters = jobId !== 'all' || !!fromDay || !!toDay || kind !== 'all';
   const clearFilters = () => {
     updateFilters({ jobId: 'all', fromDay: '', toDay: '', kind: 'all' });
   };
+
+  useEffect(() => {
+    if (!query.data || query.isFetching) return;
+    if (selectedKey && groups.some((group) => group.key === selectedKey)) return;
+    if (selectedKey) setSelectedKey(null);
+    if (new URLSearchParams(window.location.search).has('place')) updateMapUrl({ place: null });
+  }, [groups, query.data, query.isFetching, selectedKey]);
 
   if (query.isLoading) return <LoadingPage />;
   if (!query.data) return <ErrorPage error={query.error} onRetry={() => query.refetch()} />;
@@ -270,7 +394,16 @@ export default function MapPage() {
     ) : (
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,.8fr)]">
         <Panel className="overflow-hidden p-2 sm:p-3">
-          <MapCanvas groups={groups} selectedKey={selectedKey} onSelect={stableSelect} />
+          <MapCanvas
+            groups={groups}
+            selectedKey={selectedKey}
+            onSelect={stableSelect}
+            initialViewport={initialViewport}
+            restoreToken={restoreState.token}
+            restoredViewport={restoreState.viewport}
+            preserveViewport={preserveViewport}
+            onViewportChange={handleViewportChange}
+          />
           <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-3 text-[11px] text-muted-foreground">
             <span className="inline-flex items-center gap-1.5"><LocateFixed className="size-3.5 text-primary" />{groups.length} places · {query.data.items.length} located items</span>
             <span>Map tiles &copy; OpenStreetMap contributors</span>
