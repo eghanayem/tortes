@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
-import { Archive, CalendarClock, CalendarDays, CalendarRange, Clock3, Ellipsis, FolderTree, ListChecks, MapPinned, Settings2, Sparkles } from 'lucide-react';
+import { Archive, CalendarClock, CalendarDays, CalendarRange, Clock3, Ellipsis, FolderTree, ListChecks, MapPinned, Sparkles } from 'lucide-react';
 import { fmtClock, getBaseTitle, useTracker } from '@/lib/steady';
 import { useNow } from '@/components/steady/bits';
 import { AccountChip } from '@/components/steady/account-chip';
@@ -18,7 +18,6 @@ const NAV = [
   { href: '/schedules', label: 'Schedules', icon: CalendarClock },
   { href: '/insights', label: 'Insights', icon: Sparkles },
   { href: '/archive', label: 'Archive', icon: Archive },
-  { href: '/settings', label: 'Settings', icon: Settings2 },
 ];
 
 const MOBILE_PRIMARY_NAV = NAV.filter(({ href }) => ['/today', '/sessions', '/jobs', '/calendar'].includes(href));
