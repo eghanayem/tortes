@@ -299,7 +299,7 @@ function TimerPanel({
     });
   };
 
-  const color = current?.color ?? '#2F6B73';
+  const color = current?.color ?? '#B8B8B8';
   const selectedJob = data.jobs.find((job) => job.id === activityId);
   const startDetailsSummary = [
     routineId && routineWorkTargetSeconds ? `Routine · ${fmtDur(routineWorkTargetSeconds)}` : null,
@@ -312,7 +312,7 @@ function TimerPanel({
     <Panel className="relative overflow-hidden">
       <div
         className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full opacity-[0.13] blur-2xl transition-colors duration-700"
-        style={{ backgroundColor: active ? color : '#E08A5B' }}
+        style={{ backgroundColor: active ? color : '#B8B8B8' }}
       />
       {active ? (
         <div className="relative">

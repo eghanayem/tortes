@@ -216,14 +216,14 @@ export function sessionSeconds(start: string, end: string | null): number {
 }
 
 export const SWATCHES = [
-  '#2F6B73',
-  '#E08A5B',
-  '#C9A13B',
-  '#6E8F6A',
-  '#B5657E',
-  '#5B6FA8',
-  '#8A6E5A',
-  '#4E9C96',
+  '#E5E5E5',
+  '#C5C5C5',
+  '#A8A8A8',
+  '#878787',
+  '#B0B8C0',
+  '#8D959D',
+  '#D0CCC4',
+  '#73777B',
 ];
 
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

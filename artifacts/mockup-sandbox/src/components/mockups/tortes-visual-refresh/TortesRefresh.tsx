@@ -85,7 +85,7 @@ function JobRow({
   today,
   week,
   nested = false,
-  color = '#ba765e',
+  color = '#E5E5E5',
 }: {
   name: string;
   today: string;
@@ -276,10 +276,10 @@ export function TortesRefresh() {
           <div className="space-y-5">
             <Panel title="Jobs" aside={<span className="text-[10px] font-semibold uppercase tracking-[.1em] text-[#89938a]">today · this week</span>}>
               <ul className="-mx-2 space-y-0.5">
-                <JobRow name="Classes" today="2h 10m" week="8h 30m" color="#668c78" />
-                <JobRow name="Organic chemistry" today="1h 07m" week="4h 12m" nested color="#bd8067" />
-                <JobRow name="Computer science" today="1h 03m" week="4h 18m" nested color="#8595a1" />
-                <JobRow name="Creative work" today="0m" week="3h 45m" color="#c3a96f" />
+                <JobRow name="Classes" today="2h 10m" week="8h 30m" color="#E5E5E5" />
+                <JobRow name="Organic chemistry" today="1h 07m" week="4h 12m" nested color="#C5C5C5" />
+                <JobRow name="Computer science" today="1h 03m" week="4h 18m" nested color="#A8A8A8" />
+                <JobRow name="Creative work" today="0m" week="3h 45m" color="#878787" />
               </ul>
               <p className="mt-3 border-t border-[#e8e9df] pt-3 text-[11px] leading-relaxed text-[#879087]">Parent totals include sub-jobs. A running timer is folded in at each refresh.</p>
             </Panel>

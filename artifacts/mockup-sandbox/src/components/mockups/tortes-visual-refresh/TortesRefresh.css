@@ -1,17 +1,135 @@
 .tortes-refresh {
+  position: relative;
+  isolation: isolate;
+  background: #090909 !important;
+  color: #ededed !important;
+  font-family: 'Inter', sans-serif !important;
   background-image:
-    radial-gradient(ellipse at 82% 5%, rgb(127 112 231 / 0.11), transparent 27%),
-    radial-gradient(ellipse at 56% 38%, rgb(55 162 143 / 0.07), transparent 39%);
+    radial-gradient(ellipse at 78% 2%, rgb(255 255 255 / 0.045), transparent 30%),
+    radial-gradient(ellipse at 48% 42%, rgb(255 255 255 / 0.018), transparent 42%) !important;
 }
 
 .tortes-refresh .font-display {
-  font-family: 'Figtree', sans-serif;
+  font-family: 'Inter', sans-serif;
 }
 
 .tortes-refresh .tortes-timer-card {
-  background-image: linear-gradient(132deg, #1b3832 0%, #203b35 53%, #2c4651 100%);
+  border: 1px solid #303030;
+  background-color: #121212 !important;
+  background-image: linear-gradient(132deg, #101010 0%, #171717 58%, #1d1d1d 100%) !important;
+  box-shadow: 0 24px 60px -34px rgb(0 0 0 / 0.92) !important;
 }
 
 .tortes-refresh .tortes-week-card {
-  background-image: linear-gradient(145deg, #29463f, #24394c);
+  background-image: linear-gradient(145deg, #141414, #1c1c1c) !important;
+}
+
+.tortes-refresh > aside {
+  background: #070707 !important;
+  border-color: #202020 !important;
+}
+
+.tortes-refresh aside [aria-current="page"] {
+  background: #1d1d1d !important;
+  color: #f1f1f1 !important;
+}
+
+.tortes-refresh aside [aria-current="page"] svg {
+  color: #e5e5e5 !important;
+}
+
+.tortes-refresh [class*="bg-[#"] {
+  background-color: #151515 !important;
+}
+
+.tortes-refresh [class*="border-[#"] {
+  border-color: #303030 !important;
+}
+
+.tortes-refresh [class*="text-[#"] {
+  color: #c5c5c5 !important;
+}
+
+.tortes-refresh h1,
+.tortes-refresh h2,
+.tortes-refresh h3 {
+  color: #f0f0f0 !important;
+}
+
+.tortes-refresh .text-\[\#748078\],
+.tortes-refresh .text-\[\#78847a\],
+.tortes-refresh .text-\[\#929d91\],
+.tortes-refresh .text-\[\#aebbb2\],
+.tortes-refresh .text-\[\#b5c3b9\],
+.tortes-refresh .text-\[\#c2d0c5\] {
+  color: #919191 !important;
+}
+
+.tortes-refresh [class*="bg-[#c6e1d2]"],
+.tortes-refresh button[class*="bg-[#c6e1d2]"] {
+  background-color: #e4e4e4 !important;
+}
+
+.tortes-refresh button[class*="bg-[#c6e1d2]"] {
+  color: #111111 !important;
+  border-color: #eeeeee !important;
+}
+
+.tortes-refresh [class*="bg-[#d39a7e]"] {
+  background-color: #c5c5c5 !important;
+}
+
+.tortes-refresh [class*="bg-[#c78b72]"] {
+  background-color: #7e7e7e !important;
+}
+
+.tortes-refresh [class*="bg-[#344d46]"] {
+  background-color: #303030 !important;
+}
+
+.tortes-refresh button[class*="bg-[#f8f8f1]"],
+.tortes-refresh button[class*="bg-[#f7f8f1]"] {
+  background-color: #151515 !important;
+  color: #e8e8e8 !important;
+}
+
+.tortes-refresh li button {
+  background-color: #181818 !important;
+  border-color: #393939 !important;
+  color: #e0e0e0 !important;
+}
+
+.tortes-refresh button {
+  transition:
+    transform 180ms cubic-bezier(.22, 1, .36, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease !important;
+}
+
+.tortes-refresh button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px -18px rgb(255 255 255 / 0.5);
+}
+
+.tortes-refresh button:active {
+  transform: translateY(0) scale(.98);
+}
+
+.tortes-refresh button:focus-visible,
+.tortes-refresh input:focus-visible,
+.tortes-refresh select:focus-visible,
+.tortes-refresh a:focus-visible {
+  outline: 2px solid #d7d7d7 !important;
+  outline-offset: 3px !important;
+}
+
+.tortes-refresh main section {
+  border-color: #292929 !important;
+  box-shadow: 0 12px 36px -28px rgb(0 0 0 / 0.9) !important;
+}
+
+.tortes-refresh main section.tortes-timer-card {
+  box-shadow: 0 24px 60px -34px rgb(0 0 0 / 0.92) !important;
 }

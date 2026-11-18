@@ -62,7 +62,7 @@ export function Panel({
   return (
     <section
       className={cn(
-        'rise rounded-2xl border border-card-border/90 bg-card p-5 shadow-[0_1px_2px_hsl(220_32%_15%/0.04),0_14px_30px_-24px_hsl(220_32%_15%/0.24)] md:p-6',
+        'rise rounded-2xl border border-card-border/90 bg-card p-5 shadow-[0_1px_2px_hsl(0_0%_0%/0.32),0_18px_36px_-28px_hsl(0_0%_0%/0.8)] md:p-6',
         className,
       )}
     >
@@ -160,7 +160,7 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (c: 
       <span className="size-7 rounded-md border border-input" style={{ backgroundColor: value }} role="img" aria-label={`Color preview ${value}`} />
     </div>
     <p id={`${id}-help`} className={cn('text-xs', valid ? 'text-muted-foreground' : 'text-destructive')} aria-live="polite">
-      {valid ? 'Use # followed by six hex digits, for example #2F6B73.' : 'Enter # and six digits from 0–9 or A–F. Your draft is kept until it’s valid.'}
+      {valid ? 'Use # followed by six hex digits, for example #A8A8A8.' : 'Enter # and six digits from 0–9 or A–F. Your draft is kept until it’s valid.'}
     </p>
     </div>
   );

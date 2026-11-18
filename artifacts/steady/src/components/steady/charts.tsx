@@ -19,7 +19,7 @@ function TipBox({ title, minutes, status, extra }: { title: string; minutes: num
   );
 }
 
-const axis = { fontSize: 11, fill: 'hsl(200 10% 42%)' };
+const axis = { fontSize: 11, fill: 'hsl(var(--muted-foreground))' };
 
 export function DaysChart({ days, color }: { days: JobDay[]; color: string }) {
   const rows = days.map((d) => ({ date: d.date, minutes: d.seconds / 60, status: d.status }));
@@ -29,10 +29,10 @@ export function DaysChart({ days, color }: { days: JobDay[]; color: string }) {
     <div className="h-56 w-full" data-testid="chart-days">
       <ResponsiveContainer>
         <BarChart data={rows} margin={{ top: 8, right: 4, left: -8, bottom: 0 }}>
-          <CartesianGrid vertical={false} stroke="hsl(36 22% 85%)" strokeDasharray="3 4" />
-          <XAxis dataKey="date" tick={axis} tickLine={false} axisLine={{ stroke: 'hsl(36 18% 75%)' }} minTickGap={18} tickFormatter={(d: string) => fmtDay(d, { month: 'short', day: 'numeric' })} />
+          <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 4" />
+          <XAxis dataKey="date" tick={axis} tickLine={false} axisLine={{ stroke: 'hsl(var(--border))' }} minTickGap={18} tickFormatter={(d: string) => fmtDay(d, { month: 'short', day: 'numeric' })} />
           <YAxis tick={axis} tickLine={false} axisLine={false} domain={[0, 'auto']} width={44} tickFormatter={(v: number) => `${Math.round((v / u.div) * 10) / 10}${u.div === 60 ? 'h' : 'm'}`} />
-          <Tooltip cursor={{ fill: 'hsl(36 26% 91%)' }} content={({ active, payload }) => {
+          <Tooltip cursor={{ fill: 'hsl(var(--muted))' }} content={({ active, payload }) => {
             if (!active || !payload?.length) return null;
             const p = payload[0].payload as (typeof rows)[number];
             return <TipBox title={fmtDay(p.date, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })} minutes={p.minutes} status={STATUS_META[p.status].label} />;
@@ -48,9 +48,9 @@ export function DaysChart({ days, color }: { days: JobDay[]; color: string }) {
 }
 
 const ROLE_STROKE: Record<GoalTarget['role'], string> = {
-  minimum: 'hsl(183 52% 28%)',
-  maximum: 'hsl(18 74% 52%)',
-  reference: 'hsl(200 10% 55%)',
+  minimum: 'hsl(var(--primary))',
+  maximum: 'hsl(var(--chart-2))',
+  reference: 'hsl(var(--muted-foreground))',
 };
 
 export function GoalHistoryChart({ history, targets, period, color }: { history: GoalPeriod[]; targets: GoalTarget[]; period: Period; color: string }) {
@@ -61,11 +61,11 @@ export function GoalHistoryChart({ history, targets, period, color }: { history:
     <div className="h-44 w-full" data-testid="chart-goal-history">
       <ResponsiveContainer>
         <BarChart data={rows} margin={{ top: 8, right: 4, left: -8, bottom: 0 }}>
-          <CartesianGrid vertical={false} stroke="hsl(36 22% 85%)" strokeDasharray="3 4" />
-          <XAxis dataKey="periodStart" tick={axis} tickLine={false} axisLine={{ stroke: 'hsl(36 18% 75%)' }} minTickGap={14}
+          <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 4" />
+          <XAxis dataKey="periodStart" tick={axis} tickLine={false} axisLine={{ stroke: 'hsl(var(--border))' }} minTickGap={14}
             tickFormatter={(d: string) => fmtPeriodTick(d, period)} />
           <YAxis tick={axis} tickLine={false} axisLine={false} domain={[0, Math.ceil(max * 1.1) || 1]} width={44} tickFormatter={(v: number) => `${Math.round((v / u.div) * 10) / 10}${u.div === 60 ? 'h' : 'm'}`} />
-          <Tooltip cursor={{ fill: 'hsl(36 26% 91%)' }} content={({ active, payload }) => {
+          <Tooltip cursor={{ fill: 'hsl(var(--muted))' }} content={({ active, payload }) => {
             if (!active || !payload?.length) return null;
             const p = payload[0].payload as (typeof rows)[number];
             return <TipBox title={fmtPeriod(p.periodStart, p.periodEnd, period)} minutes={p.minutes} status={STATUS_META[p.status].label} extra={p.closed ? 'closed' : 'in progress'} />;
@@ -99,11 +99,11 @@ export function QuantityHistoryChart({
     <div className="h-44 w-full" data-testid="chart-quantity-history">
       <ResponsiveContainer>
         <BarChart data={rows} margin={{ top: 8, right: 4, left: -8, bottom: 0 }}>
-          <CartesianGrid vertical={false} stroke="hsl(36 22% 85%)" strokeDasharray="3 4" />
-          <XAxis dataKey="periodStart" tick={axis} tickLine={false} axisLine={{ stroke: 'hsl(36 18% 75%)' }} minTickGap={14}
+          <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 4" />
+          <XAxis dataKey="periodStart" tick={axis} tickLine={false} axisLine={{ stroke: 'hsl(var(--border))' }} minTickGap={14}
             tickFormatter={(d: string) => fmtPeriodTick(d, period)} />
           <YAxis tick={axis} tickLine={false} axisLine={false} domain={[0, Math.ceil(max * 1.1)]} width={38} allowDecimals={false} />
-          <Tooltip cursor={{ fill: 'hsl(36 26% 91%)' }} content={({ active, payload }) => {
+          <Tooltip cursor={{ fill: 'hsl(var(--muted))' }} content={({ active, payload }) => {
             if (!active || !payload?.length) return null;
             const row = payload[0].payload as (typeof rows)[number];
             return (
