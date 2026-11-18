@@ -460,3 +460,20 @@ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 .leaflet-container{font-family:var(--app-font-sans);background:hsl(var(--muted))}
 .leaflet-control-zoom a{color:hsl(var(--foreground))!important;background:hsl(var(--card))!important;border-color:hsl(var(--border))!important}
 .leaflet-control-attribution{font-size:9px!important;background:hsl(var(--card)/.84)!important;color:hsl(var(--muted-foreground))!important}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+
+  /* The solid foreground dot remains as a static active-state indicator. */
+  .breathe {
+    opacity: 0 !important;
+    transform: none !important;
+  }
+}

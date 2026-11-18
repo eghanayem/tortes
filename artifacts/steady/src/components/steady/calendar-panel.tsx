@@ -126,7 +126,7 @@ export function GoogleCalendarPanel() {
 
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="outline" disabled={sync.isPending} onClick={() => sync.mutate({ data: {} }, { onSuccess: () => notify.ok('Sync queued', 'Changes usually land within about ten seconds.'), onError: (e) => notify.fail(e) })} data-testid="button-sync-now">
-                  <RefreshCw className={cn(sync.isPending && 'animate-spin')} /> Sync now
+                  <RefreshCw className={cn(sync.isPending && 'animate-spin')} /> {sync.isPending ? 'Queueing sync…' : 'Sync now'}
                 </Button>
                 <Button variant="ghost" className="text-destructive" onClick={() => setConfirmOff(true)} data-testid="button-disconnect-google"><Unplug /> Disconnect</Button>
               </div>
