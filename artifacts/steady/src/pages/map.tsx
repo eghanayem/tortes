@@ -451,7 +451,7 @@ export default function MapPage() {
                           </div>
                           <p className="mt-1 text-xs text-muted-foreground">{formatMoment(item.start)}{item.end ? ` – ${new Date(item.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}</p>
                           {item.location.details && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{item.location.details}</p>}
-                          {item.kind === 'session' && item.sessionId && <Link href="/sessions" className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline" data-testid={`link-map-session-${item.sessionId}`}>Open sessions <ArrowUpRight className="size-3" /></Link>}
+                          {item.kind === 'session' && item.sessionId && <Link href={`/sessions?sessionId=${encodeURIComponent(item.sessionId)}`} className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline" data-testid={`link-map-session-${item.sessionId}`}>Open session <ArrowUpRight className="size-3" /></Link>}
                           {item.kind !== 'session' && <p className="mt-2 text-[11px] text-muted-foreground">{item.kind === 'scheduled' ? 'Repeating occurrence' : 'Planned event'}{item.occurrenceIndex != null ? ` · occurrence ${item.occurrenceIndex + 1}` : ''}</p>}
                         </li>
                       ))}

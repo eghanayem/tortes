@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarCheck2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import type { Job, Place, Session, SessionNote } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
@@ -143,9 +143,21 @@ export default function SessionsPage() {
   const [editing, setEditing] = useState<Session | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [toDelete, setToDelete] = useState<Session | null>(null);
+  const handledSessionId = useRef<string | null>(null);
 
   const data = q.data;
   const byId = useMemo(() => new Map((data?.jobs ?? []).map((a) => [a.id, a])), [data]);
+  const linkedSessionId = new URLSearchParams(window.location.search).get('sessionId');
+
+  useEffect(() => {
+    if (!linkedSessionId || !data || handledSessionId.current === linkedSessionId) return;
+    handledSessionId.current = linkedSessionId;
+    const session = data.sessions.find((item) => item.id === linkedSessionId && !!item.end);
+    if (session) {
+      setEditing(session);
+      setDialogOpen(true);
+    }
+  }, [data, linkedSessionId]);
 
   const groups = useMemo(() => {
     const s = (data?.sessions ?? [])
