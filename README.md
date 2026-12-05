@@ -87,7 +87,7 @@ Configure credentials through Replit Secrets in Replit, or through the secret ma
 - Direct Google Calendar publishing uses `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Configure the Google OAuth consent screen, enable the Google Calendar API, and register each environment's callback URL at `/api/steady/calendar/google/callback`.
 - Running outside Replit is not plug-and-play: provide PostgreSQL through `DATABASE_URL`, configure an authentication tenant compatible with the current Clerk proxy, and register the new public origin with Google. Replit-managed database data, authentication configuration, and secret values are not included in this repository.
 
-Signing in with Google and granting Google Calendar access are separate steps. Calendar publishing is one-way from Tortes. Calendar event titles use `job: label`; descriptions keep before, during, after, and legacy notes in separate sections.
+Signing in to Tortes and granting Google Calendar access are separate steps. The calendar connection asks Google to select an account and grant consent. Calendar publishing is one-way from Tortes. Calendar event titles use `job: label`; descriptions keep before, during, after, and legacy notes in separate sections.
 
 Account deletion removes the sign-in identity, account records, calendar credentials, and private feed token. Future, planned, and unfinished Google Calendar events are removed first; users can also choose to remove completed and past event copies. If access has expired and required events cannot be removed, account deletion stops until calendar access is restored. Tortes connects directly only to Google Calendar; other calendar apps control removal of cached feed data and imported `.ics` copies.
 

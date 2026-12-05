@@ -71,7 +71,7 @@ export function authorizationUrl(state: string, redirect: string, challenge: str
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.search = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID!, redirect_uri: redirect, response_type: "code",
-    scope: GOOGLE_SCOPES.join(" "), state, access_type: "offline", prompt: "consent",
+    scope: GOOGLE_SCOPES.join(" "), state, access_type: "offline", prompt: "consent select_account",
     code_challenge: challenge, code_challenge_method: "S256",
   }).toString();
   return url.toString();

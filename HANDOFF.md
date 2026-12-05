@@ -14,7 +14,7 @@ This file is a point-in-time handoff for another coding agent. Confirm its opera
 ## Current Replit state
 
 - The published app at `https://tortes.replit.app` is active and password-protected.
-- The three local Preview workflows are stopped. The user only wanted them restarted if that is confirmed to be free; Replit documentation does not guarantee that workflow/Preview runtime is free, so leave them stopped unless the user authorizes otherwise.
+- The three local Preview workflows currently show as running. The user only wanted them restarted if that is confirmed to be free; Replit documentation does not guarantee that workflow/Preview runtime is free, so do not restart them again without checking the user's cost constraint.
 - Development and production use separate databases, account stores, and Google Calendar connections. Do not assume deleting one environment deletes the other.
 - Replit secrets are configured, but their values are intentionally not in this repository.
 - The published deployment, production database, development database, and project secrets have not been removed. The only cleanup completed is stopping the local Preview workflows.
@@ -25,6 +25,8 @@ This file is a point-in-time handoff for another coding agent. Confirm its opera
 - They want their Tortes account erased and all Tortes-created Google Calendar events deleted, including completed and past events. They do not need the account to be migrated.
 - This account/calendar deletion has **not** been completed. It requires the user to be signed in to Tortes. In the published environment, open Settings, choose **Delete account**, select **Delete all Tortes events**, and type `DELETE`. Keep the deployment and database available until calendar cleanup succeeds. If Google cleanup fails, reconnect Google Calendar and retry; the account should remain active until required event deletion succeeds.
 - If the user also created events in Preview, that environment has a separate account and event mappings. Its deletion requires the development app to be running and an authenticated deletion there; do not restart it without resolving the user's cost concern.
+- The Preview account-deletion attempt is currently blocked by a Google OAuth 403 even though the user says the correct account is listed as a test user. The API now asks Google to show an account selector. After the user retries, if Google still denies access, verify that Preview uses the same OAuth client project where the test user was added and that the exact Preview callback URI is registered.
+- The two logged Preview deletion attempts returned before the event-deletion loop, so those attempts did not remove mapped Google events. Account deletion remains incomplete.
 - Tortes connects directly only to Google Calendar. Account deletion can revoke Tortes iCalendar feeds, but downloaded `.ics` files and copies cached by Apple, Outlook, or other calendar apps may need to be removed in those apps.
 - Do not delete the whole production database without checking for other users' records. Use the account-deletion flow for the user's account; database removal is a separate Replit cleanup step.
 

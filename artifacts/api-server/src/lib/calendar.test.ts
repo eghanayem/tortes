@@ -392,7 +392,7 @@ test("OAuth requests separate scoped offline calendar consent with PKCE and stat
   const url = new URL(authorizationUrl("test-state", "https://example.test/callback", "test-challenge"));
   assert.equal(url.origin, "https://accounts.google.com");
   assert.equal(url.searchParams.get("access_type"), "offline");
-  assert.equal(url.searchParams.get("prompt"), "consent"); assert.equal(url.searchParams.get("state"), "test-state");
+  assert.equal(url.searchParams.get("prompt"), "consent select_account"); assert.equal(url.searchParams.get("state"), "test-state");
   assert.equal(url.searchParams.get("code_challenge_method"), "S256");
   assert.deepEqual(url.searchParams.get("scope")!.split(" "), GOOGLE_SCOPES);
 });
