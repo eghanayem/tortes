@@ -18,8 +18,8 @@ Tortes helps people plan and understand how they spend their time. Jobs can be o
 - Open the profile menu to manage your profile photo, personal details, email address, and password, or jump to Tortes app settings. The sidebar navigation scrolls independently when space is tight.
 - Connect a user's own Google Calendar or use an iCalendar (`.ics`) snapshot or private subscription feed. Calendar events include saved locations and non-empty location details. External edits never change Tortes records; Tortes restores edits to its managed event fields and preserves calendar-only locations only when Tortes has no location. Empty note phases are omitted and multiple notes in a phase are numbered.
 - Planned events can be published before they happen, with a separate calendar-publication setting for each event or scheduled occurrence.
-- Permanently delete an account and its Tortes data. Future and planned Google Calendar events are removed; users choose whether completed events are removed or kept.
-- Account deletion revokes private iCalendar feeds, but calendar apps may retain cached copies. Unclaimed browser-only history remains separate from the account.
+- Permanently delete an account and its Tortes data. Future, planned, and unfinished Google Calendar events are removed; users choose whether completed and past event copies are removed too.
+- Account deletion revokes private iCalendar feeds, but calendar apps may retain cached copies or imported `.ics` snapshots. Unclaimed browser-only history remains separate from the account.
 
 ## Workspace
 
@@ -35,7 +35,7 @@ The API contract is the source of truth for generated types and client hooks. Up
 
 ## Development
 
-This is a pnpm workspace. Install dependencies with:
+This is a pnpm workspace. The current Replit setup uses Node.js 24 and pnpm 10. Install dependencies with:
 
 ```sh
 pnpm install
@@ -45,19 +45,23 @@ In Replit, use the configured workflows:
 
 - `artifacts/api-server: API Server`
 - `artifacts/steady: web`
+- `artifacts/mockup-sandbox: Component Preview Server` for component previews.
 
-To run either service from a terminal, start its workspace command in its own terminal:
+The web build requires `PORT` and `BASE_PATH`; the API service uses `PORT`. To run the services from separate terminals:
 
 ```sh
-pnpm --filter @workspace/api-server run dev
-pnpm --filter @workspace/steady run dev
+PORT=8080 pnpm --filter @workspace/api-server run dev
+PORT=22479 BASE_PATH=/ pnpm --filter @workspace/steady run dev
 ```
+
+Replit routes `/api` to the API artifact for you. Outside Replit, configure an equivalent proxy so browser requests to `/api` reach the API server.
 
 Useful checks and maintenance commands:
 
 ```sh
-pnpm -w run typecheck
-pnpm run build
+pnpm run typecheck
+PORT=22479 BASE_PATH=/ pnpm --filter @workspace/steady run build
+pnpm --filter @workspace/api-server run build
 pnpm --filter @workspace/api-spec run codegen
 ```
 
@@ -76,16 +80,26 @@ pnpm --filter @workspace/db run push
 
 ## Authentication and calendar setup
 
-Configure credentials through Replit Secrets; never commit secret values.
+Configure credentials through Replit Secrets in Replit, or through the secret manager of your chosen host. Never commit secret values.
 
 - Clerk authentication uses `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, and `VITE_CLERK_PUBLISHABLE_KEY`.
 - `SESSION_SECRET` encrypts stored calendar credentials. Keep it stable; changing it requires users to reconnect their calendars.
 - Direct Google Calendar publishing uses `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Configure the Google OAuth consent screen, enable the Google Calendar API, and register each environment's callback URL at `/api/steady/calendar/google/callback`.
+- Running outside Replit is not plug-and-play: provide PostgreSQL through `DATABASE_URL`, configure an authentication tenant compatible with the current Clerk proxy, and register the new public origin with Google. Replit-managed database data, authentication configuration, and secret values are not included in this repository.
 
 Signing in with Google and granting Google Calendar access are separate steps. Calendar publishing is one-way from Tortes. Calendar event titles use `job: label`; descriptions keep before, during, after, and legacy notes in separate sections.
 
-Account deletion removes the sign-in identity, account records, calendar credentials, and private feed token. Future/planned Google Calendar events must be removed first; users can also choose to remove completed event copies. If access has expired and those events cannot be removed, account deletion stops until calendar access is restored. Calendar apps control removal of cached `.ics` copies.
+Account deletion removes the sign-in identity, account records, calendar credentials, and private feed token. Future, planned, and unfinished Google Calendar events are removed first; users can also choose to remove completed and past event copies. If access has expired and required events cannot be removed, account deletion stops until calendar access is restored. Tortes connects directly only to Google Calendar; other calendar apps control removal of cached feed data and imported `.ics` copies.
 
 ## Keeping this guide current
 
 Update this README in the same change whenever product behavior, setup, workflows, integrations, or validation commands change.
+
+## Working with coding agents
+
+- [`AGENTS.md`](AGENTS.md) contains stable repository-wide guidance for tools that recognize the `AGENTS.md` convention.
+- [`replit.md`](replit.md) contains this project's detailed Replit and product rules. Replit's documentation says Replit Agent automatically reads the root `replit.md`; do not assume it automatically reads `AGENTS.md`.
+- [`HANDOFF.md`](HANDOFF.md) is a dated snapshot of current work and operational status. It changes more often than the stable instructions and may become stale; verify it against the code and the latest user request.
+- `AGENTS.md` is supported by tools such as OpenAI Codex, but no single Markdown filename is automatically read by every LLM. When using another tool, explicitly ask it to read `AGENTS.md`, `README.md`, `replit.md`, and `HANDOFF.md`.
+
+References: [Replit project instructions](https://docs.replit.com/features/project-setup/replit-dot-md), [AGENTS.md format](https://agents.md/), and [OpenAI Codex AGENTS.md guidance](https://developers.openai.com/codex/guides/agents-md/).

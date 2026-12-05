@@ -36,6 +36,7 @@ A personal clock-in application organized into jobs and nested sub-jobs, with fl
 
 - Web workflow: `artifacts/steady: web`
 - API workflow: `artifacts/api-server: API Server`
+- Component preview workflow: `artifacts/mockup-sandbox: Component Preview Server`
 - `pnpm run typecheck` — full workspace type check
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate the API client and validators
 - `pnpm --filter @workspace/db run push` — development schema changes
@@ -102,3 +103,5 @@ A personal clock-in application organized into jobs and nested sub-jobs, with fl
 ## Documentation maintenance
 
 - Keep the root `README.md` current in the same change whenever product behavior, setup, workflows, integrations, or validation commands change.
+- Keep `AGENTS.md` focused on stable, cross-agent repository guidance. Keep Replit-specific and detailed product invariants here in `replit.md`.
+- Keep `HANDOFF.md` as a dated, temporary snapshot of active work and operational state. Update it at handoff time, never put secrets or private account data in it, and verify its claims against the current project before relying on it.
