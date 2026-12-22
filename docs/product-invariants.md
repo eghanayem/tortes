@@ -1,4 +1,4 @@
-# Tortes
+# Tortes product and data invariants
 
 A personal clock-in application organized into jobs and nested sub-jobs, with flexible goals and consistency insights.
 
@@ -34,14 +34,12 @@ A personal clock-in application organized into jobs and nested sub-jobs, with fl
 
 ## Run & operate
 
-- Web workflow: `artifacts/steady: web`
-- API workflow: `artifacts/api-server: API Server`
-- Component preview workflow: `artifacts/mockup-sandbox: Component Preview Server`
+- Start the web and API services using the [README quickstart](../README.md#run-locally).
 - `pnpm run typecheck` — full workspace type check
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate the API client and validators
 - `pnpm --filter @workspace/db run push` — development schema changes
-- `pnpm test` — API and web regressions. See [testing](docs/testing.md) for focused commands.
-- Production schema changes use the Publish flow, not startup-time migrations.
+- `pnpm test` — API and web regressions. See [testing](testing.md) for focused commands.
+- Apply reviewed production schema changes separately before startup.
 
 ## Structure
 
@@ -54,7 +52,7 @@ A personal clock-in application organized into jobs and nested sub-jobs, with fl
 
 ## Architecture decisions
 
-- Clerk owns account sessions. Replit supplies its managed instance; external environments configure their own. All tracker/account/calendar APIs except the bearer-token feed require a verified Clerk user; account workspace keys are server-derived, never accepted from clients. Signed-out visitors see the public landing page; signed-in visitors land at /today. Web requests use Clerk cookies, not explicit bearer tokens. User changes clear query caches and unmount private drafts.
+- Clerk owns account sessions. All tracker/account/calendar APIs except the bearer-token feed require a verified Clerk user; account workspace keys are server-derived, never accepted from clients. Signed-out visitors see the public landing page; signed-in visitors land at /today. Web requests use Clerk cookies, not explicit bearer tokens. User changes clear query caches and unmount private drafts.
 - Clerk Development and Production use separate user stores. Accounts work across devices within the same environment; never silently associate development/production histories by matching email addresses.
 - Earlier browser-only records remain under their hashed opaque cookie until an explicit claim. Claims lock source and destination in deterministic order, require an unchanged source snapshot and an empty, never-claimed account, copy the entire document and delete the anonymous source in one transaction, then clear the old cookie. No silent history merges. A populated-account conflict leaves both histories untouched.
 - Personal records are a single atomic JSONB workspace document. Row locks serialize all timer changes, preserving the one-active-session invariant across tabs. This favors prototype correctness over analytical SQL convenience.
@@ -101,5 +99,4 @@ A personal clock-in application organized into jobs and nested sub-jobs, with fl
 ## Documentation maintenance
 
 - Keep the root `README.md` current in the same change whenever product behavior, setup, workflows, integrations, or validation commands change.
-- Keep `AGENTS.md` focused on stable, cross-agent repository guidance. Keep Replit-specific and detailed product invariants here in `replit.md`.
-- Keep `HANDOFF.md` as a dated, temporary snapshot of active work and operational state. Update it at handoff time, never put secrets or private account data in it, and verify its claims against the current project before relying on it.
+- Keep repository guidance in `AGENTS.md`, product invariants here, and implementation diagrams in [architecture](architecture.md).

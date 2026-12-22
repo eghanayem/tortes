@@ -4,7 +4,7 @@
 
 Tortes helps people plan and understand how they spend their time. Jobs can be organized into nested hierarchies, tracked as timed sessions or habit/count completions, and measured against flexible goals. Planned work stays separate from completed work until it is confirmed. The name is pronounced like “tortoise” and refers to “the tortoise and the hare,” whose message is that slow and steady wins the race.
 
-[Run locally](#run-locally) · [Tests and quality checks](#tests-and-quality-checks) · [Architecture](docs/architecture.md)
+[Run locally](#run-locally) · [Demo walkthrough](#demo-walkthrough) · [Tests and results](#tests-and-quality-checks) · [Architecture and implementation](docs/architecture.md)
 
 ## What the app does
 
@@ -114,7 +114,25 @@ pnpm --filter @workspace/steady run dev --host localhost
 
 Open [the health endpoint](http://localhost:22479/api/healthz) and check for `{"status":"ok"}`. Open [Tortes](http://localhost:22479), create a test account, add a job, and clock in and out. Reload **Sessions** to confirm the entry persists. See [local development](docs/local-development.md) for troubleshooting and hosting.
 
-In Replit, use the configured **API Server**, **web**, and optional **Component Preview Server** workflows.
+## Demo walkthrough
+
+Use a disposable development account with both services running. These steps create only the records you enter.
+
+1. In **Jobs**, create `Algorithms practice`. In **Today**, choose that job, enter `Graph traversal` as the label, and clock in. The timer appears in navigation.
+2. Add a during note, clock out, and open **Sessions**. The row shows the job, label, and elapsed duration. Reload to confirm it persists.
+3. In **Calendar**, add a one-time plan for the job. The plan appears alongside recorded sessions with a distinct status. Confirm a past plan in the review queue to turn it into a session.
+4. For the Map demo, add a place to the session or plan, open **Map**, and select the place from the list. Filter by activity type and check how the place details change.
+
+Check the local HTTP routes with these commands. In Windows PowerShell, use `curl.exe` in place of `curl`.
+
+```console
+$ curl -sS http://localhost:22479/api/healthz
+{"status":"ok"}
+$ curl -sS http://localhost:22479/api/steady/state
+{"error":"Sign in to access your private records."}
+```
+
+The health request returns HTTP 200. The signed-out request for account data returns HTTP 401. The [architecture guide](docs/architecture.md#feature-implementation-map) links to the source and tests behind this walkthrough.
 
 ## Tests and quality checks
 
@@ -137,9 +155,11 @@ pnpm run typecheck
 
 [ESLint](eslint.config.mjs) checks handwritten JavaScript and TypeScript. Shared TypeScript settings are in [tsconfig.base.json](tsconfig.base.json), with workspace references in [tsconfig.json](tsconfig.json). The [Checks workflow](.github/workflows/checks.yml) runs lint, tests, type checks, and builds on Linux and Windows. See [testing](docs/testing.md) for focused commands and the signed-in smoke test.
 
+The latest results are in [GitHub Actions](https://github.com/eghanayem/tortes/actions/workflows/checks.yml?query=branch%3Amain). For a passing run of the 150-test suite, see the test steps in the [Linux and Windows job logs](https://github.com/eghanayem/tortes/actions/runs/50958745901).
+
 ## Authentication and calendar setup
 
-Google Calendar publishing is optional. Configure credentials in the API terminal for local development, Replit Secrets on Replit, or your host's secret manager. Never commit secret values.
+Google Calendar publishing is optional. Configure credentials in the API terminal for local development or in your host's secret manager. Never commit secret values.
 
 - Clerk authentication uses `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, and `VITE_CLERK_PUBLISHABLE_KEY`.
 - `SESSION_SECRET` encrypts stored calendar credentials. Keep it stable; changing it requires users to reconnect their calendars.
@@ -156,8 +176,4 @@ Update this README in the same change whenever product behavior, setup, workflow
 ## Working with coding agents
 
 - [`AGENTS.md`](AGENTS.md) contains stable repository-wide guidance for tools that recognize the `AGENTS.md` convention.
-- [`replit.md`](replit.md) contains this project's detailed Replit and product rules. Replit's documentation says Replit Agent automatically reads the root `replit.md`; do not assume it automatically reads `AGENTS.md`.
-- [`HANDOFF.md`](HANDOFF.md) is a dated snapshot of current work and operational status. It changes more often than the stable instructions and may become stale; verify it against the code and the latest user request.
-- `AGENTS.md` is supported by tools such as OpenAI Codex, but no single Markdown filename is automatically read by every LLM. When using another tool, explicitly ask it to read `AGENTS.md`, `README.md`, `replit.md`, and `HANDOFF.md`.
-
-References: [Replit project instructions](https://docs.replit.com/features/project-setup/replit-dot-md), [AGENTS.md format](https://agents.md/), and [OpenAI Codex AGENTS.md guidance](https://developers.openai.com/codex/guides/agents-md/).
+- [Product and data invariants](docs/product-invariants.md) document the rules behind tracking, goals, map views, and calendar sync.
