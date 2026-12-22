@@ -109,7 +109,6 @@ export function JobDialog({
 
   useEffect(() => {
     if (open) { setD(init()); setError(null); setQuery(''); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, job?.id, defaultParentId]);
 
   const byId = useMemo(() => new Map(jobs.map((j) => [j.id, j])), [jobs]);
@@ -323,7 +322,6 @@ export function GoalDialog({
 
   useEffect(() => {
     if (open) { setD(init()); setError(null); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, goal?.id]);
 
   const pending = actions.createGoal.isPending || actions.updateGoal.isPending;

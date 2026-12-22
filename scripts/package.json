@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "hello": "tsx ./src/hello.ts",
-    "test": "node --import ./test-env.mjs --import tsx --test \"../artifacts/*/src/**/*.test.ts\"",
+    "test": "node --import ./test-env.mjs --import tsx --test \"../tests/*.test.mjs\" \"../artifacts/*/src/**/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
