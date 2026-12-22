@@ -50,7 +50,6 @@ function ScheduleDialog({ open, onOpenChange, jobs, schedule }: { open: boolean;
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (open) { setD(init()); setError(null); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, schedule?.id]);
 
   const editing = !!schedule;

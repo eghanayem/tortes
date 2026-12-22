@@ -1,6 +1,10 @@
 # Tortes — Time, thoughtfully tracked
 
+[![Checks](https://github.com/eghanayem/tortes/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/eghanayem/tortes/actions/workflows/checks.yml)
+
 Tortes helps people plan and understand how they spend their time. Jobs can be organized into nested hierarchies, tracked as timed sessions or habit/count completions, and measured against flexible goals. Planned work stays separate from completed work until it is confirmed. The name is pronounced like “tortoise” and refers to “the tortoise and the hare,” whose message is that slow and steady wins the race.
+
+[Run locally](#run-locally) · [Tests and quality checks](#tests-and-quality-checks) · [Architecture](docs/architecture.md)
 
 ## What the app does
 
@@ -33,40 +37,113 @@ For compatibility with existing data and integrations, the internal artifact slu
 
 The API contract is the source of truth for generated types and client hooks. Update the OpenAPI specification first, then regenerate the client and validators.
 
-## Development
+## Run locally
 
-Use Node.js 24 and pnpm 10. Install the locked dependencies from the repository root.
+Use Git, Node.js 24, pnpm 10, PostgreSQL 16, and a Clerk development instance. The lockfile supports native build dependencies on Windows x64 and glibc-based Linux x64. On other platforms, use an x64 Linux container or VM.
+
+### 1. Install dependencies and start PostgreSQL
+
+Run these commands in PowerShell or Bash. If you already have a checkout, start from its root.
 
 ```sh
+git clone https://github.com/eghanayem/tortes.git
+cd tortes
 pnpm install --frozen-lockfile
 ```
 
-For local development, follow the [setup guide](docs/local-development.md) to provision PostgreSQL, configure a Clerk development instance, and run the API and frontend. Google Calendar is optional.
-
-In Replit, use the configured workflows.
-
-- `artifacts/api-server: API Server`
-- `artifacts/steady: web`
-- `artifacts/mockup-sandbox: Component Preview Server` for component previews.
-
-Run the automated tests and type checks from the root. These checks use synthetic fixtures and require no service credentials.
+Start Docker for the example below, or use your own PostgreSQL 16 service with an empty development database.
 
 ```sh
+docker run -d --name tortes-postgres -e POSTGRES_USER=tortes -e POSTGRES_PASSWORD=tortes_local_only -e POSTGRES_DB=tortes -p 127.0.0.1:5432:5432 -v tortes-postgres-data:/var/lib/postgresql/data postgres:16
+docker exec tortes-postgres pg_isready -U tortes -d tortes
+```
+
+Wait for `accepting connections`. On later runs, use `docker start tortes-postgres`. The named volume keeps your local records across restarts.
+
+### 2. Get Clerk development keys and start the API
+
+In the [Clerk Dashboard](https://dashboard.clerk.com/), create a **Consumer** application and enable email sign-in. Open **API Keys** for the **Development** instance and copy the publishable key beginning `pk_test_` and the matching secret key beginning `sk_test_`. If Clerk shows a framework-specific snippet, use the key values after the equals sign. Keep the secret in the API terminal. [Clerk development keys](https://clerk.com/docs/guides/development/clerk-environment-variables)
+
+Replace both key placeholders and set a different `DATABASE_URL` if you supplied your own database. Run the schema command on your development database at first setup and after schema changes.
+
+**PowerShell**
+
+```powershell
+$env:DATABASE_URL = 'postgresql://tortes:tortes_local_only@127.0.0.1:5432/tortes'
+$env:CLERK_PUBLISHABLE_KEY = 'pk_test_REPLACE_ME'
+$env:CLERK_SECRET_KEY = 'sk_test_REPLACE_ME'
+$env:APP_ORIGIN = 'http://localhost:22479'
+$env:HOST = '127.0.0.1'
+$env:PORT = '8080'
+pnpm --filter @workspace/db run push
+pnpm --filter @workspace/api-server run dev
+```
+
+**Bash**
+
+```bash
+export DATABASE_URL='postgresql://tortes:tortes_local_only@127.0.0.1:5432/tortes'
+export CLERK_PUBLISHABLE_KEY='pk_test_REPLACE_ME'
+export CLERK_SECRET_KEY='sk_test_REPLACE_ME'
+export APP_ORIGIN=http://localhost:22479 HOST=127.0.0.1 PORT=8080
+pnpm --filter @workspace/db run push
+pnpm --filter @workspace/api-server run dev
+```
+
+### 3. Start the web app and verify sign-in
+
+In a second terminal, set the same Clerk publishable key and leave the API running. Vite forwards `/api` calls from the browser origin to port 8080.
+
+**PowerShell**
+
+```powershell
+$env:VITE_CLERK_PUBLISHABLE_KEY = 'pk_test_REPLACE_ME'
+$env:PORT = '22479'
+$env:BASE_PATH = '/'
+$env:API_PROXY_TARGET = 'http://127.0.0.1:8080'
+pnpm --filter @workspace/steady run dev --host localhost
+```
+
+**Bash**
+
+```bash
+export VITE_CLERK_PUBLISHABLE_KEY='pk_test_REPLACE_ME'
+export PORT=22479 BASE_PATH=/ API_PROXY_TARGET=http://127.0.0.1:8080
+pnpm --filter @workspace/steady run dev --host localhost
+```
+
+Open [the health endpoint](http://localhost:22479/api/healthz) and check for `{"status":"ok"}`. Open [Tortes](http://localhost:22479), create a test account, add a job, and clock in and out. Reload **Sessions** to confirm the entry persists. See [local development](docs/local-development.md) for troubleshooting and hosting.
+
+In Replit, use the configured **API Server**, **web**, and optional **Component Preview Server** workflows.
+
+## Tests and quality checks
+
+Run these commands from the repository root. They use local test fixtures and require no Clerk, PostgreSQL, or Google Calendar credentials.
+
+```sh
+pnpm run lint
 pnpm test
 pnpm run typecheck
 ```
 
-- [Testing](docs/testing.md) covers focused tests, Chromium, artifact builds, CI, and the signed-in smoke test.
-- [Architecture](docs/architecture.md) explains request routing, identity, database transactions, and calendar delivery.
+| Test file | What it verifies |
+| --- | --- |
+| [Local development proxy](tests/local-dev-proxy.test.mjs) | Vite forwards the API path and browser host to a local upstream. |
+| [API HTTP routes](artifacts/api-server/src/app.test.ts) | HTTP health, signed-out account routes, and private feed token validation. |
+| [Calendar sync](artifacts/api-server/src/lib/calendar.test.ts) | Delivery retries, repair of external edits, and iCalendar output. |
+| [Goal entries](artifacts/api-server/src/lib/goal-entries.test.ts) | Goal entry boundaries, session links, and streaks. |
+| [Map links](artifacts/steady/src/lib/map-link.test.ts) | Copying the current Map URL and reporting clipboard failures. |
+| [Browser motion](artifacts/steady/scripts/motion-browser.test.mjs) | Compiled UI motion under normal and reduced-motion preferences. Run separately with Chromium. |
+
+[ESLint](eslint.config.mjs) checks handwritten JavaScript and TypeScript. Shared TypeScript settings are in [tsconfig.base.json](tsconfig.base.json), with workspace references in [tsconfig.json](tsconfig.json). The [Checks workflow](.github/workflows/checks.yml) runs lint, tests, type checks, and builds on Linux and Windows. See [testing](docs/testing.md) for focused commands and the signed-in smoke test.
 
 ## Authentication and calendar setup
 
-Configure credentials through Replit Secrets in Replit, or through the secret manager of your chosen host. Never commit secret values.
+Google Calendar publishing is optional. Configure credentials in the API terminal for local development, Replit Secrets on Replit, or your host's secret manager. Never commit secret values.
 
 - Clerk authentication uses `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, and `VITE_CLERK_PUBLISHABLE_KEY`.
 - `SESSION_SECRET` encrypts stored calendar credentials. Keep it stable; changing it requires users to reconnect their calendars.
-- Direct Google Calendar publishing uses `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Configure the Google OAuth consent screen, enable the Google Calendar API, and register each environment's callback URL at `/api/steady/calendar/google/callback`.
-- Outside Replit, use your own PostgreSQL database and Clerk instance. The [setup guide](docs/local-development.md) lists the required values and shows how to configure the public origin, local proxy, and optional Google callback.
+- Direct Google Calendar publishing uses `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Configure the OAuth consent screen, enable the Google Calendar API, and create a **Web application** OAuth client. Register `http://localhost:22479/api/steady/calendar/google/callback` locally and the equivalent HTTPS URL for each hosted environment. Restart the API and connect from Settings.
 
 Signing in to Tortes and granting Google Calendar access are separate steps. The calendar connection asks Google to select an account and grant consent. Calendar publishing is one-way from Tortes. Calendar event titles use `job: label`; descriptions keep before, during, after, and legacy notes in separate sections.
 

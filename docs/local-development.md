@@ -1,85 +1,10 @@
 # Run Tortes outside Replit
 
-Run these commands from the repository root. Use Node.js 24, pnpm 10, PostgreSQL 16, and a Clerk development instance you control. The workspace includes native build dependencies for Windows x64 and glibc-based Linux x64. On other platforms, use an x64 Linux development environment.
+Follow the [README quickstart](../README.md#run-locally) to start PostgreSQL, configure Clerk, and run both services on Windows or Linux.
 
-```sh
-node --version
-pnpm --version
-pnpm install --frozen-lockfile
-```
+If you use a native or hosted development database, use the supplied connection string, including TLS options if required. The schema command creates the tracker and calendar tables in that database. Review its target and any schema changes prompted by Drizzle.
 
-## 1. Set up a development database
-
-Use an empty PostgreSQL database dedicated to this checkout. If you have Docker running, this example publishes PostgreSQL on loopback and keeps its data in a named volume. The example password is for this local container.
-
-```sh
-docker run -d --name tortes-postgres -e POSTGRES_USER=tortes -e POSTGRES_PASSWORD=tortes_local_only -e POSTGRES_DB=tortes -p 127.0.0.1:5432:5432 -v tortes-postgres-data:/var/lib/postgresql/data postgres:16
-docker exec tortes-postgres pg_isready -U tortes -d tortes
-```
-
-Run the readiness check again if it reports that the database is still starting. You can also use a native installation or a hosted development database. Use the connection string supplied by that installation, including its TLS options if required. The schema command below creates the tracker and calendar tables in the selected development database. Review the target and any schema changes prompted by Drizzle.
-
-## 2. Create a Clerk development instance
-
-Create a Clerk application with a sign-in method you can exercise locally, such as email and password. On the **API Keys** page for its development instance, get the `pk_test_…` and matching `sk_test_…` values. Set the publishable key in both terminals below. Keep the secret key in the API terminal and leave `VITE_CLERK_PROXY_URL` unset for direct access to your Clerk instance. [Clerk environment variables](https://clerk.com/docs/guides/development/clerk-environment-variables)
-
-This instance has its own sign-in identities. A fresh database contains no Replit records. Use a new local test account after setup.
-
-## 3. Start the API
-
-In the first terminal, replace the Clerk placeholders and change `DATABASE_URL` if you supplied a different database. `APP_ORIGIN` is the exact browser origin, including the port. The API uses it for private request checks, Google redirects, and generated feed links.
-
-**PowerShell**
-
-```powershell
-$env:DATABASE_URL = 'postgresql://tortes:tortes_local_only@127.0.0.1:5432/tortes'
-$env:CLERK_PUBLISHABLE_KEY = 'pk_test_REPLACE_ME'
-$env:CLERK_SECRET_KEY = 'sk_test_REPLACE_ME'
-$env:APP_ORIGIN = 'http://localhost:22479'
-$env:HOST = '127.0.0.1'
-$env:PORT = '8080'
-pnpm --filter @workspace/db run push
-pnpm --filter @workspace/api-server run dev
-```
-
-**Bash**
-
-```bash
-export DATABASE_URL='postgresql://tortes:tortes_local_only@127.0.0.1:5432/tortes'
-export CLERK_PUBLISHABLE_KEY='pk_test_REPLACE_ME'
-export CLERK_SECRET_KEY='sk_test_REPLACE_ME'
-export APP_ORIGIN='http://localhost:22479'
-export HOST='127.0.0.1'
-export PORT='8080'
-pnpm --filter @workspace/db run push
-pnpm --filter @workspace/api-server run dev
-```
-
-Run the schema command when setting up a development database or applying a schema change. The API dev command builds once and starts the compiled server. Restart it after editing API code.
-
-## 4. Start the web app
-
-In a second terminal, set the same publishable key. Vite serves the UI and forwards `/api` to the API on port 8080. The browser uses one origin for the UI, cookies, and API requests.
-
-**PowerShell**
-
-```powershell
-$env:VITE_CLERK_PUBLISHABLE_KEY = 'pk_test_REPLACE_ME'
-$env:PORT = '22479'
-$env:BASE_PATH = '/'
-$env:API_PROXY_TARGET = 'http://127.0.0.1:8080'
-pnpm --filter @workspace/steady run dev --host localhost
-```
-
-**Bash**
-
-```bash
-export VITE_CLERK_PUBLISHABLE_KEY='pk_test_REPLACE_ME'
-export PORT=22479 BASE_PATH=/ API_PROXY_TARGET=http://127.0.0.1:8080
-pnpm --filter @workspace/steady run dev --host localhost
-```
-
-Open [Tortes](http://localhost:22479) and [the proxied health endpoint](http://localhost:22479/api/healthz). The endpoint returns `{"status":"ok"}`. Sign up, create a job, start and stop its timer, then reload Sessions to confirm persistence. Health checks cover HTTP liveness. The signed-in flow also exercises Clerk and the database.
+The API dev command builds once and starts the compiled server. Restart it after editing API code. Vite reloads web changes during development. A fresh database and Clerk development instance have their own records and accounts.
 
 ## Optional Google Calendar
 
