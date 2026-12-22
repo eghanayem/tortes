@@ -1,5 +1,4 @@
 import type { IncomingHttpHeaders } from "node:http";
-import { getClerkProxyHost } from "../middlewares/clerkProxyMiddleware";
 import { requireValue } from "./tracker-records";
 
 export function parseAppOrigin(value: string): string {
@@ -17,8 +16,10 @@ const appOrigin = process.env.APP_ORIGIN === undefined
 export function publicOrigin(req: { headers: IncomingHttpHeaders }): string {
   if (appOrigin) return appOrigin;
 
-  // Replit's edge supplies the canonical HTTPS host.
-  const host = getClerkProxyHost(req);
+  // When APP_ORIGIN is unset, a trusted HTTPS proxy supplies the public host.
+  const forwarded = req.headers["x-forwarded-host"];
+  const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  const host = raw?.split(",")[0]?.trim() || req.headers.host?.trim();
   requireValue(host && /^[a-z0-9.-]+(?::[0-9]+)?$/i.test(host), "Invalid application host.");
   return `https://${host}`;
 }

@@ -1,4 +1,4 @@
-# Run Tortes outside Replit
+# Tortes development and hosting
 
 Follow the [README quickstart](../README.md#run-locally) to start PostgreSQL, configure Clerk, and run both services on Windows or Linux.
 
@@ -29,6 +29,6 @@ Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and a stable, private `SESSION_S
 
 ## Hosting elsewhere
 
-Build the two artifacts using the commands in [testing](testing.md). Serve `artifacts/steady/dist/public` at the root of an HTTPS origin and fall back to `index.html` for client-side routes such as `/today`. Route `/api/*` first to the running API, preserving the path and original host. Start the API with `pnpm --filter @workspace/api-server run start`, set `NODE_ENV=production`, and supply its port, database URL, Clerk keys, and the exact HTTPS `APP_ORIGIN`. If you use the built-in Replit Clerk proxy, preserve the canonical forwarded host and scheme from your trusted edge.
+Build the two artifacts using the commands in [testing](testing.md). Serve `artifacts/steady/dist/public` at the root of an HTTPS origin and fall back to `index.html` for client-side routes such as `/today`. Match `/api/*` first and forward it to the API, preserving the path and original host. Start the API with `pnpm --filter @workspace/api-server run start`, set `NODE_ENV=production`, and supply its port, database URL, Clerk keys, and the exact HTTPS `APP_ORIGIN`.
 
 Use production Clerk keys and configure your custom domain with Clerk. Build the frontend with that instance's public key. A new host needs a reviewed schema rollout before serving traffic. The API assumes the schema is already present and starts its schedule and Calendar workers when it listens. Register the hosted Google callback separately if you enable Calendar. Keep secret values in your host's secret manager and restrict access to the API listener through the reverse proxy. [Clerk production deployment](https://clerk.com/docs/guides/development/deployment/production)

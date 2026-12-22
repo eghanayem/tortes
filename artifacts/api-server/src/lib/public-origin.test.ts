@@ -23,7 +23,7 @@ test("application origin only accepts a canonical HTTP or HTTPS origin", () => {
   }
 });
 
-test("the managed-host fallback uses the forwarded host and HTTPS", () => {
+test("the HTTPS proxy fallback uses the forwarded host", () => {
   assert.equal(publicOrigin({ headers: {
     host: "internal.example:8080",
     "x-forwarded-host": "tortes.example, edge.example",

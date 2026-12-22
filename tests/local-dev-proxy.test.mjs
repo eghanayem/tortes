@@ -28,7 +28,6 @@ test("the local web server forwards API requests with the browser host and path"
   process.env.PORT = "22479";
   process.env.BASE_PATH = "/";
   process.env.API_PROXY_TARGET = `http://127.0.0.1:${api.address().port}`;
-  delete process.env.REPL_ID;
 
   const cacheDir = await mkdtemp(join(tmpdir(), "tortes-vite-test-"));
   try {
