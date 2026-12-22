@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 
 const projectDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -83,7 +83,7 @@ async function runInBrowser(css, reducedMotion) {
       '--dump-dom',
     ];
     if (reducedMotion) args.push('--force-prefers-reduced-motion=reduce');
-    args.push(`file://${htmlPath}`);
+    args.push(pathToFileURL(htmlPath).href);
 
     const output = execFileSync(chromium, args, { encoding: 'utf8', timeout: 30_000, maxBuffer: 10 * 1024 * 1024 });
     const resultMatch = output.match(/<pre id="motion-result">([^<]*)<\/pre>/);
