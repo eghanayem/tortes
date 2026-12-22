@@ -3,10 +3,11 @@ import { getAuth } from "@clerk/express";
 import healthRouter from "./health";
 import trackerRouter from "./tracker";
 import accountRouter from "./accounts";
-import calendarRouter, { calendarFeedRouter, publicOrigin } from "./calendars";
+import calendarRouter, { calendarFeedRouter } from "./calendars";
 import { TrackerError } from "../lib/tracker-records";
 import { GoogleFailure } from "../lib/google-calendar";
 import { privateRequestAllowed } from "../lib/request-policy";
+import { publicOrigin } from "../lib/public-origin";
 
 const router: IRouter = Router();
 

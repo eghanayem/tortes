@@ -1,4 +1,4 @@
-import { Router, type IRouter, type Request } from "express";
+import { Router, type IRouter } from "express";
 import { createHash } from "node:crypto";
 import { getAuth } from "@clerk/express";
 import { db, calendarAccounts } from "@workspace/db";
@@ -13,15 +13,7 @@ import { readAccountRecords, withCalendar } from "../lib/calendar-store";
 import { authorizationUrl, exchangeCode, googleConfigured, nonce, revokeGoogle, writableCalendars } from "../lib/google-calendar";
 import { requireValue } from "../lib/tracker-records";
 import { validDay } from "../lib/tracker-time";
-import { getClerkProxyHost } from "../middlewares/clerkProxyMiddleware";
-
-export function publicOrigin(req: Request): string {
-  const host = getClerkProxyHost(req);
-  requireValue(host && /^[a-z0-9.-]+(?::[0-9]+)?$/i.test(host), "Invalid application host.");
-  // Redirects are stored at authorization start, never reconstructed from the
-  // callback query. The production edge supplies the canonical public host.
-  return `https://${host}`;
-}
+import { publicOrigin } from "../lib/public-origin";
 const publicRouter: IRouter = Router();
 const router: IRouter = Router();
 publicRouter.get("/steady/calendar/feed", async (req, res): Promise<void> => {

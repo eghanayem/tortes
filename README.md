@@ -35,48 +35,29 @@ The API contract is the source of truth for generated types and client hooks. Up
 
 ## Development
 
-This is a pnpm workspace. The current Replit setup uses Node.js 24 and pnpm 10. Install dependencies with:
+Use Node.js 24 and pnpm 10. Install the locked dependencies from the repository root.
 
 ```sh
-pnpm install
+pnpm install --frozen-lockfile
 ```
 
-In Replit, use the configured workflows:
+For local development, follow the [setup guide](docs/local-development.md) to provision PostgreSQL, configure a Clerk development instance, and run the API and frontend. Google Calendar is optional.
+
+In Replit, use the configured workflows.
 
 - `artifacts/api-server: API Server`
 - `artifacts/steady: web`
 - `artifacts/mockup-sandbox: Component Preview Server` for component previews.
 
-The web build requires `PORT` and `BASE_PATH`; the API service uses `PORT`. To run the services from separate terminals:
+Run the automated tests and type checks from the root. These checks use synthetic fixtures and require no service credentials.
 
 ```sh
-PORT=8080 pnpm --filter @workspace/api-server run dev
-PORT=22479 BASE_PATH=/ pnpm --filter @workspace/steady run dev
-```
-
-Replit routes `/api` to the API artifact for you. Outside Replit, configure an equivalent proxy so browser requests to `/api` reach the API server.
-
-Useful checks and maintenance commands:
-
-```sh
+pnpm test
 pnpm run typecheck
-PORT=22479 BASE_PATH=/ pnpm --filter @workspace/steady run build
-pnpm --filter @workspace/api-server run build
-pnpm --filter @workspace/api-spec run codegen
 ```
 
-Run a focused API regression suite with:
-
-```sh
-pnpm --filter @workspace/scripts exec tsx --test ../artifacts/api-server/src/lib/calendar.test.ts
-pnpm --filter @workspace/scripts exec tsx --test ../artifacts/steady/src/lib/map-link.test.ts
-```
-
-Push development database schema changes with:
-
-```sh
-pnpm --filter @workspace/db run push
-```
+- [Testing](docs/testing.md) covers focused tests, Chromium, artifact builds, CI, and the signed-in smoke test.
+- [Architecture](docs/architecture.md) explains request routing, identity, database transactions, and calendar delivery.
 
 ## Authentication and calendar setup
 
@@ -85,7 +66,7 @@ Configure credentials through Replit Secrets in Replit, or through the secret ma
 - Clerk authentication uses `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, and `VITE_CLERK_PUBLISHABLE_KEY`.
 - `SESSION_SECRET` encrypts stored calendar credentials. Keep it stable; changing it requires users to reconnect their calendars.
 - Direct Google Calendar publishing uses `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Configure the Google OAuth consent screen, enable the Google Calendar API, and register each environment's callback URL at `/api/steady/calendar/google/callback`.
-- Running outside Replit is not plug-and-play: provide PostgreSQL through `DATABASE_URL`, configure an authentication tenant compatible with the current Clerk proxy, and register the new public origin with Google. Replit-managed database data, authentication configuration, and secret values are not included in this repository.
+- Outside Replit, use your own PostgreSQL database and Clerk instance. The [setup guide](docs/local-development.md) lists the required values and shows how to configure the public origin, local proxy, and optional Google callback.
 
 Signing in to Tortes and granting Google Calendar access are separate steps. The calendar connection asks Google to select an account and grant consent. Calendar publishing is one-way from Tortes. Calendar event titles use `job: label`; descriptions keep before, during, after, and legacy notes in separate sections.
 

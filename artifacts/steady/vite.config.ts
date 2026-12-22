@@ -20,6 +20,8 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 const basePath = process.env.BASE_PATH;
+const apiProxyTarget = process.env.API_PROXY_TARGET;
+const proxy = apiProxyTarget ? { '/api': { target: apiProxyTarget } } : undefined;
 
 if (!basePath) {
   throw new Error(
@@ -66,6 +68,7 @@ export default defineConfig({
   },
   server: {
     port,
+    proxy,
     strictPort: true,
     host: '0.0.0.0',
     allowedHosts: true,
@@ -75,6 +78,7 @@ export default defineConfig({
   },
   preview: {
     port,
+    proxy,
     host: '0.0.0.0',
     allowedHosts: true,
   },
