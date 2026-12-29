@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Archive, CalendarClock, CalendarDays, CalendarRange, Clock3, Ellipsis, FolderTree, ListChecks, MapPinned, Sparkles } from 'lucide-react';
 import { fmtClock, getBaseTitle, useTracker } from '@/lib/steady';
@@ -58,11 +58,11 @@ function ActiveChip({ compact = false }: { compact?: boolean }) {
       <Link
         href="/today"
         className={cn('block rounded-xl bg-chart-3/15 p-3', compact && 'flex items-center justify-between gap-2 rounded-lg px-2 py-1.5')}
-        aria-label={`Break timer running for ${fmtClock(elapsed)}`}
+        aria-label="Break timer running"
         data-testid="link-active-break"
       >
         <div className={cn('text-xs text-sidebar-foreground/70', compact && 'truncate')}>{compact ? 'Break timer' : 'Break timer running'}</div>
-        <div className={cn('mt-1 font-mono text-xl tabular text-sidebar-foreground', compact && 'mt-0 text-sm')}>{fmtClock(elapsed)}</div>
+        <div className={cn('mt-1 font-mono text-xl tabular text-sidebar-foreground', compact && 'mt-0 text-sm')} aria-hidden="true">{fmtClock(elapsed)}</div>
       </Link>
     );
   }
@@ -70,7 +70,7 @@ function ActiveChip({ compact = false }: { compact?: boolean }) {
     <Link
       href="/today"
       className={cn('block rounded-xl bg-sidebar-accent p-3', compact && 'flex items-center justify-between gap-2 rounded-lg px-2 py-1.5')}
-      aria-label={`Clocked in to ${activity?.name ?? 'a job'} for ${fmtClock(elapsed)}`}
+      aria-label={`Clocked in to ${activity?.name ?? 'a job'}`}
       data-testid="link-active-timer"
     >
       <div className={cn('flex min-w-0 items-center gap-2 text-xs text-sidebar-foreground/70', compact && 'truncate')}>
@@ -82,13 +82,39 @@ function ActiveChip({ compact = false }: { compact?: boolean }) {
         )}
         <span className="truncate">{activity?.name ?? 'Clocked in'}</span>
       </div>
-      <div className={cn('mt-1 font-mono text-xl tabular text-sidebar-foreground', compact && 'mt-0 shrink-0 text-sm')}>{fmtClock(elapsed)}</div>
+      <div className={cn('mt-1 font-mono text-xl tabular text-sidebar-foreground', compact && 'mt-0 shrink-0 text-sm')} aria-hidden="true">{fmtClock(elapsed)}</div>
     </Link>
   );
 }
 
+function destinationLabel(location: string) {
+  const pathname = location.split(/[?#]/, 1)[0] || '/';
+  const nav = NAV.find(({ href }) => routeIsActive(pathname, href));
+  if (nav) return nav.label;
+  if (pathname.startsWith('/jobs/')) return 'Job';
+  if (pathname === '/settings') return 'Settings';
+  if (pathname === '/account') return 'Account';
+  return 'Page';
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const [location] = useLocation();
+  const pathname = location.split(/[?#]/, 1)[0] || '/';
+  const mainRef = useRef<HTMLElement>(null);
+  const previousPathname = useRef<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  useEffect(() => {
+    // Skip the first render, and ignore query/hash-only changes (filters on
+    // the same page keep their focus). Back/forward change the pathname too,
+    // so they are announced and focused the same way.
+    if (previousPathname.current === null || previousPathname.current === pathname) {
+      previousPathname.current = pathname;
+      return;
+    }
+    previousPathname.current = pathname;
+    setAnnouncement(`${destinationLabel(pathname)} page`);
+    mainRef.current?.focus({ preventScroll: true });
+  }, [pathname]);
   const activeMoreDestination = MOBILE_MORE_NAV.find(({ href }) => routeIsActive(location, href));
   return (
     <div className="min-h-[100dvh] md:grid md:grid-cols-[248px_1fr]">
@@ -192,7 +218,8 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </aside>
-      <main className="mx-auto w-full max-w-7xl px-4 py-7 md:px-10 md:py-10">{children}</main>
+      <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
+      <main ref={mainRef} tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 py-7 outline-none md:px-10 md:py-10">{children}</main>
       <PlannedReviewQueue />
     </div>
   );
