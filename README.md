@@ -6,6 +6,8 @@ Tortes helps people plan and understand how they spend their time. Jobs can be o
 
 [Run locally](#run-locally) · [Demo walkthrough](#demo-walkthrough) · [Tests and results](#tests-and-quality-checks) · [Architecture and implementation](docs/architecture.md)
 
+Tortes is a personal project. Bug reports and suggestions are welcome. Outside code changes are by invitation only. See [contribution guidelines](CONTRIBUTING.md) and [security reporting](SECURITY.md).
+
 ## What the app does
 
 - Create jobs and nested sub-jobs, describe their purpose, and organize shared time across parents.
