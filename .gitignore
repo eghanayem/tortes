@@ -57,3 +57,4 @@ Thumbs.db
 # Local configuration and credentials
 .env
 .env.*
+/artifacts/steady/src/local-fonts/

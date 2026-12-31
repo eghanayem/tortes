@@ -17,7 +17,7 @@ export function AccountChip({ compact = false }: { compact?: boolean }) {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="flex min-w-0 items-center gap-3 rounded-xl border border-sidebar-border/70 px-3 py-2.5 text-left transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          className="flex w-full min-w-0 items-center gap-2 rounded-xl px-2 py-2 max-md:w-auto max-md:shrink-0 max-md:gap-1 max-md:p-0 text-left transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
           data-testid="account-chip"
           aria-label={`Open profile menu for ${name}`}
         >
@@ -29,7 +29,7 @@ export function AccountChip({ compact = false }: { compact?: boolean }) {
           {!compact && (
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm text-sidebar-foreground" data-testid="text-account-name">{name}</span>
-              {email && <span className="block truncate text-[11px] text-sidebar-foreground/55" data-testid="text-account-email">{email}</span>}
+              {email && <span className="block truncate text-[11px] text-muted-foreground" data-testid="text-account-email">{email}</span>}
             </span>
           )}
           <ChevronDown className="size-4 shrink-0 text-sidebar-foreground/55" aria-hidden="true" />

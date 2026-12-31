@@ -1,4 +1,5 @@
 import path from 'path';
+import { existsSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
@@ -29,7 +30,20 @@ if (!basePath) {
 
 export default defineConfig({
   base: basePath,
-  plugins: [react(), tailwindcss({ optimize: false })],
+  plugins: [
+    react(),
+    tailwindcss({ optimize: false }),
+    {
+      name: 'local-reference-fonts',
+      apply: 'serve',
+      transformIndexHtml() {
+        const href = 'src/local-fonts/fonts.css';
+        if (existsSync(path.join(import.meta.dirname, href))) {
+          return [{ tag: 'link', attrs: { rel: 'stylesheet', href: `${basePath.replace(/\/$/, '')}/${href}` } }];
+        }
+      },
+    },
+  ],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),

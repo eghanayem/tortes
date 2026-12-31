@@ -432,9 +432,9 @@ export default function MapPage() {
     </Panel>
     {query.data.items.length === 0 && !hasFilters ? (
       <Panel className="overflow-hidden">
-        <div className="grid min-h-[300px] place-items-center rounded-xl border border-dashed border-border bg-[radial-gradient(ellipse_at_center,hsl(var(--primary)/.07),transparent_70%)] px-6 text-center" data-testid="status-map-empty">
+        <div className="grid min-h-[300px] place-items-center rounded-xl border border-dashed border-border bg-[radial-gradient(circle,#d5d9e2_1px,transparent_1px)] bg-size-[18px_18px] px-6 text-center" data-testid="status-map-empty">
           <div className="max-w-sm">
-            <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary"><MapPin className="size-5" /></span>
+            <span className="mx-auto grid size-12 place-items-center rounded-full bg-accent text-accent-foreground"><MapPin className="size-5" /></span>
             <h2 className="mt-4 font-display text-2xl">Your map begins with a place</h2>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Add a place to a job, a session, or something on your calendar. Located items will find their way here; nothing is inferred from your device.</p>
             <Button asChild className="mt-5"><Link href="/jobs" data-testid="link-map-add-place">Visit jobs <ArrowUpRight /></Link></Button>

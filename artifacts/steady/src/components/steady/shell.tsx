@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { Brand } from './brand';
 import { Link, useLocation } from 'wouter';
 import { Archive, CalendarClock, CalendarDays, CalendarRange, Clock3, Ellipsis, FolderTree, ListChecks, MapPinned, Sparkles } from 'lucide-react';
 import { fmtClock, getBaseTitle, useTracker } from '@/lib/steady';
@@ -48,7 +49,7 @@ function ActiveChip({ compact = false }: { compact?: boolean }) {
 
   if (!active && !activeBreak) {
     return (
-      <p className={cn('text-xs leading-relaxed text-sidebar-foreground/55', compact && 'truncate text-[11px]')}>
+      <p className={cn('text-xs leading-relaxed text-muted-foreground', compact && 'truncate text-right text-[11px]')}>
         <span title="Time stays untracked unless you start a break timer.">Off the clock</span>
       </p>
     );
@@ -57,23 +58,23 @@ function ActiveChip({ compact = false }: { compact?: boolean }) {
     return (
       <Link
         href="/today"
-        className={cn('block rounded-xl bg-chart-3/15 p-3', compact && 'flex items-center justify-between gap-2 rounded-lg px-2 py-1.5')}
+        className={cn('block rounded-xl bg-chart-3/10 p-3', compact && 'flex min-w-0 flex-col items-end rounded-lg px-2 py-1 text-right')}
         aria-label={`Break timer running for ${fmtClock(elapsed)}`}
         data-testid="link-active-break"
       >
-        <div className={cn('text-xs text-sidebar-foreground/70', compact && 'truncate')}>{compact ? 'Break timer' : 'Break timer running'}</div>
-        <div className={cn('mt-1 font-mono text-xl tabular text-sidebar-foreground', compact && 'mt-0 text-sm')}>{fmtClock(elapsed)}</div>
+        <div className={cn('text-xs text-sidebar-foreground/70', compact && 'max-w-full truncate')}>{compact ? 'Break timer' : 'Break timer running'}</div>
+        <div className={cn('mt-1 font-mono text-xl tabular text-sidebar-foreground', compact && 'mt-0 text-xs')}>{fmtClock(elapsed)}</div>
       </Link>
     );
   }
   return (
     <Link
       href="/today"
-      className={cn('block rounded-xl bg-sidebar-accent p-3', compact && 'flex items-center justify-between gap-2 rounded-lg px-2 py-1.5')}
+      className={cn('block rounded-xl bg-accent p-3', compact && 'flex min-w-0 flex-col items-end rounded-lg px-2 py-1 text-right')}
       aria-label={`Clocked in to ${activity?.name ?? 'a job'} for ${fmtClock(elapsed)}`}
       data-testid="link-active-timer"
     >
-      <div className={cn('flex min-w-0 items-center gap-2 text-xs text-sidebar-foreground/70', compact && 'truncate')}>
+      <div className={cn('flex min-w-0 items-center gap-2 text-xs text-sidebar-foreground/70', compact && 'max-w-full truncate')}>
         {!compact && (
           <span className="relative flex size-2 shrink-0">
             <span className="breathe absolute inset-0 rounded-full bg-sidebar-primary" />
@@ -91,16 +92,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const activeMoreDestination = MOBILE_MORE_NAV.find(({ href }) => routeIsActive(location, href));
   return (
-    <div className="min-h-[100dvh] md:grid md:grid-cols-[248px_1fr]">
-      <aside className="sticky top-0 z-30 bg-sidebar text-sidebar-foreground md:flex md:h-[100dvh] md:flex-col md:border-r md:border-sidebar-border">
-        <div className="flex items-center justify-between px-5 py-4 md:block md:shrink-0 md:px-6 md:py-8">
-          <Link href="/today" className="flex items-baseline gap-2" data-testid="link-home">
-            <span className="font-display text-2xl font-semibold tracking-[-0.04em]">Tortes</span>
-            <span className="size-1.5 rounded-full bg-sidebar-primary" />
-          </Link>
-          <p className="mt-1 hidden text-xs tracking-[0.01em] text-sidebar-foreground/55 md:block">your time, without the verdict</p>
+    <div className="min-h-[100dvh] md:grid md:grid-cols-[212px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)]">
+      <aside className="sticky top-0 z-30 grid grid-cols-[auto_minmax(0,1fr)] items-center border-b border-sidebar-border bg-sidebar/95 text-sidebar-foreground backdrop-blur-[12px] md:flex md:items-stretch md:border-b-0 md:h-[100dvh] md:flex-col md:border-r md:border-sidebar-border">
+        <div className="px-4 py-3 md:px-6 md:pt-7 md:pb-8">
+          <Brand home="/today" />
         </div>
-        <nav aria-label="Primary navigation" className="hidden min-h-0 gap-1 overflow-y-auto px-3 md:flex md:flex-1 md:flex-col md:pb-2">
+        <nav aria-label="Primary navigation" className="hidden min-h-0 gap-1 overflow-y-auto px-4 md:flex md:flex-1 md:flex-col md:pb-2">
           {NAV.map(({ href, label, icon: Icon }) => {
             const active = routeIsActive(location, href);
             return (
@@ -110,24 +107,25 @@ export function Shell({ children }: { children: ReactNode }) {
                 aria-current={active ? 'page' : undefined}
                 data-testid={`link-nav-${label.toLowerCase()}`}
                 className={cn(
-                  'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors',
+                  'flex items-center gap-3 rounded-full px-3.5 py-2.5 text-sm font-medium transition-colors',
+                  (href === '/planning' || href === '/insights') && 'mt-5',
                   active
-                    ? 'bg-sidebar-accent text-sidebar-accent-foreground shadow-sm'
+                    ? 'bg-primary text-primary-foreground'
                     : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground',
                 )}
               >
-                <Icon className={cn('size-4', active && 'text-sidebar-primary')} />
+                <Icon className={cn('size-4', active && 'text-primary-foreground')} />
                 {label}
               </Link>
             );
           })}
         </nav>
-        <div className="hidden shrink-0 space-y-3 px-3 pb-6 md:mt-auto md:block">
+        <div className="mx-3 hidden shrink-0 space-y-3 border-t border-border pt-4 pb-5 md:mt-auto md:block">
           <ActiveChip />
           <AccountChip />
         </div>
-        <div className="md:hidden">
-          <nav aria-label="Primary navigation" className="grid grid-cols-5 gap-1 px-2 pb-2">
+        <div className="contents md:hidden">
+          <nav aria-label="Primary navigation" className="col-span-2 row-start-2 grid grid-cols-5 gap-1 px-2 pb-2">
             {MOBILE_PRIMARY_NAV.map(({ href, label, icon: Icon }) => {
               const active = routeIsActive(location, href);
               return (
@@ -139,11 +137,11 @@ export function Shell({ children }: { children: ReactNode }) {
                   className={cn(
                     'flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[11px] leading-none transition-colors',
                     active
-                      ? 'bg-sidebar-accent text-sidebar-accent-foreground shadow-sm'
+                      ? 'bg-primary text-primary-foreground'
                       : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground',
                   )}
                 >
-                  <Icon className={cn('size-4', active && 'text-sidebar-primary')} aria-hidden="true" />
+                  <Icon className={cn('size-4', active && 'text-primary-foreground')} aria-hidden="true" />
                   <span className="truncate">{label}</span>
                 </Link>
               );
@@ -186,13 +184,13 @@ export function Shell({ children }: { children: ReactNode }) {
               </DropdownMenuContent>
             </DropdownMenu>
           </nav>
-          <div className="flex items-center gap-2 px-3 pb-3">
+          <div className="col-start-2 row-start-1 flex min-w-0 items-center gap-2 px-3">
             <div className="min-w-0 flex-1"><ActiveChip compact /></div>
             <AccountChip compact />
           </div>
         </div>
       </aside>
-      <main className="mx-auto w-full max-w-7xl px-4 py-7 md:px-10 md:py-10">{children}</main>
+      <main className="mx-auto min-w-0 w-full max-w-[1200px] px-4 py-7 sm:px-6 md:py-10 xl:px-12">{children}</main>
       <PlannedReviewQueue />
     </div>
   );

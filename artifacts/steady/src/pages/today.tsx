@@ -11,6 +11,7 @@ import { HistoryOffer } from '@/components/steady/history-offer';
 import { PlaceEditor } from '@/components/steady/place-editor';
 import { RoutineSelector } from '@/components/steady/routines';
 import { ActiveBreakStatus } from '@/components/steady/active-break';
+import { TimeField } from '@/components/steady/time-dial';
 import { Dot, ErrorPage, FormError, LoadingPage, PageHeader, Panel, useNow } from '@/components/steady/bits';
 import { formatTimeGoal, primeSessionGoalAudio, SessionGoalPicker, SessionGoalProgress } from '@/components/steady/session-goal';
 import { dayInTimezone, describeGoal, effectiveEligibility, errMsg, goalWindowNoun, isEligibleDate, isTrackable, fmtClock, fmtDay, fmtDur, fmtTime, jobTree, parentsOf, useNotify, usePageMeta, useSteadyActions, useTracker } from '@/lib/steady';
@@ -276,11 +277,10 @@ function TimerPanel({
   ].filter((item): item is string => !!item).join(' · ') || 'Goal, place, and before notes';
 
   return (
-    <Panel className="relative overflow-hidden">
-      <div
-        className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full opacity-[0.13] blur-2xl transition-colors duration-700"
-        style={{ backgroundColor: active ? color : '#B8B8B8' }}
-      />
+    <Panel className="relative isolate overflow-hidden">
+      <div className="absolute top-0 right-0 -z-10 h-36 w-[45%] overflow-hidden">
+        <TimeField />
+      </div>
       {active ? (
         <div className="relative">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -290,7 +290,7 @@ function TimerPanel({
             </span>
             Clocked in to <span className="font-semibold text-foreground" data-testid="text-active-activity">{current?.name ?? 'Unknown job'}</span>
           </div>
-          <div className="mt-3 font-mono text-6xl font-medium tracking-tight tabular md:text-7xl" data-testid="text-timer">
+          <div className="timer-digits mt-3" data-testid="text-timer">
             {fmtClock(elapsed)}
           </div>
           <p className="mt-2 text-sm text-muted-foreground" data-testid="text-active-start">
@@ -398,11 +398,11 @@ function TimerPanel({
       ) : (
         <div className="relative">
           <p className="text-sm text-muted-foreground">Off the clock</p>
-          <div className="mt-2 font-mono text-6xl font-medium tracking-tight text-muted-foreground/50 tabular md:text-7xl">00:00:00</div>
+          <div className="timer-digits mt-2">00:00:00</div>
           {live.length === 0 ? (
             <div className="mt-6 rounded-xl border border-dashed border-input bg-muted/40 p-5">
-              <p className="font-display text-lg">Nothing to clock into yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">Tortes starts empty on purpose. Name the first thing you spend time on, a class, a project, a habit, and the clock is ready.</p>
+              <p className="font-display text-lg">Create your first job</p>
+              <p className="mt-1 text-sm text-muted-foreground">Name a project, class, or habit to start tracking time.</p>
               <Button className="mt-4" onClick={onCreate} data-testid="button-create-first-job-timer"><Plus /> Create your first job</Button>
             </div>
           ) : (
@@ -420,7 +420,7 @@ function TimerPanel({
               <Button size="lg" className="w-full sm:w-auto" onClick={start} disabled={!activityId || busy || breakActive} data-testid="button-clock-in">
                 <Play className="fill-current" /> Clock in
               </Button>
-              <Button type="button" variant="outline" className="h-auto min-h-11 w-full justify-between whitespace-normal py-2.5 text-left"
+              <Button type="button" variant="outline" className="h-auto min-h-11 w-full justify-between rounded-xl whitespace-normal py-2.5 text-left"
                 aria-expanded={startDetailsOpen} aria-controls="panel-start-session-details"
                 onClick={() => setStartDetailsOpen((open) => !open)} data-testid="button-toggle-session-details">
                 <span className="min-w-0">
@@ -587,8 +587,8 @@ export default function TodayPage() {
         {rows.length > 0 && <Button variant="outline" onClick={() => setCreateOpen(true)} data-testid="button-new-job-today"><Plus /> New job</Button>}
       </PageHeader>
       <HistoryOffer className="mb-5" />
-      <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
-        <div className="space-y-5" data-selected-routine-id={selectedRoutineId} data-selected-routine-work-target={data.routines.find((r) => r.id === selectedRoutineId)?.workTargetSeconds ?? ''}>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-5" data-selected-routine-id={selectedRoutineId} data-selected-routine-work-target={data.routines.find((r) => r.id === selectedRoutineId)?.workTargetSeconds ?? ''}>
           <TimerPanel data={data} onCreate={() => setCreateOpen(true)} onDirtyChange={setDuringDirty} breakActive={!!data.activeBreak}
           routineId={legacyRoutineId}
           routineWorkTargetSeconds={legacyWorkTargetSeconds}
@@ -603,7 +603,7 @@ export default function TodayPage() {
           {rows.length === 0 ? (
             <div className="rounded-xl border border-dashed border-input/80 bg-muted/40 px-5 py-8 text-center">
               <p className="font-display text-lg">No jobs yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">No presets, no guesses. Jobs can nest, so “Semester” can hold each class.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Group related jobs under a parent to see their combined time.</p>
               <Button size="sm" variant="outline" className="mt-4" onClick={() => setCreateOpen(true)} data-testid="button-create-first-job-list"><Plus /> Create a job</Button>
             </div>
           ) : (
@@ -624,7 +624,7 @@ export default function TodayPage() {
                     a.clockInEnabled === false ? <span className="w-14 shrink-0 pr-2 text-right text-[11px] text-muted-foreground">clock off</span> :
                     <button type="button" onClick={() => quick(a)} disabled={quickBusy || isActive || !!data.activeBreak || !!selectedRoutine?.blocks?.length}
                       title={selectedRoutine?.blocks?.length ? 'Use the routine panel to start the next ordered block' : undefined} data-testid={`button-quick-${a.id}`}
-                      className="mr-1 inline-flex h-8 min-w-[3.75rem] shrink-0 items-center justify-center gap-1 rounded-lg border border-primary/20 bg-primary/5 px-2 text-xs font-medium text-primary transition-colors hover:bg-primary/10 disabled:border-transparent disabled:bg-transparent disabled:text-muted-foreground">
+                      className="mr-1 inline-flex h-8 min-w-[3.75rem] shrink-0 items-center justify-center gap-1 rounded-full border border-input bg-card px-2 text-xs font-medium text-primary transition-colors hover:bg-primary/10 disabled:border-transparent disabled:bg-transparent disabled:text-muted-foreground">
                       {isActive ? 'running' : <>{active ? <ArrowRightLeft className="size-3" /> : <Play className="size-3 fill-current" />}{active ? 'switch' : 'start'}</>}
                     </button>}
                   </li>

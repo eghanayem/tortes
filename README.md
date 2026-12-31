@@ -116,6 +116,16 @@ pnpm --filter @workspace/steady run dev --host localhost
 
 Open [the health endpoint](http://localhost:22479/api/healthz) and check for `{"status":"ok"}`. Open [Tortes](http://localhost:22479), create a test account, add a job, and clock in and out. Reload **Sessions** to confirm the entry persists. See [local development](docs/local-development.md) for troubleshooting and hosting.
 
+### Local typography
+
+Tortes uses a light workspace with ink text, blue accents, and tabular timers. A fresh checkout uses system fonts. To preview the reference typography with a local copy of the Grok marketing site, run the following from the repository root and restart Vite. Replace the example path with the folder that contains `site`.
+
+```powershell
+node artifacts/steady/scripts/reference-fonts.mjs "C:\Design\Grok"
+```
+
+The importer copies only X VF and Geist Mono to an ignored directory. Vite loads them during development. Production builds use the system stack. See [UI design notes](docs/ui-design.md) for the source mapping and review checklist.
+
 ## Demo walkthrough
 
 Use a disposable development account with both services running. These steps create only the records you enter.
