@@ -210,7 +210,7 @@ export default function CalendarPage() {
       <Button onClick={openNew} data-testid="button-new-planned-event"><Plus /> Plan an event</Button>
     </PageHeader>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button size="icon" variant="outline" onClick={() => monthMove(-1)} aria-label="Previous month" data-testid="button-calendar-previous"><ArrowLeft /></Button>
         <h2 className="min-w-36 text-center font-display text-xl font-medium" aria-live="polite">{format(month, 'MMMM yyyy')}</h2>
         <Button size="icon" variant="outline" onClick={() => monthMove(1)} aria-label="Next month" data-testid="button-calendar-next"><ArrowRight /></Button>
@@ -228,7 +228,7 @@ export default function CalendarPage() {
 
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(300px,.85fr)]">
       <Panel className="p-3 sm:p-5">
-        <div className="grid grid-cols-7 border-b border-border pb-2 text-center text-[10px] font-semibold uppercase tracking-[.14em] text-muted-foreground sm:text-xs">
+        <div className="grid grid-cols-7 border-b border-border pb-2 text-center text-[10px] font-medium uppercase tracking-[.08em] text-muted-foreground sm:text-xs">
           {weekLabels.map((day) => <div key={day} className="py-2">{day}</div>)}
         </div>
         <div className="grid grid-cols-7">
@@ -245,8 +245,8 @@ export default function CalendarPage() {
             }}
               aria-pressed={active} aria-label={`${format(day, 'EEEE, MMMM d')}${actualCount ? `, ${actualCount} tracked sessions` : ''}${planCount ? `, ${planCount} plans` : ''}`}
               data-testid={`button-calendar-day-${key}`}
-              className={cn('min-h-[66px] border-b border-r border-border/70 p-1 text-left transition-colors sm:min-h-[88px] sm:p-2', active && 'bg-primary/8 ring-1 ring-inset ring-primary/50', outMonth && 'bg-muted/20 text-muted-foreground/55', 'hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary')}>
-              <span className={cn('grid size-6 place-items-center rounded-full text-xs tabular sm:size-7 sm:text-sm', key === dateKey(new Date()) && 'bg-primary text-primary-foreground')}>{format(day, 'd')}</span>
+              className={cn('min-h-[66px] border-b border-r border-border/70 p-1 text-left transition-colors sm:min-h-[88px] sm:p-2', active && 'bg-accent ring-1 ring-inset ring-ring/60', outMonth && 'bg-muted/30 text-muted-foreground', 'hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary')}>
+              <span className={cn('grid size-6 place-items-center rounded-full text-xs tabular sm:size-7 sm:text-sm', key === dateKey(new Date()) && 'bg-[var(--cobalt)] text-primary-foreground')}>{format(day, 'd')}</span>
               <span className="mt-1 flex flex-wrap gap-1">
                 {actualCount > 0 && <i className="size-1.5 rounded-full bg-primary sm:size-2" aria-label={`${actualCount} actual`} />}
                 {planCount > 0 && <i className="size-1.5 rounded-full border border-chart-2 bg-chart-2/30 sm:size-2" aria-label={`${planCount} planned`} />}

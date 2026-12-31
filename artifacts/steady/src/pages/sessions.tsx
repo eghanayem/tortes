@@ -228,7 +228,7 @@ export default function SessionsPage() {
       </section>
 
       <Panel className="mb-5">
-        <div className="grid gap-3 md:grid-cols-[1fr_10rem_10rem_1.2fr]">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_10rem_10rem_1.2fr]">
           <Select value={activityFilter} onValueChange={setActivityFilter}>
             <SelectTrigger data-testid="select-filter-activity"><SelectValue /></SelectTrigger>
             <SelectContent>

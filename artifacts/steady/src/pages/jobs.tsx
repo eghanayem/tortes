@@ -41,7 +41,7 @@ export default function JobsPage() {
         <Button onClick={() => create(null)} data-testid="button-new-job"><Plus /> New job</Button>
       </PageHeader>
       <p className="rise mb-6 max-w-2xl text-sm text-muted-foreground">
-        A parent’s total includes every sub-job’s session exactly once, even when a job sits inside several parents; shared jobs appear under each. <span className="text-foreground">Direct</span> is time logged on the job itself; <span className="text-foreground">total</span> rolls up its descendants. Obligation time is logged but kept out of focused totals and goals.
+        Each parent counts a shared sub-job’s sessions once. <span className="text-foreground">Direct</span> is time logged on the job itself; <span className="text-foreground">total</span> rolls up its descendants. Obligation time is logged but kept out of focused totals and goals.
       </p>
 
       {rows.length === 0 ? (
@@ -54,7 +54,7 @@ export default function JobsPage() {
         </Panel>
       ) : (
         <Panel className="p-0 md:p-0">
-          <div className="hidden grid-cols-[1fr_6rem_6rem_6rem_7.5rem_5.5rem_2.5rem] gap-3 border-b border-border px-5 py-3 text-xs font-medium text-muted-foreground md:grid">
+          <div className="hidden grid-cols-[minmax(0,1fr)_6rem_6rem_6rem_7.5rem_5.5rem_2.5rem] gap-3 border-b border-border px-5 py-3 text-xs font-medium text-muted-foreground xl:grid">
             <span>Job</span><span className="text-right">Direct</span><span className="text-right">This week</span><span className="text-right">All time</span><span className="text-right">Status</span><span className="text-right">Timer</span><span />
           </div>
           <ul className="divide-y divide-border">
@@ -63,31 +63,31 @@ export default function JobsPage() {
               const gc = goalCount(job.id);
               return (
                 <li key={key} className="group relative" data-testid={`row-job-${job.id}`}>
-                  <div className="grid grid-cols-[1fr_auto] items-center gap-2 px-4 py-3 md:grid-cols-[1fr_6rem_6rem_6rem_7.5rem_5.5rem_2.5rem] md:gap-3 md:px-5">
-                    <Link href={`/jobs/${job.id}`} className="flex min-w-0 items-center gap-2" style={{ paddingLeft: depth * 20 }} data-testid={`link-job-${job.id}`}>
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-3 xl:grid-cols-[minmax(0,1fr)_6rem_6rem_6rem_7.5rem_5.5rem_2.5rem] xl:gap-3 xl:px-5">
+                    <Link href={`/jobs/${job.id}`} className="flex min-w-0 items-center gap-2" style={{ paddingLeft: Math.min(depth * 20, 60) }} data-testid={`link-job-${job.id}`}>
                       {depth > 0 && <CornerDownRight className="size-3.5 shrink-0 text-muted-foreground/60" />}
                       <Dot color={job.color} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium group-hover:text-primary">{job.name}</span>
+                        <span className="block truncate font-medium group-hover:text-[var(--cobalt)]">{job.name}</span>
                         {job.description && <span className="mt-0.5 block truncate text-xs font-normal text-muted-foreground">{job.description}</span>}
                       </span>
                       {job.kind === 'obligation' && <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent-foreground">obligation</span>}
                       <span className="hidden text-xs text-muted-foreground sm:inline">{gc ? `${gc} goal${gc === 1 ? '' : 's'}` : ''}{!isTrackable(data.jobs, job) ? ' · grouping only' : ''}</span>
                       <Memberships job={job} jobs={data.jobs} className="hidden sm:inline" /><span></span>
                     </Link>
-                    <span className="hidden text-right font-mono text-sm tabular text-muted-foreground md:block">{fmtDur(r?.ownSeconds ?? 0)}</span>
-                    <span className="hidden text-right font-mono text-sm tabular md:block" data-testid={`text-job-week-${job.id}`}>{fmtDur(r?.weekSeconds ?? 0)}</span>
-                    <span className="hidden text-right font-mono text-sm tabular text-muted-foreground md:block">{fmtDur(r?.totalSeconds ?? 0)}</span>
+                    <span className="hidden text-right font-mono text-sm tabular text-muted-foreground xl:block">{fmtDur(r?.ownSeconds ?? 0)}</span>
+                    <span className="hidden text-right font-mono text-sm tabular xl:block" data-testid={`text-job-week-${job.id}`}>{fmtDur(r?.weekSeconds ?? 0)}</span>
+                    <span className="hidden text-right font-mono text-sm tabular text-muted-foreground xl:block">{fmtDur(r?.totalSeconds ?? 0)}</span>
                     <span className="text-right"><StatusPill status={r?.status ?? 'inactive'} testId={`status-job-${job.id}`} /></span>
                     {isTrackable(data.jobs, job) && job.clockInEnabled !== false ? (
-                      <Button size="sm" variant={data.activeSession?.activityId === job.id ? 'secondary' : 'outline'} className="h-8 px-2 text-xs" onClick={() => track(job.id, job.name)}
+                      <Button size="sm" variant={data.activeSession?.activityId === job.id ? 'secondary' : 'outline'} className="h-8 justify-self-start px-3 text-xs xl:w-full" onClick={() => track(job.id, job.name)}
                         disabled={data.activeSession?.activityId === job.id || !!data.activeBreak || actions.startTimer.isPending || actions.switchTimer.isPending}
                         data-testid={`button-track-job-row-${job.id}`}>
                         {data.activeSession?.activityId === job.id ? 'Running' : <>{data.activeSession ? <ArrowRightLeft className="size-3.5" /> : <Play className="size-3.5 fill-current" />}{data.activeSession ? 'Switch' : 'Start'}</>}
                       </Button>
-                    ) : <span className="hidden text-right text-[11px] text-muted-foreground md:block">{!isTrackable(data.jobs, job) ? 'Group only' : 'Clock off'}</span>}
-                    <Button size="icon" variant="ghost" className="hidden md:inline-flex md:opacity-0 md:group-hover:opacity-100" onClick={() => create(job.id)} aria-label={`Add sub-job to ${job.name}`} data-testid={`button-add-child-${job.id}`}><Plus /></Button>
-                    <p className="col-span-2 font-mono text-xs tabular text-muted-foreground md:hidden" style={{ paddingLeft: depth * 20 }}>
+                    ) : <span className="text-[11px] text-muted-foreground xl:text-right">{!isTrackable(data.jobs, job) ? 'Group only' : 'Clock off'}</span>}
+                    <Button size="icon" variant="ghost" className="size-8 justify-self-end xl:size-10" onClick={() => create(job.id)} aria-label={`Add sub-job to ${job.name}`} data-testid={`button-add-child-${job.id}`}><Plus /></Button>
+                    <p className="col-span-2 font-mono text-xs tabular text-muted-foreground xl:hidden" style={{ paddingLeft: Math.min(depth * 20, 60) }}>
                       week {fmtDur(r?.weekSeconds ?? 0)} · direct {fmtDur(r?.ownSeconds ?? 0)} · all {fmtDur(r?.totalSeconds ?? 0)}
                     </p>
                   </div>

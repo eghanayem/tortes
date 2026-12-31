@@ -1,13 +1,58 @@
 import { Link } from 'wouter';
-import { ArrowRight, CalendarDays, FolderTree, NotebookPen } from 'lucide-react';
+import { CalendarDays, Check, Clock3, FolderTree, Plus } from 'lucide-react';
 import { safeReturnPath, withReturnPath } from '@/lib/auth-redirect';
+import { ActionArrow, Brand, Rule } from '@/components/steady/brand';
+import { TimeDial } from '@/components/steady/time-dial';
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
+const wrap = 'mx-auto w-full max-w-[1200px] px-6 sm:px-8';
+const pill = 'group inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-sm font-[550] leading-[1.4] tracking-[-0.2px] transition-colors duration-200 h-10 px-4';
+const primary = pill + ' bg-primary text-primary-foreground hover:bg-primary/85';
+const outline = pill + ' border border-input hover:bg-black/5';
 
-const POINTS = [
-  { icon: FolderTree, title: 'Jobs that nest the way your life does', body: 'A thesis inside a degree inside a year. A shift inside a job. Time rolls up through every parent, counted once.' },
-  { icon: NotebookPen, title: 'Notes before, during and after', body: 'Write what you meant to do, what happened, and what you noticed. Kept apart, never guessed.' },
-  { icon: CalendarDays, title: 'Your calendar, if you want it', body: 'Publish timed sessions and opted-in plans to a connected calendar or subscribe through a private iCalendar feed. Nothing flows back in.' },
+const features = [
+  { icon: Clock3, title: 'Track sessions', text: 'Clock in to a job, set a focus goal, and jot down notes as you go.' },
+  { icon: FolderTree, title: 'Organize jobs', text: 'Group related work and see how much time went into each part.' },
+  { icon: CalendarDays, title: 'Plan your week', text: 'Place sessions on your calendar and keep plans separate from time worked.' },
+];
+
+function Example({ index }: { index: number }) {
+  if (index === 0) return (
+    <div className="drift">
+      <p className="flex items-center gap-2 text-xs">
+        <span className="relative size-2 shrink-0 rounded-full bg-[var(--cobalt)]"><span className="breathe absolute inset-0 rounded-full bg-inherit" /></span>
+        Organic chemistry · problem set 4
+      </p>
+      <p className="mt-4 font-mono text-4xl tracking-[-0.06em]">1:07:42</p>
+      <div className="mt-4 h-1 rounded-full bg-muted"><div className="h-full w-3/4 rounded-full bg-[var(--cobalt)]" /></div>
+    </div>
+  );
+  if (index === 1) return (
+    <div className="space-y-4 text-sm">
+      <p className="flex justify-between font-medium">Coursework <span className="font-mono text-xs">4h 30m</span></p>
+      {['Chemistry', 'Physics'].map((item, i) => (
+        <div key={item} className="ml-2 flex items-center gap-2 border-l border-border pl-3">
+          <span className={i ? 'size-2 rounded-full bg-orange-500' : 'size-2 rounded-full bg-[var(--cobalt)]'} />
+          {item}<span className="ml-auto font-mono text-xs text-muted-foreground">{i ? '1h 30m' : '3h'}</span>
+        </div>
+      ))}
+    </div>
+  );
+  return (
+    <div className="grid grid-cols-[auto_1fr] items-center gap-2 text-xs">
+      <span className="font-mono text-muted-foreground">09:00</span>
+      <span className="flex items-center justify-between rounded-lg bg-accent p-3 text-accent-foreground">Lab review <Check size={14} /></span>
+      <span className="font-mono text-muted-foreground">10:00</span>
+      <span className="rounded-lg border border-dashed border-input p-3">Study group</span>
+    </div>
+  );
+}
+
+const questions = [
+  ['What counts as tracked time?', 'Clock in and out or add a session manually. A plan stays separate until you confirm it. You can also record a count or check off a habit without starting a timer.'],
+  ['Can I connect my calendar?', 'Yes. Publish sessions and selected plans to Google Calendar or subscribe with a private iCalendar feed. Your edits in Tortes control what gets published.'],
+  ['Who can see my records?', 'Records belong to your account. Calendar publishing is optional. Keep private feed links safe and check who can view any calendar you connect.'],
+  ['Can I keep my earlier browser records?', 'Sign in with the same browser. If eligible records are available, Tortes offers a one-time move to your account.'],
 ];
 
 export default function LandingPage() {
@@ -17,16 +62,20 @@ export default function LandingPage() {
   const signInHref = withReturnPath('/sign-in', returnPath);
   const signUpHref = withReturnPath('/sign-up', returnPath);
   return (
-    <div className="landing-background min-h-[100dvh] bg-background">
-      <header className="relative z-10 mx-auto flex max-w-7xl items-center justify-between border-b border-border/70 bg-background/75 px-5 py-4 backdrop-blur-xl md:px-10">
-        <span className="flex items-center gap-2.5">
-          <img src={`${basePath}/logo.svg`} alt="" className="size-8" />
-            <span className="font-display text-2xl font-semibold tracking-[-0.04em]">Tortes</span>
-        </span>
-        <nav className="flex items-center gap-2">
-          <Link href={signInHref} className="rounded-xl px-3 py-2.5 text-sm font-medium transition-colors hover:bg-muted" data-testid="link-sign-in">Sign in</Link>
-          <Link href={signUpHref} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-transform hover:-translate-y-0.5" data-testid="link-sign-up">Start a notebook</Link>
-        </nav>
+    <div id="overview" className="overflow-x-clip">
+      <header className="sticky inset-x-0 top-0 z-30 border-b border-foreground/8 bg-background/90 backdrop-blur-[12px]">
+        <div className="relative mx-auto flex h-16 max-w-[1536px] items-center justify-between gap-2 px-5 sm:px-9">
+          <Brand />
+          <nav aria-label="About Tortes" className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-8 text-sm text-muted-foreground md:flex">
+            <a href="#overview" className="hover:text-foreground">Overview</a>
+            <a href="#features" className="hover:text-foreground">Features</a>
+            <a href="#faq" className="hover:text-foreground">FAQ</a>
+          </nav>
+          <nav aria-label="Account" className="flex items-center gap-3 sm:gap-5">
+            <Link href={signInHref} className="text-sm hover:underline" data-testid="link-sign-in">Sign in</Link>
+            <Link href={signUpHref} className={outline + ' h-9 px-3'} data-testid="link-sign-up">Get started</Link>
+          </nav>
+        </div>
       </header>
 
       {accountDeleted && (
@@ -46,70 +95,71 @@ export default function LandingPage() {
         </div>
       )}
 
-      <section className="relative mx-auto grid max-w-7xl gap-12 px-5 pb-24 pt-14 md:grid-cols-[1.12fr_.88fr] md:px-10 md:pt-24">
-        <div>
-          <p className="rise text-[11px] font-bold uppercase tracking-[0.17em] text-primary">A clock-in notebook</p>
-          <h1 className="rise rise-1 mt-5 max-w-3xl font-display text-6xl font-semibold leading-[0.99] tracking-[-0.055em] md:text-[5.4rem]">
-            Your time,<br />without the <em className="landing-gradient-text not-italic">verdict.</em>
-          </h1>
-          <p className="rise rise-2 mt-7 max-w-lg text-lg leading-relaxed text-muted-foreground">
-            Clock in when you start. Clock out when you stop. Tortes keeps an honest record for students and anyone steering their own days, and never tells you what an hour was worth.
-          </p>
-          <div className="rise rise-3 mt-9 flex flex-wrap gap-3">
-            <Link href={signUpHref} className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-3.5 font-semibold text-primary-foreground shadow-sm transition-transform hover:-translate-y-0.5" data-testid="button-hero-sign-up">Open your notebook <ArrowRight className="size-4" /></Link>
-            <Link href={signInHref} className="inline-flex items-center rounded-xl border border-input bg-card/70 px-5 py-3.5 font-semibold transition-colors hover:bg-card" data-testid="button-hero-sign-in">I already have one</Link>
-          </div>
-          <p className="mt-5 text-xs text-muted-foreground">Private by design. No grades for how you spend an hour.</p>
-        </div>
-        <div className="rise rise-2 relative self-center" aria-hidden>
-          <div className="landing-preview relative overflow-hidden rounded-[1.75rem] border border-white/10 p-6 text-sidebar-foreground shadow-[0_36px_70px_-38px_hsl(220_32%_8%/0.75)] md:p-8">
-            <div className="absolute -right-16 -top-20 size-56 rounded-full bg-chart-2/15 blur-3xl" />
-            <div className="relative flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs text-sidebar-foreground/70">
-              <span className="relative flex size-2"><span className="breathe absolute inset-0 rounded-full bg-sidebar-primary" /><span className="relative size-2 rounded-full bg-sidebar-primary" /></span>
-              Organic chemistry · problem set 4
-              </div>
-              <span className="rounded-full border border-sidebar-foreground/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/55">in session</span>
+      <main>
+        <section className={wrap + ' grid items-center gap-4 pt-12 pb-6 sm:pt-16 lg:grid-cols-12 lg:gap-x-6 lg:py-12'}>
+          <div className="rise relative z-10 lg:col-span-6">
+            <p className="mb-7 flex items-center gap-3 text-[13px] font-medium">
+              <span className="font-mono text-xs uppercase tracking-wide text-[var(--cobalt)]">Tortes</span>
+              <span className="border-l border-input pl-3 text-muted-foreground">Personal time tracker</span>
+            </p>
+            <h1 className="font-display text-[44px] leading-[1.02] font-[525] tracking-[-0.01em] text-balance sm:text-[60px] lg:text-[68px]">
+              Your time,<br />at your pace.
+            </h1>
+            <p className="mt-6 max-w-[410px] text-[18px] leading-[30px] text-pretty text-muted-foreground">
+              <span className="font-medium text-foreground">A private record of your day.</span> Track work, build habits, and plan your week without scoring every hour.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-2">
+              <Link href={signUpHref} className={primary} data-testid="button-hero-sign-up">Start tracking <ActionArrow /></Link>
+              <Link href={signInHref} className={outline} data-testid="button-hero-sign-in">Sign in</Link>
             </div>
-            <p className="relative mt-4 font-mono text-5xl font-medium tracking-[-0.06em] tabular md:text-6xl">1:07:42</p>
-            <div className="relative mt-6 space-y-2 text-sm">
-              {[['Before', 'Finish questions 3 to 7'], ['During', 'Stuck on 5, came back to it'], ['After', 'Ask about chirality on Thursday']].map(([k, v]) => (
-                <div key={k} className="flex gap-3 rounded-xl border border-sidebar-foreground/10 bg-sidebar-accent/80 px-3 py-2.5">
-                  <span className="w-14 shrink-0 text-sidebar-foreground/55">{k}</span><span>{v}</span>
+          </div>
+          <div className="rise rise-1 -mx-4 sm:mx-auto sm:max-w-lg lg:col-span-6 lg:-mx-10 lg:max-w-none">
+            <TimeDial />
+          </div>
+        </section>
+
+        <section aria-label="Features" id="features" className={wrap + ' scroll-mt-20'}>
+          <Rule />
+          <p className="my-6 text-[13px] leading-5 font-medium text-muted-foreground">Features</p>
+          <ul className="grid gap-3 md:grid-cols-3 xl:gap-6">
+            {features.map(({ icon: Icon, title, text }, index) => (
+              <li key={title} className="relative flex flex-col overflow-hidden rounded-[28px] bg-[var(--gc-card-surface)] p-6 pb-0 sm:p-7 sm:pb-0">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-display text-[24px] leading-[1.15] font-medium tracking-[-0.005em]">{title}</h2>
+                  <Icon size={19} strokeWidth={1.6} aria-hidden="true" />
                 </div>
+                <p className="mt-2.5 mb-8 max-w-[30ch] text-[14.5px] leading-[1.5] text-pretty text-foreground/75">{text}</p>
+                <div aria-hidden="true" className="mt-auto min-h-40 rounded-t-2xl border border-b-0 border-black/5 bg-card p-5 shadow-sm">
+                  <Example index={index} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section id="faq" className={wrap + ' mt-20 scroll-mt-20 sm:mt-28'}>
+          <Rule />
+          <div className="grid gap-6 pt-8 md:grid-cols-3">
+            <h2 className="font-display text-[32px] leading-10 font-medium">Questions</h2>
+            <div className="md:col-span-2">
+              {questions.map(([q,a]) => (
+                <details key={q} className="group border-b border-border">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 text-lg font-medium">
+                    {q}<Plus className="size-5 shrink-0 transition-transform group-open:rotate-45" />
+                  </summary>
+                  <p className="max-w-prose pb-6 leading-relaxed text-muted-foreground">{a}</p>
+                </details>
               ))}
             </div>
-            <div className="relative mt-6 flex items-center justify-between border-t border-sidebar-foreground/10 pt-4 text-xs">
-              <span className="text-sidebar-foreground/60">This week</span>
-              <span className="font-mono text-sidebar-foreground">9h 24m <span className="text-sidebar-foreground/45">of focused time</span></span>
-            </div>
           </div>
+        </section>
+      </main>
+      <footer className={wrap + ' mt-20 pb-10'}>
+        <Rule />
+        <div className="flex items-center justify-between pt-7">
+          <span className="text-lg font-medium">Tortes</span>
+          <Link href={signUpHref} className={primary} data-testid="button-footer-sign-up">Get started <ActionArrow /></Link>
         </div>
-      </section>
-
-      <section className="border-y border-border bg-card/70">
-        <div className="mx-auto grid max-w-7xl gap-10 px-5 py-16 md:grid-cols-[1fr_1fr_1fr] md:px-10">
-          {POINTS.map(({ icon: Icon, title, body }, i) => (
-            <div key={title} className={`rounded-2xl border border-border/70 bg-background/70 p-5 ${i === 1 ? 'md:mt-5' : i === 2 ? 'md:mt-10' : ''}`}>
-              <div className="grid size-10 place-items-center rounded-xl bg-accent text-accent-foreground">
-                <Icon className="size-5" />
-              </div>
-              <h2 className="mt-4 font-display text-xl font-semibold tracking-tight">{title}</h2>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="mx-auto max-w-7xl px-5 py-16 md:px-10 md:py-20">
-        <div className="landing-final-cta relative overflow-hidden rounded-[1.75rem] px-7 py-10 text-center text-sidebar-foreground md:px-16 md:py-14">
-          <div className="pointer-events-none absolute -right-16 -top-24 size-72 rounded-full bg-chart-2/15 blur-3xl" />
-          <p className="relative mx-auto max-w-3xl font-display text-3xl font-semibold leading-tight tracking-[-0.035em] md:text-5xl">Breaks are just time off the clock. Missed weeks are just weeks. The record stays yours.</p>
-          <p className="relative mt-5 text-sm text-sidebar-foreground/70">Used Tortes in this browser before accounts? Sign in and you’ll be offered a one-time move of those records.</p>
-          <Link href={signUpHref} className="relative mt-8 inline-flex items-center gap-2 rounded-xl bg-sidebar-primary px-5 py-3.5 font-semibold text-sidebar-primary-foreground shadow-sm transition-transform hover:-translate-y-0.5" data-testid="button-footer-sign-up">Start a notebook <ArrowRight className="size-4" /></Link>
-        </div>
-      </section>
-      <footer className="pb-8 text-center text-xs text-muted-foreground">Tortes · your time, without the verdict</footer>
+      </footer>
     </div>
   );
 }

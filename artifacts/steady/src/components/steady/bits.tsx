@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
+import { Rule } from './brand';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SWATCHES, errMsg } from '@/lib/steady';
@@ -18,7 +19,7 @@ export function useNow(enabled = true) {
 export function Dot({ color, className }: { color: string; className?: string }) {
   return (
     <span
-      className={cn('inline-block size-2.5 shrink-0 rounded-full ring-2 ring-white/60', className)}
+      className={cn('inline-block size-2.5 shrink-0 rounded-full ring-1 ring-black/10', className)}
       style={{ backgroundColor: color }}
     />
   );
@@ -34,16 +35,17 @@ export function PageHeader({
   children?: ReactNode;
 }) {
   return (
-    <header className="rise mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-      <div>
-        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">
+    <header className="rise mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-[var(--cobalt)]">
           {eyebrow}
         </p>
-        <h1 className="mt-1 font-display text-4xl font-semibold leading-[1.04] tracking-[-0.045em] md:text-5xl">
+        <h1 className="mt-2 font-display text-[36px] font-[525] leading-[1.04] tracking-[-0.01em] wrap-anywhere lg:text-[48px]">
           {title}
         </h1>
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+      <Rule />
     </header>
   );
 }
@@ -62,13 +64,13 @@ export function Panel({
   return (
     <section
       className={cn(
-        'rise rounded-2xl border border-card-border/90 bg-card p-5 shadow-[0_1px_2px_hsl(0_0%_0%/0.32),0_18px_36px_-28px_hsl(0_0%_0%/0.8)] md:p-6',
+        'rise min-w-0 rounded-[24px] border border-card-border bg-card p-5 md:p-6',
         className,
       )}
     >
       {(title || aside) && (
         <div className="mb-4 flex items-center justify-between gap-3">
-          {title && <h2 className="font-display text-xl font-semibold tracking-[-0.025em]">{title}</h2>}
+          {title && <h2 className="font-display text-[22px] leading-[1.15] font-medium tracking-[-0.005em]">{title}</h2>}
           {aside}
         </div>
       )}

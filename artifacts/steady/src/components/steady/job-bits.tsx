@@ -25,7 +25,7 @@ export const STATUS_META: Record<JobReportStatus, { label: string; tone: string;
   missed: { label: 'Not met', tone: 'bg-muted text-muted-foreground', fill: 'hsl(200 10% 70%)' },
   'above-limit': { label: 'Above limit', tone: 'bg-accent text-accent-foreground', fill: 'hsl(var(--chart-2))' },
   reference: { label: 'Reference', tone: 'bg-muted/70 text-muted-foreground', fill: 'hsl(var(--chart-4))' },
-  inactive: { label: 'No goal', tone: 'bg-transparent text-muted-foreground/70 border border-dashed border-input', fill: 'hsl(36 18% 82%)' },
+  inactive: { label: 'No goal', tone: 'bg-muted/75 text-muted-foreground', fill: 'hsl(36 18% 82%)' },
 };
 
 export function StatusPill({ status, className, testId }: { status: JobReportStatus; className?: string; testId?: string }) {

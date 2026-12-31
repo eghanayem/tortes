@@ -55,53 +55,38 @@ const clerkAppearance = {
   options: {
     logoPlacement: 'inside' as const,
     logoLinkUrl: basePath || '/',
-    logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
+    logoImageUrl: `${window.location.origin}${basePath}/mark.svg`,
   },
   variables: {
-    colorPrimary: 'hsl(0 0% 88%)',
-    colorForeground: 'hsl(0 0% 92%)',
-    colorMutedForeground: 'hsl(0 0% 63%)',
-    colorDanger: 'hsl(0 68% 56%)',
-    colorBackground: 'hsl(0 0% 5%)',
-    colorInput: 'hsl(0 0% 10%)',
-    colorInputForeground: 'hsl(0 0% 92%)',
-    colorNeutral: 'hsl(0 0% 92%)',
-    fontFamily: "'Inter', sans-serif",
-    borderRadius: '0.8rem',
+    colorPrimary: '#0a0a0a',
+    colorForeground: '#0a0a0a',
+    colorMutedForeground: '#575b61',
+    colorDanger: '#bc1d28',
+    colorBackground: '#ffffff',
+    colorInput: '#ffffff',
+    colorInputForeground: '#0a0a0a',
+    colorNeutral: '#0a0a0a',
+    fontFamily: 'var(--app-font-sans)',
+    borderRadius: '0.875rem',
   },
   elements: {
     rootBox: 'w-full flex justify-center',
-    cardBox: 'bg-[hsl(0_0%_8%)] rounded-2xl w-[440px] max-w-full overflow-hidden border border-[hsl(0_0%_18%)] shadow-[0_24px_48px_-32px_hsl(0_0%_0%/0.8)]',
+    cardBox: 'bg-card rounded-[28px] w-[440px] max-w-full overflow-hidden border border-border shadow-sm',
     card: '!shadow-none !border-0 !bg-transparent !rounded-none',
-    footer: '!shadow-none !border-0 !bg-transparent !rounded-none',
-    headerTitle: "font-['Inter'] text-2xl font-semibold tracking-tight text-[hsl(0_0%_94%)]",
-    headerSubtitle: 'text-[hsl(0_0%_63%)]',
-    socialButtonsBlockButtonText: 'text-[hsl(0_0%_92%)] font-medium',
-    formFieldLabel: 'text-[hsl(0_0%_85%)] font-medium',
-    footerActionLink: 'text-[hsl(0_0%_94%)] font-semibold',
-    footerActionText: 'text-[hsl(0_0%_63%)]',
-    dividerText: 'text-[hsl(0_0%_63%)]',
-    identityPreviewEditButton: 'text-[hsl(0_0%_88%)]',
-    formFieldSuccessText: 'text-[hsl(0_0%_78%)]',
-    alertText: 'text-[hsl(0_0%_92%)]',
+    footer: '!shadow-none !border-0 !bg-transparent',
+    headerTitle: 'font-display text-2xl font-medium tracking-tight text-foreground',
+    formButtonPrimary: 'bg-primary text-primary-foreground rounded-full',
+    socialButtonsBlockButton: 'rounded-full border-input bg-card',
+    formFieldInput: 'border-input bg-card text-foreground',
     logoBox: 'justify-center',
     logoImage: 'h-10 w-10',
-    socialButtonsBlockButton: 'border-[hsl(0_0%_24%)] bg-[hsl(0_0%_11%)]',
-    formButtonPrimary: 'bg-[hsl(0_0%_88%)] text-[hsl(0_0%_7%)]',
-    formFieldInput: 'border-[hsl(0_0%_23%)] bg-[hsl(0_0%_10%)] text-[hsl(0_0%_92%)]',
-    footerAction: 'bg-transparent',
-    dividerLine: 'bg-[hsl(0_0%_22%)]',
-    alert: 'bg-[hsl(0_0%_13%)] border-[hsl(0_0%_25%)]',
-    otpCodeFieldInput: 'border-[hsl(0_0%_23%)] text-[hsl(0_0%_92%)]',
-    formFieldRow: 'gap-3',
-    main: 'gap-5',
   },
 };
 
 function AuthFrame({ children, line }: { children: ReactNode; line: string }) {
   return (
     <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-6 bg-background px-4 py-10">
-      <div className="rise">{children}</div>
+      <div className="rise w-full">{children}</div>
       <p className="rise rise-2 max-w-sm text-center text-sm text-muted-foreground">{line}</p>
       <Link href="/" className="text-xs text-muted-foreground underline-offset-4 hover:underline" data-testid="link-back-home">Back to Tortes</Link>
     </div>
@@ -229,7 +214,7 @@ function LoadGate({ children }: { children: ReactNode }) {
     return (
       <div className="grid min-h-[100dvh] place-items-center bg-background" data-testid="status-auth-loading">
         <div className="flex flex-col items-center gap-3">
-          <img src={`${basePath}/logo.svg`} alt="" className="size-10 animate-pulse" />
+          <img src={`${basePath}/mark.svg`} alt="" className="size-10 animate-pulse" />
           <p className="font-display text-lg text-muted-foreground">Opening your notebook…</p>
         </div>
       </div>
